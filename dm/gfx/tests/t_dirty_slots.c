@@ -188,6 +188,7 @@ static void test_adjacent_multi_range_span(void) {
     p2[8] = 0x42;
     EXPECT("CPU write in second pool of coalesced span faults and marks dirty", 1, nvn_dirty_since_cached(&span, blk, 4 * pg, stamp));
 
+    nvn_dirty_frame(); nvn_dirty_frame();   // a page written in this frame or the one before stays writable while pending (nvn_dirty.c pending)
     nvn_dirty_protect(blk, 4 * pg);
     stamp = nvn_dirty_now();
     EXPECT("re-protected multi-pool span is clean again", 0, nvn_dirty_since_cached(&span, blk, 4 * pg, stamp));
