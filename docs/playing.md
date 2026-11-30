@@ -88,6 +88,12 @@ The mouse pointer hides when you press a key or a controller button, or move a s
 
 The same setting, **Switch 2 controllers**, plays Joy-Con 2 and the Pro Controller 2 on iPhone and iPad. iOS does not give an app the device's own Bluetooth address, which a controller needs to wake toward it, so a controller is used without pairing: **hold its Sync button after each start of the game**, until its player lights sweep. A press of a button alone does not connect it. The rest (pairs and singles, rumble, motion) is the Mac's code, and the touch controls hide while a controller is connected.
 
+## Mods
+
+Replacement game files from the player, served over the game's own while they are on. A mod is a folder under `~/Library/Application Support/nxnative/<title ID>/mods/<name>/` with the game's files in a `romfs` folder inside it, laid out as on a Switch (`romfs/Actor/...`). The **Mods** section of the settings window imports a `.zip` or a folder (every `romfs` folder found at any depth becomes a mod, named after the folder around it), lists the installed mods with a switch each, moves them up or down and deletes them. When two mods change the same file, the one higher in the list is used. Mods load when you press Play, over the app's own amiibo files and under no other change to the game.
+
+A mod file bigger than the game file it replaces needs room in the game's resource size table: the host raises that entry in a copy it writes under `mods/.merged` (`dm/host/mods.h`), from the table the build stored (`scripts/oot_mods_rstb.py`; the app has none when the game's files are an extracted folder, and the mod is then served without a raised entry). With a mod on, the game reads no buttons, sticks or touches for its first 660 presented frames (`mod_input_hold` in the game's profile, `DM_MOD_INPUT_HOLD` overrides, `0` turns it off): a mod's piece of Link that the game sets up earlier is never drawn that session, and a save loads only after the hold. Without mods there is no hold. Made on the Mac from kid-with-sword-remake's host work, not yet checked in play with a real mod.
+
 ## Shaders on first sight
 
 Short stutters the first time a new scene appears are normal: the app compiles graphics for it once and remembers them for the next launch. What it remembered, and what the game's list names, is built before the game starts, behind "Preparing shaders" and a progress bar when that takes more than half a second.

@@ -200,6 +200,10 @@ int main(int argc, char **argv) {
         char af[PATH_MAX]; snprintf(af, sizeof af, "%s/amiibo.txt", sup);
         if (!getenv("DM_AMIIBO")) { if (stat(af, &st)) { FILE *f = fopen(af, "w"); if (f) fclose(f); } setenv("DM_AMIIBO", af, 0); }
     }
+    // Mods (the Mods list of the settings window, Mods.swift: DM_MODS names the romfs folders that are on): the game's resource size table beside the overlays (build_ipa_from_nsp.py mac_mods_rstb),
+    // from which the host raises the entry of a mod file bigger than the one it replaces, in a copy it writes under <app folder>/mods/.merged (dm/host/mods.h)
+    snprintf(p, sizeof p, "%s/overlay_mods/mods_rstb.bin", dm); if (!stat(p, &st)) setenv("DM_MODS_RSTB", p, 0);
+    snprintf(p, sizeof p, "%s/mods/.merged", sup); setenv("DM_MODS_WORK", p, 0);
     snprintf(p, sizeof p, "%s/shader_missing.txt", sup); setenv("DM_NVN_MISSING_KEYS", p, 0);   // the shaders this app's library lacked, for the next --seen-shaders build: a log is gone after two more starts (nvn_mtl.m shader_missing_note)
     snprintf(p, sizeof p, "%s/nvn-compiler/python/bin/python3", res);
     if (!access(p, X_OK)) {
