@@ -493,17 +493,26 @@ struct DoneScreen: View {
             VStack(spacing: margin) {
                 Spacer(minLength: 0)
                 ScreenHeader(image: "checkmark.seal.fill", tint: .green, title: "Your game is ready",
-                             subtitle: (m.inApplications ? "Ocarina of Time.app is in your Applications folder (and in the Bowshot-build folder, inside your game folder, at no extra space). " : "Ocarina of Time.app is in the Bowshot-build folder, inside your game folder. ") + "Built in \(m.clock(m.finishedIn)).")
+                             subtitle: m.doneSubtitle + " " + "Built in \(m.clock(m.finishedIn)).")
                 Card {
                     Fact(symbol: "lock.fill", text: "This app contains your game. Keep it private and do not upload it.")
                     Divider().padding(.leading, 44)
-                    Fact(symbol: "arrow.down.app", text: "Drag it to your Applications folder if you like, or play it from where it is.")
+                    if m.installState != .current {
+                        Fact(symbol: "arrow.down.app", text: "Drag it to your Applications folder if you like, or play it from where it is.")
+                    }
                     if !m.freed.isEmpty {
                         Divider().padding(.leading, 44)
                         Fact(symbol: "trash", text: "Freed \(m.freed)")
                     }
                 }
                 .frame(maxWidth: 560)
+                if m.installState == .different || m.installState == .absent {
+                    VStack(spacing: 6) {
+                        if !m.installNote.isEmpty { Text(m.installNote).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }
+                        Button(m.installing ? "Copying…" : (m.installState == .different ? "Replace the app in Applications" : "Copy to Applications")) { m.replaceInApplications() }
+                            .disabled(m.installing)
+                    }.frame(maxWidth: 560)
+                }
                 if !m.stages.isEmpty {
                     ClickDisclosure(title: "\(m.reusedCount) steps reused, \(m.rebuiltCount) made", isExpanded: $showSteps) { StageList(m: m).padding(.top, 6) }
                         .frame(maxWidth: 560, alignment: .leading)
@@ -520,9 +529,11 @@ struct DoneScreen: View {
                 HStack {
                     Button("Show in Finder") { m.showApp() }
                     Button("Open Game") { m.openGame() }
-                        .help("Open the game you built (Return)").buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                        .help("Open the game this build made (Return), the one in the Bowshot-build folder").buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                 }
             }
         }
+        .onAppear { m.checkInstall() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in m.checkInstall() }   // a drag into Applications, made in Finder, shows when the window is back
     }
 }

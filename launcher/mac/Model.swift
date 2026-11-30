@@ -428,7 +428,56 @@ final class BuilderModel: ObservableObject {
     // MARK: - Build
 
     var appURL: URL? { readyPath.map { URL(fileURLWithPath: $0) } ?? output?.appendingPathComponent("Ocarina of Time.app") }
-    var inApplications: Bool { appURL?.deletingLastPathComponent().path == "/Applications" }
+    // MARK: Applications
+    // Is the game in Applications the one this build made? Compared by content (the files of Contents/MacOS), so an older build, another title or a half-copied app is "different"
+    enum InstallState { case unknown, current, different, absent }
+    @Published var installState = InstallState.unknown
+    @Published var installNote = ""      // why the last replace did not work: the install script's NOTE line
+    @Published var installing = false
+    static let installedApp = URL(fileURLWithPath: ProcessInfo.processInfo.environment["BOWSHOT_INSTALL_DIR"] ?? "/Applications").appendingPathComponent("Ocarina of Time.app")   // BOWSHOT_INSTALL_DIR is for tests, as in bowshot_install.sh
+    var builtApp: URL? { output?.appendingPathComponent("Ocarina of Time.app") }   // the one this build made: Open Game opens it, whatever Applications holds
+    var builtFolderText: String { (output.map { $0.path } ?? "the Bowshot-build folder" as String).replacingOccurrences(of: NSHomeDirectory(), with: "~") }
+
+    var doneSubtitle: String {
+        switch installState {
+        case .current: return "Ocarina of Time.app is in your Applications folder (and in the Bowshot-build folder, inside your game folder, at no extra space)."
+        case .different: return "The Ocarina of Time.app in your Applications folder is not the one you just built. The one you just built is in \(builtFolderText)."
+        case .absent, .unknown: return "Ocarina of Time.app is in the Bowshot-build folder, inside your game folder."
+        }
+    }
+
+    private func macOSFiles(_ app: URL) -> [String]? {
+        guard FileManager.default.fileExists(atPath: app.appendingPathComponent("Contents/Info.plist").path),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: app.appendingPathComponent("Contents/MacOS").path), !names.isEmpty else { return nil }
+        return names.sorted()
+    }
+
+    func checkInstall() {
+        guard let built = builtApp, let files = macOSFiles(built) else { installState = .unknown; return }
+        let inst = Self.installedApp
+        guard FileManager.default.fileExists(atPath: inst.path) else { installState = .absent; return }
+        let same = macOSFiles(inst) == files && files.allSatisfy {
+            FileManager.default.contentsEqual(atPath: built.appendingPathComponent("Contents/MacOS/\($0)").path, andPath: inst.appendingPathComponent("Contents/MacOS/\($0)").path)
+        }
+        installState = same ? .current : .different
+    }
+
+    // Put the built app into Applications again (scripts/bowshot_install.sh replaces an app of the same title that is not running); when it cannot, the note says why
+    func replaceInApplications() {
+        guard !installing, let built = builtApp, let script = Bundle.main.resourceURL?.appendingPathComponent("engine/scripts/bowshot_install.sh"), FileManager.default.fileExists(atPath: script.path) else { return }
+        installing = true; installNote = ""
+        DispatchQueue.global().async {
+            let task = Process(); task.executableURL = URL(fileURLWithPath: "/bin/bash"); task.arguments = [script.path, built.path]
+            let pipe = Pipe(); task.standardOutput = pipe; task.standardError = pipe
+            var text = ""
+            do { try task.run(); text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""; task.waitUntilExit() } catch { text = "NOTE: The install could not start." }
+            let note = text.components(separatedBy: "\n").last { $0.hasPrefix("NOTE: ") }.map { String($0.dropFirst(6)) } ?? ""
+            DispatchQueue.main.async {
+                self.installing = false; self.checkInstall()
+                self.installNote = self.installState == .current ? "" : (note.isEmpty ? "The app in Applications is still not the one you just built." : note)
+            }
+        }
+    }
 
     func startBuild() {
         guard process == nil, setupProcess == nil, setupReady, folderProblem == nil else { return }
@@ -529,7 +578,7 @@ final class BuilderModel: ObservableObject {
     }
 
     func showOutput() { if let url = output { NSWorkspace.shared.open(url) } }
-    func showApp() { if let url = appURL, FileManager.default.fileExists(atPath: url.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) } else { showOutput() } }
-    func openGame() { if let url = appURL { NSWorkspace.shared.open(url) } }
+    func showApp() { if let url = builtApp ?? appURL, FileManager.default.fileExists(atPath: url.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) } else { showOutput() } }
+    func openGame() { if let url = builtApp.flatMap({ FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }) ?? appURL { NSWorkspace.shared.open(url) } }   // the app this build made, even when Applications holds another
     func buildAgain() { failed = false; failure = ""; step = .game }
 }
