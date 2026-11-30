@@ -15,7 +15,7 @@ struct SettingRow: View {
         guard locked else { return s.note }
         return (s.note.isEmpty ? "" : s.note + " · ") + (m.fromLaunch.contains(s.env) ? "Set at launch" : "Set by an env file")
     }
-    // Bowshot: a range's named values (Ocarina of Time's Potato, Normal, Native) as fractions of the slider's width, written under it at their steps
+    // Bowshot: a range's named values (Ocarina of Time's Potato, 720p, Native) as fractions of the slider's width, written under it at their steps
     private var markPlaces: [(name: String, at: Double)] {
         guard let marks = s.marks, let lo = s.min, let hi = s.max, hi > lo else { return [] }
         return marks.compactMap { mk in mk.count == 2 ? Double(mk[0]).map { (name: mk[1], at: ($0 - lo) / (hi - lo)) } : nil }.filter { $0.at >= 0 && $0.at <= 1 }
@@ -62,7 +62,8 @@ struct SettingRow: View {
                                 if !markPlaces.isEmpty {
                                     GeometryReader { g in   // the thumb's centre, and the step ticks, stop about 10 points inside each end of the track
                                         ForEach(markPlaces.indices, id: \.self) { i in
-                                            let at = markPlaces[i].at, last = at > 0.99
+                                            // the last mark's name ends at the track's end, and so does the one before it when the two steps are closer than their names are wide (Native, Dynamic)
+                                            let at = markPlaces[i].at, last = at > 0.99 || (i + 1 < markPlaces.count && markPlaces[i + 1].at > 0.99)
                                             // ▲ under its step: the name runs right from it, the last one's left (it ends at the track's end)
                                             Text(last ? markPlaces[i].name + " ▲" : "▲ " + markPlaces[i].name)
                                                 .font(.caption2).foregroundStyle(.secondary).fixedSize()
