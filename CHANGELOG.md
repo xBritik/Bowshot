@@ -10,6 +10,7 @@ The engine moves to nxnative `0efbf272` (910 commits after the `8c94bd1e` snapsh
 - **Mods.** The settings window has a Mods section: import a `.zip` or a folder with a `romfs` folder in it, switch each mod on or off, order them and delete them. They are served over the game's files at Play; a mod file bigger than the original gets room in the game's size table. With a mod on, the game reads no input for its first 660 frames, which a mod's piece of Link needs to be drawn. From kid-with-sword-remake. Not yet checked in play with a real mod.
 - **Smoother draws.** From kid-with-sword-remake L9 to L10.4: a page the game writes all the time (an OS lock beside texture data) no longer makes every draw throw away its saved arguments and every texture lookup its result, the texture views are looked at again only when their own memory is written, and a new render target is zeroed by a clear inside the frame instead of a separate upload. Checked by the engine's tests only, not yet in play.
 - **Upstream.** nxnative's 65 commits after `0efbf272`, up to `1dae211a`: texture views, dirty runs across adjacent pools, write barrier epochs, the asynchronous audio stop, the rewriter's jump solver and the session event stream.
+- **Ultra Potato.** The Render scale slider goes down to 28 % of the game's own size (400×225 handheld), for a Mac that is short of memory or GPU time. From kid-with-sword-remake L7.4; the default stays Potato.
 - **Pipeline lists are not sent anywhere.** nxnative's upload of the prewarm lists is not part of Bowshot.
 
 ## 0.2.0 (24 Nov 2026)

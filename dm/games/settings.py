@@ -136,7 +136,7 @@ def build(gid, patched, control, other_programs=()):
             if rr:
                 try: lo, hi, st = (float(x) for x in rr.split(':'))
                 except ValueError: sys.exit(f'{g.id}: render_scale is <min>:<max>:<step>: {rr}')
-                if not (0.5 <= lo < hi <= 1.0 and 0 < st <= hi - lo): sys.exit(f'{g.id}: render_scale must lie within 0.5:1.0 (the loader takes no less) with a step that fits: {rr}')
+                if not (0.25 <= lo < hi <= 1.0 and 0 < st <= hi - lo): sys.exit(f'{g.id}: render_scale must lie within 0.25:1.0 (Ultra Potato, kid-with-sword-remake L7.4; the loader takes no less) with a step that fits: {rr}')
                 values = rr
             if rd:
                 try: float(rd)
