@@ -100,6 +100,11 @@ int main(void) { @autoreleasepool {
     setenv("DM_MSL_LIB_COPY", "1", 1); g_lib_borrow = -1; EXPECT("DM_MSL_LIB_COPY=1 copies", 0, lib_borrow());
     setenv("DM_MSL_LIB_COPY", "01", 1); g_lib_borrow = -1; EXPECT("DM_MSL_LIB_COPY=01 copies", 0, lib_borrow());
     setenv("DM_MSL_LIB_COPY", "0", 1); g_lib_borrow = -1; EXPECT("DM_MSL_LIB_COPY=0 borrows", 1, lib_borrow()); unsetenv("DM_MSL_LIB_COPY");
+    // iOS with no setting (mode 2) borrows while its task map keeps the reserve, reads the map again every 256 MB of libraries and copies once it is short. This Mac's map has room.
+    g_lib_borrow = 2; g_lib_room_ok = -1; g_lib_room_at = 0; EXPECT("mode 2 borrows on a roomy task map", 1, lib_borrow());
+    g_lib_room_reserve = UINT64_MAX; EXPECT("mode 2 keeps its reading within 256 MB", 1, lib_borrow());
+    g_lib_room_seen += 256ull << 20; EXPECT("mode 2 copies once the map is short", 0, lib_borrow());
+    g_lib_room_reserve = 8ull << 30; g_lib_room_seen += 256ull << 20; EXPECT("mode 2 borrows again when the room comes back", 1, lib_borrow());
 
     g_lib_borrow = 1; loose = 1; map_budget = 64 * pages(bytes.length);
     [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];

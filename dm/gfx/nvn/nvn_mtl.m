@@ -5848,6 +5848,37 @@ static id<MTLBuffer> zero_buf(size_t need) {
     return zb;
 }
 static uint64_t g_tex_zeroed;
+// kid-with-sword-remake L9.7: new render targets zeroed by the pass that attaches them. A new texture made while a pass opens (rp_begin_ex_: rt_view_upgrade_all and the attach calls
+// resolve the targets) is zeroed by that pass instead of a copy in an upload batch: its attachment takes a clear to 0 as its load action, exactly as if the game had cleared it
+// (R.clear_c / clear_d / clear_s), so the clear's bookkeeping applies (stored as written, a larger attachment or more layers cleared in a pass of its own, ua_pend_add's zero clear).
+// A clear of the game's own makes the zeros unneeded. Measured on the owner's iPhone 18 Pro (L9.6, [rtnew]): the copy took 349-352 us of the 377-394 us a new target cost, and
+// Ocarina of Time made 2,300-3,800 a window in one area (about 4.5 ms a frame on the submit thread). One level, one layer, 2D or 2D multisample render targets only; a texture the pass
+// does not attach is zeroed by the copy before the pass opens, as before. DM_NVN_ZERO_BY_CLEAR=0 keeps the copy
+enum { ZP_MAX = 16 };
+static int g_zp_open; static unsigned g_zp_n; static __unsafe_unretained id<MTLTexture> g_zp[ZP_MAX];   // retained by their owners (the sharing table) while the pass opens
+static uint64_t g_zp_cleared, g_zp_copied, g_zp_game;   // zeroed by the pass's clear / by the copy after all / unneeded: the game cleared it
+static int zp_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_NVN_ZERO_BY_CLEAR"); v = !(e && !strcmp(e, "0")); if (!v) MLOG("DM_NVN_ZERO_BY_CLEAR=0: new render targets are zeroed by a copy"); } return v; }
+static int zp_eligible(id<MTLTexture> mt) {
+    MTLTextureType tt = mt.textureType;
+    return (mt.usage & MTLTextureUsageRenderTarget) && mt.mipmapLevelCount == 1 && mt.arrayLength == 1 && (tt == MTLTextureType2D || tt == MTLTextureType2DMultisample);
+}
+// Only for a target tex_mtl_ makes new (its own allocation or a recycled heap's placement): a family heap's zero texture (image_texture) zeroes memory other textures share, and
+// an upgraded texture (tex_upgrade) keeps the copy, so their zeros never wait for a clear of one attachment
+static void tex_zero_fill_rt(id<MTLTexture> mt) {
+    if (g_zp_open && g_zp_n < ZP_MAX && zp_on() && zp_eligible(mt)) { g_zp[g_zp_n++] = mt; return; }
+    tex_zero_fill(mt);
+}
+// The pending one an attachment shows (the texture or a view of it), taken off the list; nil if none
+static id<MTLTexture> zp_take(id<MTLTexture> a) {
+    if (!a || !g_zp_n) return nil;
+    for (unsigned i = 0; i < g_zp_n; i++) if (g_zp[i] == a || (a.parentTexture && g_zp[i] == a.parentTexture)) { id<MTLTexture> t = g_zp[i]; g_zp[i] = g_zp[--g_zp_n]; return t; }
+    return nil;
+}
+// The end of the attachments: the pending ones no attachment took are zeroed by the copy now, before the pass opens
+static void zp_close(void) {
+    g_zp_open = 0;
+    while (g_zp_n) { id<MTLTexture> t = g_zp[--g_zp_n]; g_zp_copied++; tex_zero_fill(t); }
+}
 static void tex_zero_fill(id<MTLTexture> mt) {
     static int warned;
     if (!atomic_load(&g_sub_thread_set) || !on_sub_thread()) return;   // the upload batch belongs to the submit thread only
@@ -6486,6 +6517,66 @@ static int tex_storage_readable(const tex_t *t) {
 // content never reaches; nil is returned then and the caller reads the storage (mtl_read_texels)
 static void *tex_mtl_resolve(const tex_t *ct, int *in_storage, id<MTLTexture> __strong *owned);
 // Present and ReadTexels can outlast a replay fence. Take a strong reference inside the resolver, before its local owners go away.
+// kid-with-sword-remake L9.5, diagnostic: the textures the sharing table makes new (tex_mtl_ below: no texture for their pool, offset and description yet). From about 75 s into
+// the owner's iPhone runs (L9.3 and L9.4) the game made 1,500-6,000 of them every 300 frames, 6 GB a window, where it had made under 400; the targets left unused for 3 s then took
+// the footprint from 3.3 to 5.3 GB. Every 300 frames with 50 or more, one [rtnew] line: how many and how large, how many keys were made before (a key the sharing table let go,
+// made again), the pools they sit in (base, size, flags, the offsets' range), how many offsets, and the sizes. Read-only: nothing changes how textures are made
+enum { RTN_SEEN = 1 << 16, RTN_POOLS = 4, RTN_SIZES = 6, RTN_OFFS = 1024 };
+static os_unfair_lock g_rtn_lk = OS_UNFAIR_LOCK_INIT;
+static uint64_t g_rtn_seen[RTN_SEEN]; static uint32_t g_rtn_seen_n;   // hashes of the keys made so far (0: empty), open addressing; cleared when three quarters full
+static struct {
+    uint64_t frame0, n, bytes, again, other_pool, other_size; uint32_t npool, nsize, noff, off_over;
+    uint64_t ns_desc, ns_make, ns_res, ns_fill, ns_pub, ns_all, from_rh, fill_k[4], off_submit;   // L9.6: where the time goes (rtn_note's timing argument)
+    struct { const pool_t *pool; uint64_t size, n, bytes; uint32_t flags; int64_t lo, hi; } p[RTN_POOLS];
+    struct { uint32_t w, h, f; uint64_t n; } s[RTN_SIZES];
+    struct { const pool_t *pool; int64_t off; } o[RTN_OFFS];
+} g_rtn;
+// L9.6: the time each part took, for the line's timing: the description and the shared-storage paths (pair_texture, image_texture) before the allocation, the allocation (a
+// recycled heap's placement or the device), res_add, the fill (1 a compressed-alias pair's bytes, 2 the storage's content, 3 zeros), the sharing table's publication, and all of it
+typedef struct { uint64_t desc, make, res, fill, pub, all; int from_rh, fill_k; } rtn_time;
+static void rtn_note(const tex_t *t, id<MTLTexture> mt, rtn_time tm) {
+    uint64_t f = atomic_load(&g_cur_frame), sz = mt.allocatedSize;
+    uint64_t k = ((uint64_t)(uintptr_t)t->pool * 0x9E3779B97F4A7C15ull) ^ ((uint64_t)t->off * 0xC2B2AE3D27D4EB4Full) ^ ((uint64_t)t->d.width << 40) ^ ((uint64_t)t->d.height << 20) ^ ((uint64_t)t->d.format << 4) ^ (uint64_t)t->d.target;
+    if (!k) k = 1;
+    os_unfair_lock_lock(&g_rtn_lk);
+    if (!g_rtn.frame0) g_rtn.frame0 = f ? f : 1;
+    uint32_t i = (uint32_t)(k >> 7) & (RTN_SEEN - 1); int again = 0;
+    while (g_rtn_seen[i]) { if (g_rtn_seen[i] == k) { again = 1; break; } i = (i + 1) & (RTN_SEEN - 1); }
+    if (!again) { if (g_rtn_seen_n >= RTN_SEEN / 4 * 3) { memset(g_rtn_seen, 0, sizeof g_rtn_seen); g_rtn_seen_n = 0; i = (uint32_t)(k >> 7) & (RTN_SEEN - 1); } g_rtn_seen[i] = k; g_rtn_seen_n++; }
+    g_rtn.n++; g_rtn.bytes += sz; g_rtn.again += again;
+    g_rtn.ns_desc += tm.desc; g_rtn.ns_make += tm.make; g_rtn.ns_res += tm.res; g_rtn.ns_fill += tm.fill; g_rtn.ns_pub += tm.pub; g_rtn.ns_all += tm.all; g_rtn.from_rh += tm.from_rh != 0;
+    if (tm.fill_k >= 0 && tm.fill_k < 4) g_rtn.fill_k[tm.fill_k]++;
+    if (atomic_load(&g_sub_thread_set) && !pthread_equal(pthread_self(), g_sub_thread)) g_rtn.off_submit++;
+    int pi = -1; for (uint32_t j = 0; j < g_rtn.npool; j++) if (g_rtn.p[j].pool == t->pool) { pi = (int)j; break; }
+    if (pi < 0 && g_rtn.npool < RTN_POOLS) { pi = (int)g_rtn.npool++; g_rtn.p[pi].pool = t->pool; g_rtn.p[pi].size = t->pool ? t->pool->size : 0; g_rtn.p[pi].flags = t->pool ? t->pool->flags : 0; g_rtn.p[pi].lo = g_rtn.p[pi].hi = t->off; }
+    if (pi >= 0) { g_rtn.p[pi].n++; g_rtn.p[pi].bytes += sz; if (t->off < g_rtn.p[pi].lo) g_rtn.p[pi].lo = t->off; if (t->off > g_rtn.p[pi].hi) g_rtn.p[pi].hi = t->off; } else g_rtn.other_pool++;
+    int si = -1; for (uint32_t j = 0; j < g_rtn.nsize; j++) if (g_rtn.s[j].w == t->d.width && g_rtn.s[j].h == t->d.height && g_rtn.s[j].f == t->d.format) { si = (int)j; break; }
+    if (si < 0 && g_rtn.nsize < RTN_SIZES) { si = (int)g_rtn.nsize++; g_rtn.s[si].w = t->d.width; g_rtn.s[si].h = t->d.height; g_rtn.s[si].f = t->d.format; }
+    if (si >= 0) g_rtn.s[si].n++; else g_rtn.other_size++;
+    int known = 0; for (uint32_t j = 0; j < g_rtn.noff; j++) if (g_rtn.o[j].pool == t->pool && g_rtn.o[j].off == t->off) { known = 1; break; }
+    if (!known) { if (g_rtn.noff < RTN_OFFS) { g_rtn.o[g_rtn.noff].pool = t->pool; g_rtn.o[g_rtn.noff].off = t->off; g_rtn.noff++; } else g_rtn.off_over = 1; }
+    char line[1400]; line[0] = 0;
+    if (f >= g_rtn.frame0 + 300) {
+        if (g_rtn.n >= 50) {
+            size_t o = (size_t)snprintf(line, sizeof line, "[rtnew] frames %llu-%llu: %llu textures made new, %llu MB; %llu of them a key made before; pools:", (unsigned long long)g_rtn.frame0,
+                                        (unsigned long long)f, (unsigned long long)g_rtn.n, (unsigned long long)(g_rtn.bytes >> 20), (unsigned long long)g_rtn.again);
+            for (uint32_t j = 0; j < g_rtn.npool && o < sizeof line; j++)
+                o += (size_t)snprintf(line + o, sizeof line - o, " %p (%llu MB, flags %#x): %llu, %llu MB, offsets %lld..%lld MB;", (const void *)g_rtn.p[j].pool, (unsigned long long)(g_rtn.p[j].size >> 20), g_rtn.p[j].flags,
+                                      (unsigned long long)g_rtn.p[j].n, (unsigned long long)(g_rtn.p[j].bytes >> 20), (long long)(g_rtn.p[j].lo >> 20), (long long)(g_rtn.p[j].hi >> 20));
+            if (o < sizeof line) o += (size_t)snprintf(line + o, sizeof line - o, " others %llu; %u%s distinct offsets; sizes:", (unsigned long long)g_rtn.other_pool, g_rtn.noff, g_rtn.off_over ? "+" : "");
+            for (uint32_t j = 0; j < g_rtn.nsize && o < sizeof line; j++) o += (size_t)snprintf(line + o, sizeof line - o, " %ux%u format %#x: %llu;", g_rtn.s[j].w, g_rtn.s[j].h, g_rtn.s[j].f, (unsigned long long)g_rtn.s[j].n);
+            if (o < sizeof line) o += (size_t)snprintf(line + o, sizeof line - o, " others %llu", (unsigned long long)g_rtn.other_size);
+            uint64_t nn = g_rtn.n ? g_rtn.n : 1; double fr = (double)(f - g_rtn.frame0 ? f - g_rtn.frame0 : 1);
+            if (o < sizeof line) snprintf(line + o, sizeof line - o, "; time %.2f ms a frame, %.1f us each: description and shared paths %.1f, allocation %.1f (%llu of them from a recycled heap), res_add %.1f, fill %.1f (pair %llu, storage %llu, zeros %llu, none %llu), publication %.1f; off the submit thread %llu; new targets zeroed by their pass's clear %llu, by the copy %llu, cleared by the game %llu (in all)",
+                     g_rtn.ns_all / 1e6 / fr, g_rtn.ns_all / 1e3 / nn, g_rtn.ns_desc / 1e3 / nn, g_rtn.ns_make / 1e3 / nn, (unsigned long long)g_rtn.from_rh, g_rtn.ns_res / 1e3 / nn, g_rtn.ns_fill / 1e3 / nn,
+                     (unsigned long long)g_rtn.fill_k[1], (unsigned long long)g_rtn.fill_k[2], (unsigned long long)g_rtn.fill_k[3], (unsigned long long)g_rtn.fill_k[0], g_rtn.ns_pub / 1e3 / nn, (unsigned long long)g_rtn.off_submit,
+                     (unsigned long long)g_zp_cleared, (unsigned long long)g_zp_copied, (unsigned long long)g_zp_game);
+        }
+        memset(&g_rtn, 0, sizeof g_rtn); g_rtn.frame0 = f;
+    }
+    os_unfair_lock_unlock(&g_rtn_lk);
+    if (line[0]) MLOG("%s", line);
+}
 static id<MTLTexture> tex_mtl_(const tex_t *ct, int *in_storage) {
     id<MTLTexture> owned = nil;
     tex_mtl_resolve(ct, in_storage, &owned);
@@ -7564,16 +7655,22 @@ static void *tex_mtl_resolve(const tex_t *ct, int *in_storage, id<MTLTexture> __
     if (lin_unmapped) return NULL;
     if (mt) tex_meta_set(mt, t, TEX_META_LINEAR, 0);
     if (!mt && t->pool && nvn_sparse_pool(t->pool)) mt = sparse_gpu_make(t);   // a sparse GPU texture: only mapped tiles take memory, and tiles share physical pages across textures
+    rtn_time rtm = {0}; uint64_t rq0 = 0; int rtn_made = 0;
     if (!mt) {
+        rq0 = bp_now();
         MTLTextureDescriptor *d = tex_desc(t, 0);
         if (!d) return NULL;
         tu = (t->d.flags & NVN_TEXTURE_FLAGS_COMPRESSIBLE) && rh_fits(t, d.usage);   // a render target another one may draw over (tu_pass)
         mt = pair_texture(t, d);   // (neither filled: their storage is shared)
         if (!mt) mt = image_texture(t, d);
         if (mt) tex_meta_set(mt, t, TEX_META_GPU_ONLY, 0);
-        if (!mt) { mt = rh_texture(t, d); if (!mt) mt = [g_dev newTextureWithDescriptor:d];
-            if (mt) { res_add(mt); int filled = 0; if (!bcp_up_fill(t, mt)) { filled = tex_init_fill(t, mt); if (!filled) tex_zero_fill(mt); }
-                tex_meta_set(mt, t, filled ? TEX_META_INIT_FILL : TEX_META_GPU_ONLY, 0); } }   // a side of a compressed-alias pair takes the other side's bytes (bcp_up_fill)
+        if (!mt) { uint64_t q1 = bp_now(); rtm.desc = q1 - rq0;
+            mt = rh_texture(t, d); rtm.from_rh = mt != nil; if (!mt) mt = [g_dev newTextureWithDescriptor:d];
+            uint64_t q2 = bp_now(); rtm.make = q2 - q1;
+            if (mt) { res_add(mt); uint64_t q3 = bp_now(); rtm.res = q3 - q2;
+                int bf = bcp_up_fill(t, mt), filled = 0; if (!bf) { filled = tex_init_fill(t, mt); if (!filled) tex_zero_fill_rt(mt); }
+                tex_meta_set(mt, t, filled ? TEX_META_INIT_FILL : TEX_META_GPU_ONLY, 0);
+                rtm.fill_k = bf ? 1 : filled ? 2 : 3; rtm.fill = bp_now() - q3; rtn_made = 1; } }   // a side of a compressed-alias pair takes the other side's bytes (bcp_up_fill)
         if (!mt) { RED_ONCE(2, "failed to create MTLTexture %ux%u format %#x target %d", t->d.width, t->d.height, t->d.format, t->d.target); return NULL; }
     }
     if (mt.allocatedSize >= (256u << 20)) { static int nb; if (nb++ < 20)   // the textures that take most of the GPU's memory (a GPU out-of-memory error says nothing of which)
@@ -7584,9 +7681,11 @@ static void *tex_mtl_resolve(const tex_t *ct, int *in_storage, id<MTLTexture> __
     res_add(mt);
     // The takeover of the storage, the entry and the serial's publication in one hold (nvn_owner.m). A texture another thread registered under the key since the lookup above is the
     // one the storage's serials share: this one is retired
+    uint64_t rq4 = rtn_made ? bp_now() : 0;
     id<MTLTexture> got = own_alias_publish(t->serial, &ak, mt);
     if (got != mt) { static int nrace; if (nrace++ < 4) MLOG("texture ser=%llu made twice over one storage: the first one registered is shared (%d so far)", (unsigned long long)t->serial, nrace); defer_obj_release(mt); }
     else if (tu) tu_register(mt, t->serial);
+    if (rtn_made) { uint64_t q5 = bp_now(); rtm.pub = q5 - rq4; rtm.all = q5 - rq0; rtn_note(t, mt, rtm); }
     return tex_mtl_result(got, owned);
 }
 // Memory readout line: resident memory, GPU allocated, deferred-release queue, residency set object count, registered memory pools / peak / tracking table capacity, cumulative texture re-uploads.
@@ -7596,7 +7695,7 @@ static void *tex_mtl_resolve(const tex_t *ct, int *in_storage, id<MTLTexture> __
 static _Atomic uint64_t g_gptr_bindings, g_gptr_reads, g_gptr_added, g_gptr_bytes;   // gmem_discover: bindings with sources, readable words, newly addressed logical pool/run ranges and bytes
 static _Atomic uint64_t g_lib_data_n, g_lib_data_bytes, g_lib_data_fails, g_lib_data_fail_bytes;
 static _Atomic uint64_t g_ua_copies, g_ua_zero_fills, g_ua_copies_by[3];
-static int lib_borrow(void);
+static uint64_t g_lib_borrowed_bytes, g_lib_copied_bytes;   // lib_from_map: library bytes borrowed from their files / copied into owned memory (__atomic builtins)
 void mtl_mem_stat(unsigned long long frame, unsigned long long rss_mb) {
     static unsigned long long last_rss, last_gpu, last_frame, last_wired; static int lines; unsigned long long gpu = (unsigned long long)(g_dev.currentAllocatedSize >> 20);
     sys_mem_t sm = sys_mem();
@@ -7622,10 +7721,10 @@ void mtl_mem_stat(unsigned long long frame, unsigned long long rss_mb) {
 #if TARGET_OS_IPHONE
     snprintf(avail, sizeof avail, "%llu MB", (unsigned long long)(os_proc_available_memory() >> 20));
 #endif
-    MLOG("memory up to frame %llu: resident %llu MB, GPU allocated %llu MB, deferred-release queue %lu, residency set %lu, serial objects %u, memory pools %d (resident %d; peak %d / tracking table capacity %d; freed but alive %lu, %llu MB), shared textures %u (%u kept by the sharing table alone, %llu MB, %llu MB of it drawn into or shader-written, the oldest idle %llu submissions; evicted with pools %llu (serial entries that went with them %llu), on storage takeover %llu in total), texture re-uploads %llu in total, per-frame arena blocks created %llu in total (alive %llu, %llu MB; released when idle %llu, %llu MB in total), finalized textures still referenced %u (small table, %llu put in total), retired but held by a serial %u, recycled texture heaps made %llu, reused %llu, freed %llu, waiting %u (%llu MB), shader library data %llu (%llu MB %s; failed %llu / %llu KB); headroom to the system memory limit %s", frame, rss_mb, gpu, nd, nr, ns, live, pres, peak, cap, dead_n, dead_mb, ashared, au.entries, (unsigned long long)(au.bytes >> 20), (unsigned long long)(au.writable_bytes >> 20), (unsigned long long)au.oldest_idle, (unsigned long long)as.evicted, (unsigned long long)as.pool_entries, (unsigned long long)as.taken, (unsigned long long)g_pkg_reuploads, (unsigned long long)g_arena_made, (unsigned long long)g_arena_live, (unsigned long long)(g_arena_live_bytes >> 20), (unsigned long long)g_arena_freed, (unsigned long long)(g_arena_freed_bytes >> 20), nghost, (unsigned long long)ghost_puts, nwait,
+    MLOG("memory up to frame %llu: resident %llu MB, GPU allocated %llu MB, deferred-release queue %lu, residency set %lu, serial objects %u, memory pools %d (resident %d; peak %d / tracking table capacity %d; freed but alive %lu, %llu MB), shared textures %u (%u kept by the sharing table alone, %llu MB, %llu MB of it drawn into or shader-written, the oldest idle %llu submissions; evicted with pools %llu (serial entries that went with them %llu), on storage takeover %llu in total), texture re-uploads %llu in total, per-frame arena blocks created %llu in total (alive %llu, %llu MB; released when idle %llu, %llu MB in total), finalized textures still referenced %u (small table, %llu put in total), retired but held by a serial %u, recycled texture heaps made %llu, reused %llu, freed %llu, waiting %u (%llu MB), shader library data %llu (%llu MB: borrowed from the files %llu MB, copied %llu MB; failed %llu / %llu KB); headroom to the system memory limit %s", frame, rss_mb, gpu, nd, nr, ns, live, pres, peak, cap, dead_n, dead_mb, ashared, au.entries, (unsigned long long)(au.bytes >> 20), (unsigned long long)(au.writable_bytes >> 20), (unsigned long long)au.oldest_idle, (unsigned long long)as.evicted, (unsigned long long)as.pool_entries, (unsigned long long)as.taken, (unsigned long long)g_pkg_reuploads, (unsigned long long)g_arena_made, (unsigned long long)g_arena_live, (unsigned long long)(g_arena_live_bytes >> 20), (unsigned long long)g_arena_freed, (unsigned long long)(g_arena_freed_bytes >> 20), nghost, (unsigned long long)ghost_puts, nwait,
          (unsigned long long)g_rh_made, (unsigned long long)g_rh_reused, (unsigned long long)g_rh_trimmed, rh_n, (unsigned long long)(rh_bytes >> 20),
          (unsigned long long)atomic_load_explicit(&g_lib_data_n, memory_order_relaxed), (unsigned long long)(atomic_load_explicit(&g_lib_data_bytes, memory_order_relaxed) >> 20),
-         lib_borrow() ? "borrowed" : "copied",
+         (unsigned long long)(__atomic_load_n(&g_lib_borrowed_bytes, __ATOMIC_RELAXED) >> 20), (unsigned long long)(__atomic_load_n(&g_lib_copied_bytes, __ATOMIC_RELAXED) >> 20),
          (unsigned long long)atomic_load_explicit(&g_lib_data_fails, memory_order_relaxed), (unsigned long long)(atomic_load_explicit(&g_lib_data_fail_bytes, memory_order_relaxed) >> 10), avail);
     if (sm.ok) { char pl[220]; mem_pressure_said(pl, sizeof pl);
         MLOG("system memory at frame %llu: free %llu MB, wired %llu MB, compressed %llu MB, file-backed %llu MB, purgeable %llu MB, of %llu MB; residency set %llu MB; %s", frame,
@@ -8377,6 +8476,7 @@ static void *rp_begin_ex_(int clear_only) {
     g_enc_mode = clear_only; g_enc_geo_nocolor = g_geo_omit_colors; g_pass_swrite = g_pass_swst = g_pass_vbar = g_pass_order = g_pass_late_res = 0; g_rt_sub = 0; g_sm_pass = 0; g_fsp_pass = 0;
     if (!R.has_rt) { RED_ONCE(3, "no render target set before the draw"); return NULL; }
     if (g_imfit_npend) img_fit_upgrade();   // no pass is open here: the upgrade's copy may run (img_fit)
+    g_zp_open = 1; g_zp_n = 0;   // new targets resolved from here to zp_close are zeroed by this pass's clear (tex_zero_fill, L9.7)
     rt_view_upgrade_all(clear_only);   // as above: before any slot is attached (rt_view_upgrade_all)
     if (g_blit) { enc_b_end(g_blit); g_blit = nil; }
     MTL4RenderPassDescriptor *pd = [MTL4RenderPassDescriptor new];
@@ -8387,6 +8487,8 @@ static void *rp_begin_ex_(int clear_only) {
         attach(pd.colorAttachments[i], R.rt.color[i], &R.rt.cview[i], R.rt.has_cview[i], 1);
         if (!pd.colorAttachments[i].texture) continue;
         any = 1;
+        if (g_zp_n && !bcrt_is(pd.colorAttachments[i].texture) && zp_take(pd.colorAttachments[i].texture)) {   // a new target: zeroed by this pass's clear, as a clear of the game's (L9.7)
+            if (R.clear_c[i]) g_zp_game++; else { R.clear_c[i] = 1; R.cc[i] = MTLClearColorMake(0, 0, 0, 0); if (!g_zp_cleared++) MLOG("new render targets: zeroed by the clear of the pass that first attaches them (first: colour %d, %lux%lu, pass %llu; DM_NVN_ZERO_BY_CLEAR=0 copies)", i, (unsigned long)pd.colorAttachments[i].texture.width, (unsigned long)pd.colorAttachments[i].texture.height, g_stat_pass + 1); } }
         pd.colorAttachments[i].loadAction = R.clear_c[i] ? MTLLoadActionClear : MTLLoadActionLoad;
         pd.colorAttachments[i].clearColor = R.cc[i];
         if (R.clear_c[i]) PD("C %llu c%d cleared to %g,%g,%g,%g", g_stat_pass + 1, i, R.cc[i].red, R.cc[i].green, R.cc[i].blue, R.cc[i].alpha);
@@ -8439,6 +8541,9 @@ static void *rp_begin_ex_(int clear_only) {
         attach(pd.depthAttachment, R.rt.depth, &R.rt.dview, R.rt.has_dview, 0);
         id<MTLTexture> t = pd.depthAttachment.texture;
         MTLPixelFormat pf = t.pixelFormat;
+        if (g_zp_n && t && zp_take(t)) {   // a new depth / stencil target: both planes zeroed by this pass's clears unless the game clears them (L9.7)
+            int pz = 0; if (!R.clear_d) { R.clear_d = 1; R.cd = 0; pz = 1; } if (!R.clear_s) { R.clear_s = 1; R.cs = 0; pz = 1; }
+            if (pz) { if (!g_zp_cleared++) MLOG("new render targets: zeroed by the clear of the pass that first attaches them (first: depth / stencil %lux%lu, pass %llu; DM_NVN_ZERO_BY_CLEAR=0 copies)", (unsigned long)t.width, (unsigned long)t.height, g_stat_pass + 1); } else g_zp_game++; }
         // Combined storage stays on both attachments: single-plane descriptors work
         // on macOS but iOS rejects Invalid / Depth32Float_Stencil8 at pipeline creation.
         // The unused plane loads and stores unchanged; dss_get still disables its test
@@ -8458,6 +8563,7 @@ static void *rp_begin_ex_(int clear_only) {
         }
         any |= t && (depth || stencil);
     }
+    zp_close();   // pending new targets no attachment took: zeroed by the copy, before the pass opens
     // No target set at all (Tears of the Kingdom: an agl fragment shader that only stores to a storage buffer draws one triangle into a 1x1 viewport with zero render targets; the game copies the result
     // from the buffer afterwards): an attachment-less pass covering the viewport, else the scissor. A target that is set but cannot be attached still skips the pass below
     int bare = !any && clear_only != 1 && !R.rt.depth;
@@ -9055,22 +9161,47 @@ static NSString *lib_digest(const void *p, size_t n) {
 // The Mac has no restricted task map and borrows the mapping: Metal's data releases it in its destructor. Copying charged Ocarina of Time (Switch 2) ~1.3 GB of malloc on an M4
 // (MALLOC_SMALL 1,956 MB copied vs. 486 MB borrowed, 39,776 blocks), dirty memory where the file's clean pages can be dropped under pressure. DM_MSL_LIB_COPY=1 copies on
 // the Mac too, =0 borrows on iOS.
+// What #2965 lacked is address space, not the platform: copying on every iPhone charged Ocarina of Time 3.2 GB of malloc on an iPhone 18 Pro whose task map had a 48 GB gap
+// (footprint 7.3 GB, 449 MB from the limit, critical pressure from the first minute). So iOS with no setting (mode 2) reads its own task map (arch_vm_room) and borrows
+// while the largest gap keeps g_lib_room_reserve, reading it again every 256 MB of library data; a short map, or one it cannot read, copies as #2965's fix did.
 // The descriptor is closed promptly too: newLibraryWithURL keeps one open per library and exceeded iOS's soft limit of 256. The digest still names the original library bytes.
-static _Atomic int g_lib_borrow = -1;
-static int lib_borrow(void) {
+static int arch_vm_room(uint64_t *free, uint64_t *largest);
+static _Atomic int g_lib_borrow = -1;   // -1 not decided, 0 copy, 1 borrow, 2 by the task map's room (iOS default)
+static _Atomic int g_lib_room_ok = -1;  // mode 2: the last reading of the task map (-1 none yet)
+static _Atomic uint64_t g_lib_room_at, g_lib_room_seen;   // mode 2: library bytes at the next reading; bytes loaded so far
+static uint64_t g_lib_room_reserve = 8ull << 30;           // mode 2: the largest gap that must stay free to borrow (the archives' 2 GiB runtime reserve, four times over)
+static int lib_mode(void) {
     int b = atomic_load_explicit(&g_lib_borrow, memory_order_relaxed);
     if (b < 0) {
         const char *e = getenv("DM_MSL_LIB_COPY");
-        b = e && *e ? !strcmp(e, "0") : TARGET_OS_OSX;
+        b = e && *e ? !strcmp(e, "0") : TARGET_OS_OSX ? 1 : 2;
         atomic_store_explicit(&g_lib_borrow, b, memory_order_relaxed);
     }
     return b;
 }
+static int lib_room(void) {   // mode 2: read the task map again once another 256 MB of library data came (one reader at a time; the others keep the last reading)
+    uint64_t seen = atomic_load_explicit(&g_lib_room_seen, memory_order_relaxed), at = atomic_load_explicit(&g_lib_room_at, memory_order_relaxed);
+    int ok = atomic_load_explicit(&g_lib_room_ok, memory_order_relaxed);
+    if ((ok < 0 || seen >= at) && atomic_compare_exchange_strong(&g_lib_room_at, &at, seen + (256ull << 20))) {
+        uint64_t free = 0, largest = 0; int now = arch_vm_room(&free, &largest) && largest >= g_lib_room_reserve;
+        int was = atomic_exchange_explicit(&g_lib_room_ok, now, memory_order_relaxed);
+        if (was != now)
+            MLOG("shader library data: largest address-space gap %llu MiB (reserve %llu MiB) after %llu MB of libraries: %s", (unsigned long long)(largest >> 20),
+                 (unsigned long long)(g_lib_room_reserve >> 20), (unsigned long long)(seen >> 20),
+                 now ? "borrowed from the files (clean pages, not in the footprint)" : "copied into owned memory (the task map is short, or unreadable)");
+        ok = now;
+    }
+    return ok > 0;
+}
+static int lib_borrow(void) { int m = lib_mode(); return m == 2 ? lib_room() : m; }
 static id<MTLLibrary> lib_from_map(msl_map f, NSError **err) {
     size_t sz = f.size;
     NSString *tag = lib_digest(f.data, sz);
     dispatch_data_t d;
-    if (lib_borrow()) {
+    int borrow = lib_borrow();
+    atomic_fetch_add_explicit(&g_lib_room_seen, (uint64_t)sz, memory_order_relaxed);
+    __atomic_fetch_add(borrow ? &g_lib_borrowed_bytes : &g_lib_copied_bytes, (uint64_t)sz, __ATOMIC_RELAXED);
+    if (borrow) {
         void *base = f.base; size_t base_len = f.base_len;
         d = dispatch_data_create(f.data, sz, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ munmap(base, base_len); });
         if (!d) munmap(base, base_len);
@@ -10733,7 +10864,13 @@ static id<MTLSamplerState> samp_by_id(int sid) {   // Caller holds g_rmu
         aniso_floor = nvn_aniso_env(getenv("DM_NVN_ANISO"));
         if (aniso_floor) MLOG("DM_NVN_ANISO: surface samplers filter with anisotropy %d or more", aniso_floor);
     }
-    float aniso = nvn_aniso_floor(p.minf, p.magf, p.cmp_mode, p.reduction, p.lod_min, p.lod_max, p.aniso, aniso_floor);
+    static int aniso_cap = -1;
+    if (aniso_cap < 0) {
+        aniso_cap = nvn_aniso_cap_env(getenv("DM_NVN_ANISO_MAX"));
+        if (aniso_cap) MLOG("DM_NVN_ANISO_MAX: every sampler filters with anisotropy %d at most", aniso_cap);
+    }
+    float aniso = nvn_aniso_cap(nvn_aniso_floor(p.minf, p.magf, p.cmp_mode, p.reduction, p.lod_min, p.lod_max, p.aniso, aniso_floor), aniso_cap);
+    if (aniso_cap && p.aniso > aniso) { static int n, top; if (p.aniso > top) { top = (int)p.aniso; MLOG("DM_NVN_ANISO_MAX: sampler ID %d asks anisotropy %d, filtered at %d (highest asked so far; %d samplers capped before it)", sid, top, aniso_cap, n); } n++; }
     d.maxAnisotropy = aniso < 1 ? 1 : aniso > 16 ? 16 : (NSUInteger)aniso;
     if (p.cmp_mode) d.compareFunction = (MTLCompareFunction)(p.cmp_func - 1);
     // Reduction (NVN 1 min / 2 max): the minimum or maximum of the texels a filtered sample covers, per channel (Metal 26). Pokémon Legends: Z-A builds its depth pyramid with a min sampler
