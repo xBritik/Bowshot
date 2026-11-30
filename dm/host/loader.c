@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <limits.h>
 #include <math.h>
+#include "render_scale_step.h"
 #include <dlfcn.h>
 #include <mach-o/getsect.h>
 #include <mach-o/ldsyms.h>
@@ -423,6 +424,7 @@ static void read_layout(module_t *m, const char *dir) {
         else if (!strcmp(key, "MOVIE_NATIVE_COLOR_KEYS")) m->movie_native_color_keys = v == 1;
         else if (!strcmp(key, "STEP_MAX")) m->step_max = (uint32_t)v;
         else if (!strcmp(key, "FRAME_STEP_120")) m->fstep_t120 = v != 0;
+        else if (!strcmp(key, "DYNAMIC_RESOLUTION")) m->dyn_res = v != 0;
         else if (!strcmp(key, "UE_MALLOC_VT")) m->ue_malloc_vt = v;
         else if (!strcmp(key, "UE_MALLOC_SLOT")) m->ue_malloc_slot = (unsigned)v;
         else if (!strcmp(key, "FPS_TARGET_PTR")) m->fps_target_ptr = v;
@@ -484,12 +486,14 @@ int dm_fps_step_max;   // the largest step the stubs give the game (STEP_MAX in 
 static const char *g_fps_mod;   // the module holding the state page (for the log)
 static float g_render_scale_max = 1.0f;   // the render-scale stub's largest scale (RENDER_SCALE in its fixups table; 1 for a stub that only lowers the game's size)
 static int g_render_scale_stub;   // a module has a render-scale stub (RENDER_SCALE in its fixups table): state +0x10 is read by it
+static int g_dyn_res;                    // the game's dynamic-resolution stub reads state +0x40 (the DYNAMIC_RESOLUTION capability): Dynamic is a stop of the render scale past its top
 static int g_fstep_t120;                  // the frame step stub takes ticks of 1/120 s (the FRAME_STEP_120 capability): the page's unit (+0x38) is 120, and 40 fps is taken
 static void install_fps_state(module_t *m) {
     if (m->fps_state_off + 0x40 > m->size || m->fps_state_off < m->key_page_off + m->key_page_size) die("%s: frame step state page out of range", m->name);
     dm_fps_state = m->base + m->fps_state_off; g_fps_mod = m->name; dm_fps_step_max = (int)m->step_max;
     if (m->render_scale_max > 1) g_render_scale_max = (float)m->render_scale_max;
     g_fstep_t120 = m->fstep_t120;
+    g_dyn_res = m->dyn_res;
     if (m->render_scale_max) g_render_scale_stub = 1;
 }
 // Bowshot: the render scale while the game runs (front_mac.m's View menu, ⌘= / ⌘-; its performance panel). A render-scale stub reads state +0x10 at every frame and asks the
@@ -512,23 +516,41 @@ int dm_render_scale_state(float *now) {
     if (now) *now = v > 0 && v <= g_render_scale_max ? v : 0;
     return 1;
 }
-// One step up (dir 1) or down (-1) of the profile's slider, held to its range, written for the stub. No setenv: game threads read the environment while this runs on the main
-// thread; the front end saves the choice (front_mac.m). Returns dm_render_scale_state's answer, *now the new scale
-int dm_render_scale_step(int dir, float *now) {
-    float cur; int r = dm_render_scale_state(&cur);
-    if (r != 1) { if (now) *now = cur; return r; }
+// Bowshot: Dynamic resolution is the game's own size with its dynamic resolution on (state +0x40), a stop past the slider's top in the order Potato ... Native, Dynamic: a game whose
+// stub has the DYNAMIC_RESOLUTION capability. It is on only at the top: below it the stub holds the full size (patches.py drs_render_scale_guard), and a step down from Dynamic is
+// Native, not the step below it. 1: Dynamic is on now; 0: off, or the game has no such stub
+int dm_render_scale_dynamic(void) {
+    if (!dm_fps_state || !g_render_scale_stub || !g_dyn_res) return 0;
+    float top = DM_GAME_RENDER_SCALE_MAX < g_render_scale_max ? DM_GAME_RENDER_SCALE_MAX : g_render_scale_max, cur;
+    dm_render_scale_state(&cur);
+    return __atomic_load_n((uint32_t *)(dm_fps_state + 0x40), __ATOMIC_RELAXED) == 1 && (cur <= 0 || cur >= top - 1e-4f);   // cur 0: the game's own size, the top
+}
+// What the launcher saves for the Dynamic stop: the slider's own value past its top (LauncherSettings.swift withStop), rounded up to the four decimals the slider writes
+float dm_render_scale_dynamic_stop(void) {
+    double top = DM_GAME_RENDER_SCALE_MAX < g_render_scale_max ? DM_GAME_RENDER_SCALE_MAX : g_render_scale_max;
+    return (float)(ceil((top + (double)DM_GAME_RENDER_SCALE_STEP) * 10000.0) / 10000.0);
+}
+// One step up (dir 1) or down (-1) of the profile's slider, held to its range, written for the stub; with the DYNAMIC_RESOLUTION capability one more stop past its top turns the
+// game's dynamic resolution on at the top size. No setenv: game threads read the environment while this runs on the main thread; the front end saves the choice (front_mac.m).
+// Returns dm_render_scale_state's answer, *now the new scale, *dynamic whether Dynamic is on now (may be NULL)
+int dm_render_scale_step_dyn(int dir, float *now, int *dynamic) {
+    float cur; int r = dm_render_scale_state(&cur), dyn = dm_render_scale_dynamic();
+    if (r != 1) { if (now) *now = cur; if (dynamic) *dynamic = 0; return r; }
     float lo = DM_GAME_RENDER_SCALE_MIN, hi = DM_GAME_RENDER_SCALE_MAX < g_render_scale_max ? DM_GAME_RENDER_SCALE_MAX : g_render_scale_max, st = DM_GAME_RENDER_SCALE_STEP;
     if (lo < 0.5f) lo = 0.5f;   // dm_fps_state_apply takes no less
     if (!(cur >= lo && cur <= hi)) cur = hi;   // the game's own size: stepping starts from the full one
-    int n = (int)lroundf((hi - lo) / st), k = (int)lroundf((cur - lo) / st) + dir;
-    if (k < 0) k = 0;
-    if (k > n) k = n;
+    int n = (int)lroundf((hi - lo) / st), last = g_dyn_res ? n + 1 : n;
+    rs_stop to = rs_step(n, g_dyn_res, (int)lroundf((cur - lo) / st), dyn, dir);
+    int k = to.k, want = to.dynamic, pos = want ? n + 1 : k;   // Dynamic: the top size, dynamic resolution on
     float v = k == n ? hi : lo + (float)k * st;
     uint32_t bits; memcpy(&bits, &v, sizeof bits); __atomic_store_n((uint32_t *)(dm_fps_state + 0x10), bits, __ATOMIC_RELAXED);
-    LOG("render scale %.4f while the game runs (step %d of %d)", v, k, n);
+    if (g_dyn_res) { uint32_t d = (uint32_t)want; __atomic_store_n((uint32_t *)(dm_fps_state + 0x40), d, __ATOMIC_RELAXED); }   // off below the top and at Native: what the stub then does is the full size
+    LOG("render scale %.4f%s while the game runs (step %d of %d)", v, want ? " with dynamic resolution" : "", pos, last);
     if (now) *now = v;
+    if (dynamic) *dynamic = want;
     return 1;
 }
+int dm_render_scale_step(int dir, float *now) { return dm_render_scale_step_dyn(dir, now, NULL); }
 // The settings in the state page, written when the game starts (main.c, after host loading): on iOS the loading runs at app launch, before the launcher has set DM_FPS_TARGET and
 // DM_RENDER_SCALE (Launcher.swift), and nothing reads the page before the game runs
 void dm_fps_state_apply(void) {
