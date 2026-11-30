@@ -837,6 +837,24 @@ class Build(BuildCase):
         self.assertFalse({'translate-0001', 'a.airp'} & left)
 
 
+class PrewarmProgress(unittest.TestCase):
+    def test_the_hosts_count_is_printed_while_it_runs_and_at_its_end(self):   # the host's log line every 10 s: "N of M prewarm lines"; a front end's ETA reads the printed count
+        import threading
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / 'host.log'; log.write_text('')
+            stop = threading.Event()
+            def host():
+                with log.open('a') as f:
+                    f.write('[dm] [nvn-mtl] pipeline prebuild: 10 of 40 prewarm lines, 9 bases compiled, 0 from the archives, 0 failed, 10 s\n'); f.flush()
+                    stop.wait(5)
+                    f.write('[dm] [nvn-mtl] pipeline prebuild: 40 of 40 prewarm lines, 39 bases compiled, 0 from the archives, 0 failed, 40 s\n[dm] [nvn-mtl] pipeline prebuild: the prewarm')   # a line cut in two
+            worker = threading.Thread(target=host); worker.start()
+            threading.Timer(2.5, stop.set).start()
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out): po.prewarm_progress(log, worker, every=0.5)
+            self.assertEqual(out.getvalue().splitlines(), ['pso_offline: prewarm progress: 10/40 lines', 'pso_offline: prewarm progress: 40/40 lines'])
+
+
 class Prewarm(BuildCase):
     """--prewarm-host: the host's prebuild tool makes the prewarm lists' R and M rows here (a fake host below, writing what the bundle form writes), from the profile's tables without the
     pair lists; metal-tt compiles each period's script for each --gpu as <arch>-prewarm-<NN>.mtl4a beside the period's index; both cached; a failure leaves the archive as it is"""

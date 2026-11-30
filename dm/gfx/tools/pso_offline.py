@@ -45,7 +45,7 @@
 #   --os-min: the archives' system (default: for iOS the SDK's major version, e.g. 27.0; for macOS the major version this Mac runs, since the Mac app is built for the Mac that builds it).
 #   A device opens only an archive of its own major version (macOS 27.2 refused archives made for 26.0 and 26.6 and opened those for 27.0 and 27.2), and builds the bases itself
 #   otherwise: the SDK's version on a Mac whose system is older than its Xcode's SDK (macOS 26.6 with Xcode 27.1) left that Mac without them (GitHub issue #673)
-import argparse, concurrent.futures, contextlib, filecmp, gzip, hashlib, json, os, shutil, struct, subprocess, sys, time
+import argparse, concurrent.futures, contextlib, filecmp, gzip, hashlib, json, os, re, shutil, struct, subprocess, sys, threading, time
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'tools'))
@@ -647,6 +647,33 @@ def prewarm_host_key(host, rows, tables, lib_dir, zero, os_build, mwa=True):
     return h.hexdigest()
 
 
+PREBUILD_COUNT = re.compile(r'pipeline prebuild: (\d+) of (\d+) prewarm lines')   # the host's line every 10 s (nvn_mtl.m pipeline prebuild): "8863 of 32551 prewarm lines, ..."
+
+
+def prewarm_progress(log, worker, every=2.0):
+    """While the thread worker runs the prewarm host, read its log and print "pso_offline: prewarm progress: <done>/<total> lines" when the count moves, at most every `every` seconds: a front end
+    (build_ipa_from_nsp.py PsoLines) turns it into a bar and an ETA, which this long step (minutes to an hour when its inputs changed) had none of. The last count is printed once the host ends"""
+    shown, last, buf, fh = None, 0.0, '', None
+    def poll():
+        nonlocal shown, last, buf, fh
+        if fh is None:
+            try: fh = open(log, errors='replace')
+            except OSError: return
+        buf += fh.read()
+        cut = buf.rfind('\n')
+        if cut < 0: return
+        lines, buf = buf[:cut].split('\n'), buf[cut + 1:]
+        for m in (PREBUILD_COUNT.search(ln) for ln in reversed(lines)):
+            if m and (m.group(1), m.group(2)) != shown and time.time() - last >= every:
+                shown, last = (m.group(1), m.group(2)), time.time()
+                print(f'pso_offline: prewarm progress: {m.group(1)}/{m.group(2)} lines', flush=True)
+            if m: break
+    while worker.is_alive():
+        poll(); worker.join(1.0)
+    poll()
+    if fh: fh.close()
+
+
 def prewarm_host(host, lib_dir, shader_map, rows, work, zero, mwa=True, need_scripts=True):
     """The host's prebuild tool on rows (prewarm_rows): → (its output folder, this Mac's architecture as its files name it, reused). The folder holds <arch>-prewarm-<NN>.mtl4a and .keys
     and prewarm-<NN>.mtl4-json per flush period and prewarm.tsv; it is kept while its key holds, and the tool's work folder (its captures) while an unfinished run's key holds, so a run
@@ -671,9 +698,16 @@ def prewarm_host(host, lib_dir, shader_map, rows, work, zero, mwa=True, need_scr
                DM_MSL_DIR=str(Path(str(lib_dir)).parent), DM_NVN_SHMAP=str(tables / 'shader_map.tsv'), DM_NVN_METALWA='1' if mwa else '0')
     if zero: env['DM_PSO_PREBUILD_DEPTH'] = 'zero'
     log = pw / 'host.log'
-    try:
-        with log.open('w') as f: r = subprocess.run([str(host)], stdout=f, stderr=subprocess.STDOUT, env=env, cwd=str(pw))
-    except OSError as e: raise PrewarmFailed(f'cannot run the prewarm host {host}: {e}') from e
+    done = {}
+    def run_host():
+        try:
+            with log.open('w') as f: done['r'] = subprocess.run([str(host)], stdout=f, stderr=subprocess.STDOUT, env=env, cwd=str(pw))
+        except OSError as e: done['e'] = e
+    worker = threading.Thread(target=run_host, daemon=True); worker.start()
+    prewarm_progress(log, worker)   # the count of lines done, for a front end's bar and ETA, while the host works
+    worker.join()
+    if 'e' in done: raise PrewarmFailed(f'cannot run the prewarm host {host}: {done["e"]}') from done['e']
+    r = done['r']
     text = log.read_text(errors='replace') if log.is_file() else ''
     scripts, archives = sorted(made.glob('prewarm-*.mtl4-json')), sorted(made.glob('applegpu_*-prewarm-*.mtl4a'))
     if r.returncode or not archives or len(mac()) != 1 or (need_scripts and len(scripts) != len(archives)):
