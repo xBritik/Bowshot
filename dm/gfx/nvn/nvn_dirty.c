@@ -657,6 +657,10 @@ void nvn_dirty_gpu_written(uintptr_t addr, size_t len) {
 }
 void nvn_dirty_touch(void) { atomic_fetch_add(&g_now, 1); atomic_fetch_add(&g_wgen, 1); }
 uint64_t nvn_dirty_writes_gen(void) { return atomic_load(&g_wgen) + atomic_load(&g_own_writes); }
+// Without the replay thread's own writes (kid-with-sword-remake L10.4): for a reader whose pages were all protected when it looked (nvn_mtl.m's texture ID views, view_hot 0), every
+// write to them stamps a page (a fault, prep_write's or nvn_dirty_gpu_written's release of a protected page), which moves g_wgen; the own-write count moved at every GPU copy and host
+// write of the replay thread wherever it landed, and sent every packaged texture's view through its page scan again (Ocarina of Time: 800-1,100 a frame, 90 % of the textures' time)
+uint64_t nvn_dirty_stamp_gen(void) { return atomic_load(&g_wgen); }
 // As nvn_dirty_since, with the caller's last range kept in *span (rechecked, scanned again only if it no longer holds the span; a slot reused by another pool over the same memory
 // holds it too, and a stamp older than that pool's registration then counts as written: born): a packaged texture keeps its handle (the scan over every range ran twice per texture lookup), and a sparse texture's page-table walk (hle_nvn.c vpt_walk) asks once per run of
 // physical pages, which mostly lie in one pool, where find_span scans every registered range (about 4,300 in a Mario Kart World race)
