@@ -6,6 +6,7 @@ The engine moves to nxnative `0efbf272` (910 commits after the `8c94bd1e` snapsh
 
 - **Engine.** The Metal backend, the host services, the shader tools and the reference notes follow nxnative `0efbf272`. The shader chain becomes `b2e6e3d5287f`, and the shader tables are made at build time instead of being committed.
 - **Bowshot's own engine features** are ported onto it: the GPU watchdog, Texture Memory Saver, render-target release pacing, the indirect dispatch clamp, the default upscaler, the render-scale API, amiibo, the launcher and the save sync.
+- **The done screen checks the app in Applications.** It compares the app there with the one this build made (the files of `Contents/MacOS`), again whenever the window comes back to the front, and says so when they differ: the one just built is in the `Bowshot-build` folder. A button replaces the app in Applications, and says why when macOS refuses (App Management). The old app is moved aside first, so a refusal never leaves it half removed. Open Game always opens the app this build made.
 - **Pipeline lists are not sent anywhere.** nxnative's upload of the prewarm lists is not part of Bowshot.
 
 ## 0.2.0 (24 Nov 2026)
