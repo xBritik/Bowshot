@@ -472,6 +472,7 @@ check_t_zero_by_clear: t_zero_by_clear
 	DM_NVN_ENC_THREAD=0 MTL_DEBUG_LAYER=1 ./t_zero_by_clear
 	DM_NVN_ENC_THREAD=1 MTL_DEBUG_LAYER=1 ./t_zero_by_clear
 	DM_NVN_ZERO_BY_CLEAR=0 MTL_DEBUG_LAYER=1 ./t_zero_by_clear
+	DM_NVN_ZERO_MAIN=0 MTL_DEBUG_LAYER=1 ./t_zero_by_clear
 t_rt_lifetime: t_rt_lifetime.m $(MTL_T_DEP)
 	clang $(CFLAGS) -fobjc-arc -o $@ t_rt_lifetime.m $(filter-out ../nvn/hle_nvn.c,$(MTL_T_SRC)) $(FW)
 .PHONY: check_t_rt_lifetime
@@ -1165,6 +1166,7 @@ t_draw_cache: t_draw_cache.m $(MTL_T_DEP)
 .PHONY: check_t_draw_cache
 check_t_draw_cache: t_draw_cache
 	MTL_DEBUG_LAYER=1 ./t_draw_cache
+	DM_WIDE_VIEW=1 DM_WIDE_ASPECT=2.174 MTL_DEBUG_LAYER=1 ./t_draw_cache wide
 
 # Vertex and index uploads between draws in the same render pass.
 t_draw_upload: t_draw_upload.m $(MTL_T_DEP)
