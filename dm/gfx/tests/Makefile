@@ -442,7 +442,9 @@ check_t_dispatch_barrier: t_dispatch_barrier
 	done; done; for r in 0 1; do DM_NVN_DISPATCH_RANGELESS=$$r MTL_DEBUG_LAYER=1 ./t_dispatch_barrier; done
 t_args_gen: t_args_gen.m $(MTL_T_DEP)
 	clang $(CFLAGS) -fobjc-arc -o $@ t_args_gen.m $(MTL_T_SRC) $(FW)
-check_t_args_gen: RUN_ENV = MTL_DEBUG_LAYER=1
+check_t_args_gen: t_args_gen
+	MTL_DEBUG_LAYER=1 ./t_args_gen
+	DM_NVN_ARGS_KEEP=0 MTL_DEBUG_LAYER=1 ./t_args_gen
 t_vbuf: t_vbuf.m $(MTL_T_DEP)
 	clang $(CFLAGS) -fobjc-arc -o $@ t_vbuf.m $(MTL_T_SRC) $(FW)
 .PHONY: check_t_vbuf
@@ -497,6 +499,9 @@ check_t_copy_missing: t_copy_missing
 t_initial_uncached: t_initial_uncached.m $(MTL_T_DEP)
 	clang $(CFLAGS) -fobjc-arc -o $@ t_initial_uncached.m $(MTL_T_SRC) $(FW)
 check_t_initial_uncached: RUN_ENV = MTL_DEBUG_LAYER=1
+t_view_hot: t_view_hot.m $(MTL_T_DEP)
+	clang $(CFLAGS) -fobjc-arc -o $@ t_view_hot.m $(MTL_T_SRC) $(FW)
+check_t_view_hot: RUN_ENV = MTL_DEBUG_LAYER=1
 t_stale_float: t_stale_float.m $(MTL_T_DEP)
 	clang $(CFLAGS) -fobjc-arc -o $@ t_stale_float.m $(MTL_T_SRC) $(FW)
 .PHONY: check_t_stale_float

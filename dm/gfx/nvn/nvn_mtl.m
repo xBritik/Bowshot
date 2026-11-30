@@ -309,6 +309,7 @@ static void cp_end(int phase, cp_stamp start) {
     g_cp_wall[phase] += clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - start.wall;
     g_cp_calls[phase]++;
 }
+static void cp_args_report(void);   // argument blocks per kind since the last report (after the counters, L10.3)
 static void cp_report(void) {
     if (!cp_on()) return;
     uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
@@ -322,6 +323,7 @@ static void cp_report(void) {
     }
     MLOG("[cpuprof] inclusive phases over %.2f s (nested phases overlap):%s", (now - g_cp_last) / 1e9, line);
     if (g_cp_geo_waited || g_cp_geo_safe) MLOG("[cpuprof] geometry CPU reads: waited %llu / proven safe %llu", (unsigned long long)g_cp_geo_waited, (unsigned long long)g_cp_geo_safe);
+    cp_args_report();
     memset(g_cp_wall, 0, sizeof g_cp_wall); memset(g_cp_cpu, 0, sizeof g_cp_cpu); memset(g_cp_calls, 0, sizeof g_cp_calls); g_cp_last = now;
     g_cp_geo_waited = g_cp_geo_safe = 0;
 }
@@ -9792,7 +9794,7 @@ void mtl_prog_snapshot(prog_t *copy,const prog_t *source) {
 
 // ---------- Descriptor pool: texture ID / sampler ID → object ----------
 // At registration the whole texture object is snapshotted (NVN semantics: the descriptor has been written into the pool); view: the MTLTexture for that ID (a view or the base texture, held via CFBridgingRetain) and the serial-table / guest-write generations at the time it was obtained
-typedef struct { tex_t t; int ok; view_t v; int has_v; void *view, *view_fam; uint64_t view_id, view_rid, view_fam_wh, view_ser, view_dirty, view_stamp; const void *view_span; int view_pkg; uint32_t view_pf; uint8_t view_tt;   // view_pkg: CPU-written (packaged); only those depend on guest writes (view_dirty); view_pf / view_tt / view_fam / view_fam_wh: immutable pixelFormat / textureType / compressed NvImageHeap owner (retained via view) and effective geometry of view
+typedef struct { tex_t t; int ok; view_t v; int has_v; void *view, *view_fam; uint64_t view_id, view_rid, view_fam_wh, view_ser, view_dirty, view_stamp, view_wgen; const void *view_span; int view_pkg; uint8_t view_hot; uint32_t view_pf; uint8_t view_tt;   // view_pkg: CPU-written (packaged); only those depend on guest writes (view_dirty); view_pf / view_tt / view_fam / view_fam_wh: immutable pixelFormat / textureType / compressed NvImageHeap owner (retained via view) and effective geometry of view
                  void *palt[5], *palt_of[5]; uint64_t palt_rid[5];   // Four layered views (pool_lk) and the sampled buffer's float view. Pool snapshots can keep all of them at once.
                  void *alt, *alt_of; uint64_t alt_rid; uint8_t alt_type;   // alt: compatible view used when the shader's declared type differs from view (tex_fit), alt_of = the view it was built from
                  void *im, *im_of; uint64_t im_rid;                       // im: the view an image slot reads in the shader's pixel class (img_fit), im_of = the view it was built from
@@ -10458,6 +10460,16 @@ void mtl_set_tex_pool_n(int n) { g_tpool_n = n; }
 void mtl_set_samp_pool_n(int n) { g_spool_n = n; }
 static id<MTLTexture> treg_tex(const treg_t *r) { return r->gone ? tex_made(&r->t) : tex_mtl(&r->t); }   // Caller holds g_rmu
 // The upload stamp of the packaged texture an ID's view was made from (tex_by_id's guest-write shortcut); none for sparse ones (their page table changes too) or another base. Caller holds g_rmu
+// A packaged view looked at now (after treg_pkg_stamp): the clocks it saw. view_wgen / view_hot (kid-with-sword-remake L10.3): it stays clean while nvn_dirty_writes_gen stands, unless a
+// page of its texture is write-pending or hot (written with no fault: looked at each use, as T-141 wants). view_dirty == nvn_dirty_now() alone stood still only while no page anywhere
+// was write-pending; Ocarina of Time always holds some (its OS lock page), so every texture ID lookup took tex_by_id_ref and the page scan, twice per texture per draw
+static void treg_view_seen(treg_t *rp, uint64_t dg, uint64_t wg) {
+    rp->view_dirty = dg; rp->view_wgen = wg;
+    rp->view_hot = rp->view_pkg && (!rp->view_span || nvn_dirty_span_hot(rp->view_span, rp->t.mem, rp->t.L.size));
+}
+static inline __attribute__((always_inline)) int treg_view_clean(const treg_t *r) {
+    return !r->view_pkg || (!r->view_hot && r->view_wgen == nvn_dirty_writes_gen()) || r->view_dirty == nvn_dirty_now();
+}
 static void treg_pkg_stamp(treg_t *rp, id<MTLTexture> base) {
     rp->view_span = NULL; if (!rp->view_pkg) return;
     id h = tex_get(rp->t.serial); NvPkg *pk = [h isKindOfClass:[NvPkg class]] ? h : nil;
@@ -10489,15 +10501,17 @@ static int treg_swizzle(const treg_t *r, MTLPixelFormat base_pf, int in_place, u
 }
 // Caller holds g_rmu through the handoff. The registration owns every non-null result in rp->view.
 #define tex_by_id(tid) ((__bridge id<MTLTexture>)tex_by_id_ref(tid))
+static uint64_t g_stat_tex_slow;   // texture ID lookups past tex_fast's test (t_view_hot)
 static void *tex_by_id_ref(int tid) {
+    g_stat_tex_slow++;
     if (g_tpool_n && tid >= g_tpool_n) { if (!g_stat_tex_oob++) MLOG("texture ID %d outside the pool (capacity %d) treated as an empty slot: reads 0", tid, g_tpool_n); return NULL; }
     if (tid < 0 || tid >= g_ntreg || !g_treg[tid].ok) { RED_ONCE(10, "texture ID %d not registered", tid); return NULL; }
     treg_t *rp = &g_treg[tid];
     if (!g_pool_walk) rp->used = g_tu_now;   // a binding: a use (tu_pass)
-    uint64_t sg = treg_ep(), dg = nvn_dirty_now();   // Take the generations first and then look up: if a change happens in between, the next time must take the slow path
-    if (rp->view && rp->view_ser == sg && (!rp->view_pkg || rp->view_dirty == dg)) return rp->view;
+    uint64_t sg = treg_ep(), wg = nvn_dirty_writes_gen(), dg = nvn_dirty_now();   // Take the generations first and then look up: if a change happens in between, the next time must take the slow path
+    if (rp->view && rp->view_ser == sg && (!rp->view_pkg || (!rp->view_hot && rp->view_wgen == wg) || rp->view_dirty == dg)) return rp->view;
     // A packaged texture whose pages nobody wrote since its upload stamp is what tex_mtl_ would find clean (the same test): keep the view without the serial table lookup
-    if (rp->view && rp->view_ser == sg && rp->view_span && !nvn_dirty_since_span(rp->view_span, rp->t.mem, rp->t.L.size, rp->view_stamp)) { rp->view_dirty = dg; return rp->view; }
+    if (rp->view && rp->view_ser == sg && rp->view_span && !nvn_dirty_since_span(rp->view_span, rp->t.mem, rp->t.L.size, rp->view_stamp)) { treg_view_seen(rp, dg, wg); return rp->view; }
     id<MTLTexture> v = (__bridge id<MTLTexture>)rp->view;
     // Guest writes (nvn_dirty_now) matter only to textures taken from their storage (tex_from_storage: packaged, CPU-written, sparse pools, CPU-visible SPARSE compressed):
     // a texture that becomes CPU-written later bumps g_ser_gen once (mtl_tex_cpu_written), which sends its ID through here again.
@@ -10509,7 +10523,7 @@ static void *tex_by_id_ref(int tid) {
         // base is nil when the ID has no texture now (a gone texture not made again, a texture that could not be made): a cached base texture has no parent either, so nil == nil
         // used to keep the cached texture and mark it valid again, and the fast paths (tex_fast_rid) gave the pool tables its resource ID after the host had released it and dropped
         // its residency: GPU page faults in the shaders that sample it (docs/reference/rendering.md, "A texture ID with no texture kept its cached view")
-        if (base && (base == v || v.parentTexture == base)) { rp->view_ser = sg; rp->view_dirty = dg; treg_pkg_stamp(rp, base); return rp->view; }
+        if (base && (base == v || v.parentTexture == base)) { rp->view_ser = sg; treg_pkg_stamp(rp, base); treg_view_seen(rp, dg, wg); return rp->view; }
         defer_obj_unref(v); CFRelease(rp->view); rp->view = NULL; rp->view_fam = NULL; rp->view_rid = rp->view_fam_wh = 0; rp->view_pf = 0; rp->view_tt = 0; v = nil;
     } else base = treg_tex(rp);
     treg_t r = *rp;
@@ -10593,14 +10607,14 @@ static void *tex_by_id_ref(int tid) {
     }
     rp->view = (void *)CFBridgingRetain(v); rp->view_rid = v.gpuResourceID._impl; rp->view_tt = (uint8_t)v.textureType; rp->view_pf = (uint32_t)v.pixelFormat;
     { uint64_t fwh = 0; NvImageHeap *fo = fam_owner(v, &fwh); rp->view_fam = (fo && fo->compressed) ? (__bridge void *)fo : NULL; rp->view_fam_wh = rp->view_fam ? fwh : 0; }
-    rp->view_ser = sg; rp->view_dirty = dg; treg_pkg_stamp(rp, base);
+    rp->view_ser = sg; treg_pkg_stamp(rp, base); treg_view_seen(rp, dg, wg);
     if (rp->stand) { treg_drop_stand(rp); g_stand_done++; }   // the tables take the ID again (own_note), or are updated by pool_seen_scan
     return rp->view;
 }
 // Hot-path object fetch: if the table entry is valid, return the table-held pointer directly (without ARC retain / autorelease), otherwise take the slow path to build / validate. Caller holds g_rmu.
 static inline __attribute__((always_inline)) void *tex_fast(int tid) {
     uint64_t ep = treg_ep();   // first: a sync clears view_ser of the IDs whose serials changed, which the test below must see
-    if (tid >= 0 && tid < g_ntreg && g_treg[tid].ok && g_treg[tid].view && g_treg[tid].view_ser == ep && (!g_treg[tid].view_pkg || g_treg[tid].view_dirty == nvn_dirty_now())) { if (!g_pool_walk) g_treg[tid].used = g_tu_now; return g_treg[tid].view; }
+    if (tid >= 0 && tid < g_ntreg && g_treg[tid].ok && g_treg[tid].view && g_treg[tid].view_ser == ep && treg_view_clean(&g_treg[tid])) { if (!g_pool_walk) g_treg[tid].used = g_tu_now; return g_treg[tid].view; }
     return tex_by_id_ref(tid);
 }
 // The texture type the shader declares differs from the one the descriptor gives: use a compatible view. Maxwell sample instructions carry their own dimension, and a non-array instruction reading a 2D array texture reads layer 0;
@@ -10814,7 +10828,7 @@ static id<MTLTexture> tex_float_fit(int tid, id<MTLTexture> t, uint64_t *rid) {
 }
 static inline __attribute__((always_inline)) uint64_t tex_fast_rid_meta(int tid, void **out, uint8_t *tt, uint32_t *pf) {
     uint64_t ep = treg_ep();   // first, as in tex_fast
-    if (tid >= 0 && tid < g_ntreg && g_treg[tid].ok && g_treg[tid].view && g_treg[tid].view_ser == ep && (!g_treg[tid].view_pkg || g_treg[tid].view_dirty == nvn_dirty_now())) {
+    if (tid >= 0 && tid < g_ntreg && g_treg[tid].ok && g_treg[tid].view && g_treg[tid].view_ser == ep && treg_view_clean(&g_treg[tid])) {
         if (!g_pool_walk) g_treg[tid].used = g_tu_now;   // a binding: a use (tu_pass)
         if (out) *out = g_treg[tid].view;
         if (tt) *tt = g_treg[tid].view_tt;
@@ -11643,6 +11657,9 @@ static inline int gfx_stage_bits(int stages) { return (stages & 0x1f) | (stages 
 // the vertex slot, every draw had no vertex shader (pso_get_), and the screen stayed black. Fragment, geometry and tessellation still unbind when absent (Xenoblade Chronicles 2
 // binds vertex-only programs with 0x1f after VS+FS; Mario Kart World and Ocarina of Time bind depth-only task/mesh programs with 0xff / 0xc3), NVN2 mesh programs still replace
 // the vertex slot, and NULL, compute-only and partially unmapped programs stay as before.
+// The serial table changes bind_stages' ring makes itself (one own_note per serial_put, one per serial_del of a held serial): a new combination is a program, never a texture an
+// argument block names, so args_sync_dirty does not end the blocks for these (kid-with-sword-remake L10.3; Ocarina of Time: about 50 a frame). Replay thread, as args_sync_dirty
+static uint64_t g_ring_notes;
 static const prog_t *bind_stages(const prog_t *p, int stages) {
     if (p && (stages & 1)) {
         uint8_t m = prog_stage_mask(p);
@@ -11663,11 +11680,11 @@ static const prog_t *bind_stages(const prog_t *p, int stages) {
     // Never the slot S.prog names: OP_BIND_PROGRAM tells a change by the pointer (np != S.prog), so a new combination returned in the bound slot would keep the last draw's state as
     // if nothing changed (stale argument blocks, PR #2249). It can when the bound combination is the next to be replaced: more than NCMP combinations, a hit on the oldest, then a miss
     if (&cp[i] == S.prog) i = next++ % NCMP;
-    if (cp[i].serial) serial_del(cp[i].serial);
+    if (cp[i].serial) { if (own_live_ref(cp[i].serial)) g_ring_notes++; serial_del(cp[i].serial); }
     NvProg *o = [NvProg new];
     for (int st = 0; st < 5; st++) { ck[i][st] = S.bst[st]; cs[i][st] = S.bst[st] ? S.bst[st]->serial : 0; if (S.bst[st]) { __unsafe_unretained NvProg *src = prog_get(S.bst[st]); o->sh[st] = src ? src->sh[st] : nil; } }
     prog_fold_gs(o);   // the geometry stage came from another program (see prog_fold_gs)
-    memset(&cp[i], 0, sizeof cp[i]); cp[i].magic = MAGIC('P', 'R', 'O', 'G'); cp[i].serial = nvn_new_serial(); serial_put(cp[i].serial, o);
+    memset(&cp[i], 0, sizeof cp[i]); cp[i].magic = MAGIC('P', 'R', 'O', 'G'); cp[i].serial = nvn_new_serial(); serial_put(cp[i].serial, o); g_ring_notes++;
     { static int once; if (!once++) MLOG("per-stage program binding: first combined program (vertex %s fragment %s)", o->sh[0] ? o->sh[0]->key : "-", o->sh[1] ? o->sh[1]->key : "-"); }
     return &cp[i];
 }
@@ -17445,14 +17462,26 @@ static int fb_image_view(int tid, const nvn_rbind *b, id<MTLTexture> t) {
     return b->dtt == MTLTextureType2D && t.textureType == MTLTextureType2D && t.mipmapLevelCount == 1 &&
            (b->dpf == NVN_DPF_FLOAT || mtl_pf_dpf(registered.pixelFormat) == b->dpf);
 }
-static uint64_t g_args_reg_seen, g_args_dirty_seen, g_args_ser_seen;
+static int args_keep_on(void) { static int on = -1; if (on < 0) { const char *e = getenv("DM_NVN_ARGS_KEEP"); on = !(e && *e && atoi(e) == 0); if (!on) MLOG("argument blocks: every stage's end at each program change (DM_NVN_ARGS_KEEP=0)"); } return on; }
+static uint64_t g_args_reg_seen, g_args_dirty_seen, g_args_ser_seen, g_args_ring_seen, g_args_progs;   // g_args_progs: program changes (each ends every stage's blocks; [cpuprof])
 // A reused block holds resource IDs: it is stale after a registration change, a guest write, or a serial's Metal object replaced (g_ser_gen: an upgraded or re-uploaded packaged texture,
 // an alias taken or evicted) with the same program and bindings (MacNativeGames e49aa55)
+// The guest-write part is nvn_dirty_writes_gen, not nvn_dirty_now: the latter moves at every call while a page is write-pending, so a block was never current while one was
+// (Ocarina of Time always holds 3-6: 0 of 500,000 blocks reused per 5 s, kid-with-sword-remake L10.3). A block is kept within one pass; a fault-caught write, a host write, the replay
+// thread's own writes and each frame with a write-pending page still end it, and the next encode looks its textures up (and checks their pages) again
+static uint64_t g_args_why[4];   // what ended the blocks: registration, guest write, Metal object replaced; [3] calls ([cpuprof] argument blocks)
 static inline __attribute__((always_inline)) void args_sync_dirty(void) {
-    uint64_t reg = atomic_load_explicit(&g_reg_gen, memory_order_relaxed), dirty = nvn_dirty_now(), ser = atomic_load_explicit(&g_ser_gen, memory_order_relaxed);
+    uint64_t reg = atomic_load_explicit(&g_reg_gen, memory_order_relaxed), dirty = nvn_dirty_writes_gen(), ser = atomic_load_explicit(&g_ser_gen, memory_order_relaxed);
     if (__builtin_expect(reg != g_args_reg_seen || dirty != g_args_dirty_seen || ser != g_args_ser_seen, 0)) {
         atomic_thread_fence(memory_order_acquire);
-        g_args_reg_seen = reg; g_args_dirty_seen = dirty; g_args_ser_seen = ser; args_dirty_all();
+        // serial changes that were all the ring's own new combinations (DM_NVN_ARGS_KEEP=0: every serial change ends the blocks, as before)
+        int ser_moved = ser != g_args_ser_seen && !(args_keep_on() && ser - g_args_ser_seen == g_ring_notes - g_args_ring_seen);
+        g_args_ser_seen = ser; g_args_ring_seen = g_ring_notes;
+        if (reg != g_args_reg_seen || dirty != g_args_dirty_seen || ser_moved) {
+            g_args_why[0] += reg != g_args_reg_seen; g_args_why[1] += dirty != g_args_dirty_seen; g_args_why[2] += ser_moved; g_args_why[3]++;
+            args_dirty_all();
+        }
+        g_args_reg_seen = reg; g_args_dirty_seen = dirty;
     }
 }
 static int g_args_hull;   // nonzero: stage 3 is a hull shader run as a kernel (nvn_tess.inc), not a task shader: its arguments go to the compute table
@@ -18310,6 +18339,28 @@ static __attribute__((noinline)) int encode_args_patch_cb(__unsafe_unretained id
     g_stat_args_patch++;
     return 1;
 }
+// Why a shader's block could not be reused at its draw (the first reason that holds; with DM_NVN_CPUPROF only): 0 its stage or raw global pointers, 1 none yet,
+// 2 written in another pass, 3 a binding of the stage changed (a program change, args_sync_dirty, a texture / sampler / buffer binding), 4 the draw's buffer instance,
+// 5 a pool table rebuilt or patched, 6 uniform slots only (patched)
+static uint64_t g_args_miss[7];
+static __attribute__((noinline)) void args_miss_note(__unsafe_unretained NvShader *sh, int st) {
+    int k = (unsigned)st >= NVN_RESOURCE_STAGES || st == 5 || st == NVN_RT_RESOURCE_STAGE || sh->rf.ngptr || passdump() ? 0 : !sh->ab_buf ? 1 : sh->ab_pass != g_pass.serial ? 2
+          : sh->ab_gen != g_args_gen[st] ? 3 : (sh->rf.drv_read[0] && sh->ab_binst != g_draw_binst) ? 4 : ((sh->rf.pool || sh->rf.htab) && sh->ab_pgen != g_psnap_gen) ? 5 : 6;
+    g_args_miss[k]++;
+}
+// kid-with-sword-remake L10.3: with DM_NVN_CPUPROF, the argument blocks of each [cpuprof] window by kind (the share reused is what the per-draw caches save), why the rest
+// were not reused, and what ended them
+static void cp_args_report(void) {
+    static uint64_t pe, pr, pp, pm[7], pw[4], pg;
+    uint64_t e = g_stat_args_enc - pe, r = g_stat_args_reuse - pr, p = g_stat_args_patch - pp, n = e + r + p;
+    pe = g_stat_args_enc; pr = g_stat_args_reuse; pp = g_stat_args_patch;
+    uint64_t m[7], w[4], g = g_args_progs - pg; for (int i = 0; i < 7; i++) { m[i] = g_args_miss[i] - pm[i]; pm[i] = g_args_miss[i]; } for (int i = 0; i < 4; i++) { w[i] = g_args_why[i] - pw[i]; pw[i] = g_args_why[i]; } pg = g_args_progs;
+    if (!n) return;
+    MLOG("[cpuprof] argument blocks: %llu reused (%.0f%%), %llu patched, %llu encoded in full; not reused: stage or global pointers %llu, none yet %llu, another pass %llu, a binding changed %llu, buffer instance %llu, pool table %llu, uniforms only %llu; "
+         "all stages ended by program changes %llu, args_sync_dirty %llu (registration %llu, guest write %llu, object replaced %llu)",
+         (unsigned long long)r, 100.0 * r / n, (unsigned long long)p, (unsigned long long)e, (unsigned long long)m[0], (unsigned long long)m[1], (unsigned long long)m[2], (unsigned long long)m[3],
+         (unsigned long long)m[4], (unsigned long long)m[5], (unsigned long long)m[6], (unsigned long long)g, (unsigned long long)w[3], (unsigned long long)w[0], (unsigned long long)w[1], (unsigned long long)w[2]);
+}
 static inline __attribute__((always_inline)) int encode_args(__unsafe_unretained id<MTLCommandEncoder> en, __unsafe_unretained NvShader *sh, int nvn_stage, int metal_vertex) {
     cbs_note(sh); za_shader((__bridge const void *)sh, sh->key[0] ? sh->key : sh->builtin ? sh->builtin : "?"); AP_B;
     int r;
@@ -18325,11 +18376,13 @@ static inline __attribute__((always_inline)) int encode_args(__unsafe_unretained
                 goto out;
             }
             if (__builtin_expect(!g_args_geo_only && args_cbuf_only(sh), 1)) {
+                if (__builtin_expect(cp_on(), 0)) args_miss_note(sh, nvn_stage);
                 r = encode_args_patch_cb(en, sh, nvn_stage, metal_vertex);
                 goto out;
             }
         }
     }
+    if (__builtin_expect(cp_on(), 0)) args_miss_note(sh, nvn_stage);
     r = encode_args_full(en, sh, nvn_stage, metal_vertex, NULL);
 out:
     AP_E(3);
@@ -19024,7 +19077,11 @@ static inline void state_bind_program(const void *a) {
     }
     if (__builtin_expect((bp_->stages & 0x20) && bp_->prog != S.cprog, 0)) { S.cprog = bp_->prog; args_dirty_all(); }
     int gbits = gfx_stage_bits(bp_->stages);
-    if (__builtin_expect(gbits != 0, 1)) { const prog_t *np = bind_stages(bp_->prog, gbits); if (np != S.prog) { S.prog = np; PSO_DIRTY_PROG(); args_dirty_all(); } }
+    // kid-with-sword-remake L10.3: a graphics program change ends no argument block (DM_NVN_ARGS_KEEP=0: every stage's, as before). Blocks are kept per shader by the binding
+    // generations they were written at (PR #2249), and nothing else in one depends on the program bound: its own shader, its stage's bindings, the pass, the draw's base instance
+    // (drv_read) and the pool tables are each checked at reuse, and the geometry, mesh, tessellation and feedback paths mark the stages they encode for themselves. Marking every
+    // stage here was left from the per-stage flags before PR #2249; Ocarina of Time changes programs about 600 times a frame, so it ended about 100,000 blocks per 5 s
+    if (__builtin_expect(gbits != 0, 1)) { const prog_t *np = bind_stages(bp_->prog, gbits); if (np != S.prog) { S.prog = np; PSO_DIRTY_PROG(); if (!args_keep_on()) args_dirty_all(); g_args_progs++; } }
 }
 static int state_op(uint32_t op, const void *a) {
     switch (op) {

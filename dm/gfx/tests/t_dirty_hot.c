@@ -39,7 +39,17 @@ int main(void) {
     EXPECT("and the reader sees that store (its stamp counts the page as written)", 1, nvn_dirty_since((const void *)page, 16, st));
     { uint64_t a = nvn_dirty_now(), b = nvn_dirty_now();   // readers skip their check while the clock stands (nvn_mtl.m's look cache): a write that does not fault must not leave it standing
       EXPECT("while a page is write-pending the clock moves at each look", 1, b > a); }
-    nvn_dirty_frame();
+    // kid-with-sword-remake L10.3: the write generation moves for writes, never for a look (nvn_mtl.m's argument blocks are keyed on it)
+    { uint64_t a = nvn_dirty_writes_gen(); (void)nvn_dirty_now(); (void)nvn_dirty_now(); uint64_t b = nvn_dirty_writes_gen();
+      EXPECT("while a page is write-pending, looks leave the write generation standing", 1, a == b);
+      page[11] = 4; EXPECT("a write to the write-pending page (no fault) does not move it by itself", 1, nvn_dirty_writes_gen() == b);
+      nvn_dirty_own_thread(); uint8_t buf[4] = {1, 2, 3, 4}; prep_write((void *)(page + 16), 4); memcpy((void *)(page + 16), buf, 4);
+      EXPECT("a host write by the replay thread moves it (ordered with what it replays)", 1, nvn_dirty_writes_gen() > b);
+      uint64_t c = nvn_dirty_writes_gen(); nvn_dirty_touch(); EXPECT("a touch moves it", 1, nvn_dirty_writes_gen() > c);
+      atomic_store(&g_own, (pthread_t)0); }
+    { uint64_t a = nvn_dirty_writes_gen(); nvn_dirty_frame(); EXPECT("a frame with a write-pending page moves the write generation once", 1, nvn_dirty_writes_gen() == a + 1); }
+    EXPECT("the write-pending page counts as hot (looked at each use)", 1, nvn_dirty_span_hot(NULL, (const void *)page, 16));
+    EXPECT("a protected page beside it does not", 0, nvn_dirty_span_hot(NULL, (const void *)(page + 7 * pg), 16));
     nvn_dirty_protect((const void *)page, pg);
     EXPECT("one frame later (not a whole frame since the write) still writable", 1, kernel_writable((const void *)page));
 
@@ -50,12 +60,16 @@ int main(void) {
     EXPECT("a stamp from while it was pending sees it as written once more", 1, nvn_dirty_since((const void *)page, 16, old));
     uint64_t st2 = nvn_dirty_now(); nvn_dirty_protect((const void *)page, pg);
     EXPECT("a stamp taken after that sees it clean", 0, nvn_dirty_since((const void *)page, 16, st2));
+    EXPECT("protected again, it is no longer hot", 0, nvn_dirty_span_hot(NULL, (const void *)page, 16));
     nvn_dirty_frame(); nvn_dirty_frame(); nvn_dirty_protect((const void *)page, pg);
     EXPECT("quiet frames bring no more re-reads", 0, nvn_dirty_since((const void *)page, 16, st2));
     { uint64_t a = nvn_dirty_now(), b = nvn_dirty_now(); EXPECT("with no page write-pending the clock stands", 1, a == b); }
+    { uint64_t a = nvn_dirty_writes_gen(); nvn_dirty_frame(); EXPECT("with no page write-pending a frame leaves the write generation standing", 1, nvn_dirty_writes_gen() == a);
+      nvn_dirty_protect((const void *)(page + 7 * pg), pg); uint64_t b = nvn_dirty_writes_gen(); page[7 * pg] = 5;   // page 7, so page 0's next write still faults below
+      EXPECT("a faulting write moves it", 1, nvn_dirty_writes_gen() > b); }
     page[10] = 3;
     EXPECT("a later write faults and is seen", 1, nvn_dirty_since((const void *)page, 16, st2));
-    EXPECT("pages made write-pending so far (two faulting writes)", 2, atomic_load(&g_pends));
+    EXPECT("pages made write-pending so far (three faulting writes: page 0's two, page 7's)", 3, atomic_load(&g_pends));
 
     // A page never written is protected as usual
     nvn_dirty_protect((const void *)(page + pg), pg);
