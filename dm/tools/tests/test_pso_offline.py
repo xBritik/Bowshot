@@ -1220,6 +1220,7 @@ class Default(unittest.TestCase):
                     self.assertEqual(scope['gpus'], explicit or setting or expected)
 
     def test_breath_of_the_wild(self):   # the profile that turns the Metal 4 path on: its app gets the archive
+        if not (REPO / 'dm/games/01007EF00011E000').is_dir(): self.skipTest("Bowshot: Breath of the Wild's profile is not in this tree")   # a failure that names no missing file, so tools/run_tests.py cannot skip it
         r = subprocess.run([sys.executable, str(REPO / 'dm/games/game.py'), '01007EF00011E000', 'pso_mtl4', 'off'], capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), 'on')
 
