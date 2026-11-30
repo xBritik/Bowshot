@@ -19,7 +19,7 @@ MAIN = '''import Foundation
         for (k, v) in fixed { setenv(k, v, 1) }
         setenv("DM_ENV_FILE_KEYS", fixed.map { $0.0 }.joined(separator: " "), 1); setenv("DM_ENV_LAUNCH_KEYS", "", 1)
         setenv("DM_SAVE", NSTemporaryDirectory() + "bowshot-launcher-preview-save", 1)
-        let r = dmMacLauncher()
+        let r = dmMacLauncher(1)
         print(r == 1 ? "launcher preview: Play (nothing more to start)" : r == 0 ? "launcher preview: Quit" : "launcher preview: no window")
     }
 }

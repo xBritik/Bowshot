@@ -225,14 +225,6 @@ struct LauncherView: View {
         }
     }
 
-    /// The render scale against this Mac's memory: under 24 GB the game (13 to 16 GB at the lowest scale, more as the scale rises) can fill the Mac's memory and close itself above Potato (0.5)
-    private var renderScaleWarning: String? {
-        guard let text = m.values["DM_RENDER_SCALE"], let scale = Double(text), scale > 0.51 else { return nil }
-        let gb = Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824)
-        guard gb < 24 else { return nil }
-        return "This Mac has \(gb) GB of memory. At this render scale the game may use more than it can give and close itself after a while. Potato (0.5) is the safest; Texture Memory Saver below helps."
-    }
-
     /// Play, once the cloud's save is compared with this Mac's: a save that changed on both sides is the player's pick, not the newer file's (SaveCheck)
     private func start() {
         let folder = SaveCheck.effectiveFolder()
@@ -260,9 +252,6 @@ struct LauncherView: View {
                 Section(section) {
                     ForEach(rows) { row in
                         SettingRow(s: row, m: m)
-                        if row.env == "DM_RENDER_SCALE", let warning = renderScaleWarning {   // Bowshot: right under the slider it is about
-                            Label(warning, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                        }
                     }
                 }
             }

@@ -41,8 +41,13 @@ struct Setting: Decodable, Identifiable {
         default: return true
         }
     }
-    let marks: [[String]]?   // range: [value, label] names for values (Bowshot: Ocarina of Time's Potato, Normal and Native render scales; from kid-with-sword-remake)
+    let marks: [[String]]?   // range: [value, label] names for values (Bowshot: Ocarina of Time's Potato, 720p and Native render scales; from kid-with-sword-remake)
     enum CodingKeys: String, CodingKey { case env, kind, label, note, def = "default", section, needs, enabled, level, base, options, min, max, step, marks, on, off }
+    // Bowshot: the same row with one more stop past its top, named for the Mac window's Dynamic resolution (LauncherModel.dynamicFrom)
+    func withStop(at stop: Double, named name: String) -> Setting {
+        Setting(env: env, kind: kind, label: label, note: note, def: def, section: section, needs: needs, enabled: enabled, level: level, base: base, options: options,
+                min: min, max: stop, step: step, on: on, off: off, marks: (marks ?? []) + [[String(format: "%.10f", stop), name]])
+    }
 }
 struct SettingsFile: Decodable { let settings: [Setting] }
 
@@ -61,6 +66,10 @@ func offeredOptions(_ s: Setting, current: String?) -> [[String]] {
 
 final class LauncherModel: ObservableObject {
     let settings: [Setting]
+    // Bowshot (Mac window): Dynamic resolution works only from the game's own size, so it is the Render scale slider's last stop, not a row of its own. dynamicFrom is that size (1.0):
+    // above it the slider means "Dynamic", and Play sends DM_RENDER_SCALE=1.0 with DM_DYNAMIC_RESOLUTION=1. Nil when the game has no such pair or a launch override fixes one of the two
+    let dynamicFrom: Double?
+    static let scaleEnv = "DM_RENDER_SCALE", dynamicEnv = "DM_DYNAMIC_RESOLUTION"
     let fixed: Set<String>      // set by an env file or by the launch environment: shown, not changed
     let fromFile: Set<String>   // of those, the ones an env file set (Bowshot: bowshot_build.sh's runtime.env); the Mac window does not draw them
     let fromLaunch: Set<String>   // of those, the ones the launch environment set (a front end's launch overrides, Xcode; DM_ENV_LAUNCH_KEYS from launcher.c or main.m)
@@ -71,11 +80,22 @@ final class LauncherModel: ObservableObject {
 
     init(_ settings: [Setting], defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.settings = settings
         let env = ProcessInfo.processInfo.environment
         fromLaunch = Set((env["DM_ENV_LAUNCH_KEYS"] ?? "").split(separator: " ").map(String.init))
         fromFile = Set((env["DM_ENV_FILE_KEYS"] ?? "").split(separator: " ").map(String.init))
         fixed = fromLaunch.union(fromFile)
+        var settings = settings
+        var from: Double? = nil
+        #if !canImport(UIKit)
+        if let i = settings.firstIndex(where: { $0.env == Self.scaleEnv && $0.kind == "range" }), let top = settings[i].max, let step = settings[i].step, abs(top - 1.0) < 1e-6, step > 0,
+           settings.contains(where: { $0.env == Self.dynamicEnv }), fixed.isDisjoint(with: [Self.scaleEnv, Self.dynamicEnv]) {
+            // the slider writes 4 decimals ("%.4f"), so the stop is rounded up to them: 1.0556, not 1.0555555556, which its own written value would exceed
+            settings[i] = settings[i].withStop(at: ((top + step) * 10_000).rounded(.up) / 10_000, named: "Dynamic")
+            from = top
+        }
+        #endif
+        dynamicFrom = from
+        self.settings = settings
         ignoreSaved = env["DM_SAVED_CHOICES"] == "0"
         if ignoreSaved { fputs("launcher: saved choices ignored (DM_SAVED_CHOICES=0)\n", stderr) }
         for s in settings {
@@ -101,6 +121,11 @@ final class LauncherModel: ObservableObject {
             } else {
                 values[s.env] = s.def
             }
+        }
+        // A choice saved by the earlier window, Dynamic resolution on at the game's own size, is the slider's last stop now. The toggle's value follows the slider from here on
+        if let from = dynamicFrom, let scale = Double(values[Self.scaleEnv] ?? ""), let top = self.settings.first(where: { $0.env == Self.scaleEnv })?.max {
+            if values[Self.dynamicEnv] == "1", abs(scale - from) < 0.0005 { values[Self.scaleEnv] = String(format: "%.4f", top) }
+            values[Self.dynamicEnv] = (Double(values[Self.scaleEnv] ?? "") ?? 0) > from + 0.0005 ? "1" : "0"
         }
     }
 
@@ -128,7 +153,9 @@ final class LauncherModel: ObservableObject {
     // Bowshot: the Mac window leaves out a row the build fixed in its env file (it cannot be changed, so it only showed a greyed value) and the rows of no use here (Ocarina of Time has
     // one player: no pad to join). Their values still apply
     private static let hiddenOnMac: Set<String> = ["DM_PAD_PRESS_TO_JOIN"]
-    func rows(in section: String, basic: Bool) -> [Setting] { rows(in: section).filter { $0.basic == basic && !fromFile.contains($0.env) && !Self.hiddenOnMac.contains($0.env) } }
+    func rows(in section: String, basic: Bool) -> [Setting] {
+        rows(in: section).filter { $0.basic == basic && !fromFile.contains($0.env) && !Self.hiddenOnMac.contains($0.env) && !($0.env == Self.dynamicEnv && dynamicFrom != nil) }
+    }
     enum RangeDisplay: Equatable {
         case slider(value: Double, bounds: ClosedRange<Double>, step: Double, label: String)
         case raw(String)
@@ -140,10 +167,14 @@ final class LauncherModel: ObservableObject {
         guard let b = s.base else { return p }
         let size = (values["DM_OPMODE"] ?? "1") == "0" ? b.handheld : b.docked
         guard size.count == 2 else { return p }
+        if s.env == Self.scaleEnv, let from = dynamicFrom, v > from + 0.0005 {   // Bowshot: the last stop is the game's own size, lowered by the game under load
+            guard let w = Int(exactly: (Double(size[0]) * from).rounded()), let h = Int(exactly: (Double(size[1]) * from).rounded()) else { return nil }
+            return "up to \(w) × \(h) · Dynamic"
+        }
         guard let w = Int(exactly: (Double(size[0]) * v).rounded()),
               let h = Int(exactly: (Double(size[1]) * v).rounded()) else { return nil }
         let px = "\(w) × \(h) (\(p))"
-        // Bowshot: the name of the step the value sits on (Ocarina of Time's Potato, Normal), after the size
+        // Bowshot: the name of the step the value sits on (Ocarina of Time's Potato, 720p), after the size
         if let name = s.marks?.first(where: { $0.count == 2 && abs((Double($0[0]) ?? -1) - v) < 0.001 })?[1] { return px + " · \(name)" }
         return px
     }
@@ -162,7 +193,7 @@ final class LauncherModel: ObservableObject {
               let label = formattedRangeLabel(s, n) else { return .raw(raw) }
         return .slider(value: n, bounds: spec.bounds, step: spec.step, label: label)
     }
-    var changed: Bool { settings.contains { !fixed.contains($0.env) && !$0.isDefault(values[$0.env] ?? $0.def) } }
+    var changed: Bool { settings.contains { !fixed.contains($0.env) && !($0.env == Self.dynamicEnv && dynamicFrom != nil) && !$0.isDefault(values[$0.env] ?? $0.def) } }
 
     // Reset every launcher choice to the game's defaults on the screen; values fixed by an env file or at launch stay. The saved choices are forgotten when Play applies
     // the defaults (apply() keeps no default), so Quit after Reset keeps them, and a choice a launch override hides is kept
@@ -177,12 +208,18 @@ final class LauncherModel: ObservableObject {
     // environment without writing UserDefaults.
     func apply(persist: Bool = true) {
         for s in settings {
-            let v = values[s.env] ?? s.def
+            var v = values[s.env] ?? s.def
             if fixed.contains(s.env) { fputs("launcher: \(s.env) kept at \(v) (\(fromLaunch.contains(s.env) ? "launch environment" : "env file"))\n", stderr); continue }
-            if persist { store(s, v) }
-            setenv(s.env, v, 1)
+            var sent = v
+            if let from = dynamicFrom {   // Bowshot: the slider's last stop is the game's own size with Dynamic resolution on; the choice is kept as the slider's value, never as the toggle's
+                let dynamic = (Double(values[Self.scaleEnv] ?? "") ?? 0) > from + 0.0005
+                if s.env == Self.scaleEnv, dynamic { sent = String(format: "%.4f", from) }
+                if s.env == Self.dynamicEnv { v = dynamic ? "1" : "0"; sent = v; if persist, !ignoreSaved { defaults.removeObject(forKey: "launcher." + s.env) } }
+            }
+            if persist, !(s.env == Self.dynamicEnv && dynamicFrom != nil) { store(s, v) }
+            setenv(s.env, sent, 1)
             let tag = s.isDefault(v) ? "" : (persist ? " (changed)" : " (saved choice)")
-            fputs("launcher: \(s.env)=\(v)\(tag)\n", stderr)
+            fputs("launcher: \(s.env)=\(sent)\(tag)\(sent != v ? " (slider \(v))" : "")\n", stderr)
         }
     }
     private func store(_ s: Setting, _ v: String) {
