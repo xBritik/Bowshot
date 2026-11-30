@@ -3241,6 +3241,7 @@ class PsoLines:
     BATCH = re.compile(r'^pso_offline: (\w+): batch \d+/(\d+): (ready)?')
     MERGE = re.compile(r'^pso_offline: (\w+): merging (\d+) batches')
     PREWARM = re.compile(r'^pso_offline: prewarm progress: (\d+)/(\d+) lines')
+    PREWARM_ROWS = re.compile(r'^pso_offline: prewarm: \d+ R and M rows')
 
     def __init__(self): self.ready, self.started = collections.Counter(), set()
 
@@ -3259,6 +3260,9 @@ class PsoLines:
             return True
         if m := self.PREWARM.match(line):   # the host's count of prewarm lines done: the bar and the ETA of this step
             PROG.set(done=int(m.group(1)), total=int(m.group(2)), unit='lines')
+            return True
+        if self.PREWARM_ROWS.match(line):   # the host's prebuild of the prewarm lists: the count line that follows says how far, so the step says only what it does
+            PROG.set(step='prewarming pipelines')
             return True
         if line.startswith('pso_offline: prewarm:'):
             PROG.set(step=line.removeprefix('pso_offline: ').strip())

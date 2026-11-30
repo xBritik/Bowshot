@@ -73,17 +73,17 @@ class Json(unittest.TestCase):
         compile_counts = [(e['done'], e['total'], e['unit']) for e in es if e['ev'] == 'progress' and e['step'] == 'applegpu_g16g: compiling']
         self.assertEqual(compile_counts, [(0, 3, 'batches'), (1, 3, 'batches'), (2, 3, 'batches')])   # batch 2 start does not push a duplicate done=1 sample
         steps = [e['step'] for e in es if e['ev'] == 'step']
-        self.assertEqual(steps, ['applegpu_g16g: compiling', 'applegpu_g16g: merging 3 batches (metal-pack)', 'prewarm: 2 R and M rows'])
+        self.assertEqual(steps, ['applegpu_g16g: compiling', 'applegpu_g16g: merging 3 batches (metal-pack)', 'prewarming pipelines'])
 
     def test_prewarm_count_gives_the_step_a_bar_and_an_eta(self):   # the host's prewarm lines done: a count with a total, so the step has an ETA like the batches have
         with mock.patch.object(nsp.time, 'time', side_effect=lambda: self.now):   # the ETA follows the clock the host's lines arrive on
-            self.prog.stage('Pipeline archive', step='prewarm: 400 R and M rows, the host\'s prebuild tool')
+            self.prog.stage('Pipeline archive', step='prewarming pipelines')
             lines = nsp.PsoLines()
             for done in (100, 200, 300):
                 self.assertTrue(lines(f'pso_offline: prewarm progress: {done}/400 lines')); self.now += 10
         ps = [e for e in self.events() if e['ev'] == 'progress' and e['unit'] == 'lines']
         self.assertEqual([(e['done'], e['total']) for e in ps], [(100, 400), (200, 400), (300, 400)])
-        self.assertEqual(ps[-1]['step'], 'prewarm: 400 R and M rows, the host\'s prebuild tool')   # the count does not start a new step
+        self.assertEqual(ps[-1]['step'], 'prewarming pipelines')   # the count does not start a new step
         self.assertAlmostEqual(ps[-1]['eta'], 10, delta=1)   # 100 lines left at 10 lines a second
 
     def test_ipa_watch_forwards_pso_progress(self):   # build_ipa.sh pipes pso_offline.py through t "$ln" into IpaWatch.line
