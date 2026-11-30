@@ -3490,6 +3490,26 @@ def mac_amiibo_overlay(py, repo, work, game, env, logs, g):
     return ov
 
 
+def mac_mods_rstb(py, repo, work, game, env, logs, g):
+    """The game's resource size table, uncompressed, in <id>_build/overlay_mods/mods_rstb.bin (scripts/oot_mods_rstb.py), for the player's mods: the host raises the entry of a mod file that is
+    bigger than the one it replaces in a copy of it (dm/host/mods.h). It is the amiibo overlay's table where that has one, else the RomFS's. A profile with a mod_input_hold has mods; a RomFS
+    folder (not an image) or one with no size table gets none, and its mods are then served without raised entries. Made again when the generator, the RomFS or the overlay changes"""
+    gen = repo / 'scripts/oot_mods_rstb.py'
+    if not g.get('mod_input_hold', '0').isdigit() or int(g.get('mod_input_hold', '0')) == 0 or not gen.is_file(): return None
+    src = rfs.source(game)
+    if src.is_dir(): return None
+    PROG.set(step='mods size table')
+    kf, ov = work / 'mods_rstb.key', work / 'overlay_mods'
+    amiibo = work / 'overlay_amiibo'
+    key = fingerprint(('files', [gen]), (src.name, src.stat().st_size, src.stat().st_mtime_ns), ('tree', amiibo) if amiibo.is_dir() else ('no amiibo overlay',))
+    if not ((ov / 'mods_rstb.bin').is_file() and reused(kf, key) is not None):
+        rmtree(kf); rmtree(ov); ov.mkdir(parents=True)
+        if run([py, gen, src, ov / 'mods_rstb.bin', amiibo if amiibo.is_dir() else ''], logs / 'mods_rstb.log', env=env, fatal=False):
+            rmtree(ov); return None   # no size table in this RomFS: mods work without raised entries
+        kf.write_text(f'{key}\n')
+    return ov
+
+
 def mac_run(work, game, patched, host, font, msl, aoc, gfx, lang, env, logs, g, env_file='', partial=False, parts=None, jit=False, nvn_runtime=None, romfs=None, program_index=None, run_prebuild=True):
     """The command that runs the game in a window with sound after a Mac-only build (PLATFORM 'mac'; docs/development.md, Build by hand (Mac), step 5): its save and temporary storage in
     <id>_build/run (kept from run to run), the extracted RomFS, the Mac shader libraries (msl), the DLC, the profile's shader map (a host outside dm/host does not find it beside itself;
@@ -3692,7 +3712,7 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx, 
                    ('--control-nacp', next((p for p in (control, game / 'control.nacp') if p and Path(p).is_file()), None))):
         if v: cmd += [opt, v]
     for n, r in (programs or {}).items(): cmd += ['--program', f'{n}\t{r["patched"]}\t{r["romfs"]}\t{r["msl"]}\t{r["tables"]}\t{r["html"]}']
-    for ov in (work / 'overlay_playstation', work / 'overlay_xbox', work / 'overlay_amiibo'):   # mac_pad_overlays, mac_amiibo_overlay
+    for ov in (work / 'overlay_playstation', work / 'overlay_xbox', work / 'overlay_amiibo', work / 'overlay_mods'):   # mac_pad_overlays, mac_amiibo_overlay, mac_mods_rstb
         if ov.is_dir(): cmd += ['--overlay', ov]
     if (game / 'html').is_dir(): cmd += ['--html', game / 'html']
     unchanged = False
@@ -4311,6 +4331,7 @@ def _main(args, cleanup):
         host, font = mac_host(py, repo, work, env, logs, g)
         mac_pad_overlays(py, repo, work, game, env, logs, g)
         mac_amiibo_overlay(py, repo, work, game, env, logs, g)
+        mac_mods_rstb(py, repo, work, game, env, logs, g)
         if not icon: say(f'no game icon: the {"NUP" if nup else "existing build" if existing else "dump"} carries none; the app\'s icon will be blank; --icon / ICON or --fallback-icon / FALLBACK_ICON gives it one' if (dump or existing) else '[RED] no game icon in the extraction (an older extraction did not save it: delete extract/ and run again); the app\'s icon will be blank')
         mac_app(py, repo, out_ipa, app, work, game, patched, host, font, ios, aoc, gfx, lang, g, app_name, app_version, bundle_id, icon, args.mac_sign or MAC_SIGN, env, logs, env_file,
                 (args.gpu or PSO_GPUS).strip(), programs, control, PREBAKE if args.prebake is None else args.prebake, runtime_python=runtime_python, romfs=romfs)
@@ -4332,6 +4353,7 @@ def _main(args, cleanup):
         host, font = mac_host(py, repo, work, env, logs, g)
         mac_pad_overlays(py, repo, work, game, env, logs, g)
         mac_amiibo_overlay(py, repo, work, game, env, logs, g)
+        mac_mods_rstb(py, repo, work, game, env, logs, g)
         parts = {'font': font}
         cmd = mac_run(work, game, patched, host, font, ios, aoc, gfx, lang, env, logs, g, env_file, partial=seen_shaders, parts=parts, jit=jit, nvn_runtime=nvn_runtime, romfs=romfs, run_prebuild=not args.no_run_prebuild)
         rmtree(work / 'tmp')

@@ -1,4 +1,5 @@
 name	class	meaning
+
 DM_AB	diagnostic	`=<frames>` splits the run into phases of that many frames and alternates every switch set to `ab` (on in the odd phases); logs an `[ab]` line per phase with GPU and frame time and attachment traffic
 DM_ALBUM_DIR	path	Folder where `nn::album::SaveScreenshot` writes local album PNG screenshots (`hle_album.c`; Mac apps default to `~/Pictures/nxnative/<title ID>`, iOS apps to `Documents/album`, host fallback `<DM_ROOT>/album` or `<dirname(DM_SAVE)>/album`; created lazily on first save)
 DM_ALIAS_SIZE	diagnostic	`=<bytes>` gives the guest an alias region of that size instead of the platform's, which is at least the Switch's 64 GB on the Mac and the profile's `mem_alias` on an iPhone (at least 256 MB, whole host pages; the heap and stacks stay as they are): the profile's value reproduces an iPhone's address space on the Mac, as the NSP script's heap check does; its address region check sets 64 GB (Mac only: an iPhone has no room)
@@ -138,6 +139,10 @@ DM_METAL_HUD	player	`1` shows Apple's Metal performance HUD over the game (frame
 DM_MIC	player	`1` lets a game use the Mac's microphone through SDK polling input streams, after macOS grants access. Off by default. A packed Mac app asks before launching the host, including with the settings window hidden
 DM_MIC_DEVICE	player	Core Audio input device UID for Mac microphone capture. Unset or `default` follows the system default. If the selected device is absent, capture uses the system default until it returns
 DM_MIC_GAIN	player	Gain on the Mac microphone before the soft limiter, from 1 to 8 (default 1)
+DM_MODS	player	The romfs folders of the mods that are on, top one first, separated by `:`; the builder's launcher sets it. The rom mount serves the merged size table, then the mods, then the app's overlay, then the game (`hle_fs.c`, `mods.h`)
+DM_MODS_RSTB	path	The game's resource size table (RESTBL) the mods' merged table is made from, stored uncompressed (`scripts/oot_mods_rstb.py` writes it from the player's own RomFS)
+DM_MODS_WORK	path	Folder where the merged size table of the mods is written (default: a temporary folder)
+DM_MOD_INPUT_HOLD	switch	`<frames>`: with mods on, how many presented frames after start the game reads no buttons, sticks or touches (the profile's `mod_input_hold`: Ocarina of Time 660, 0 for a game without one); a mod's piece of Link set up earlier is never drawn. `0` turns it off
 DM_MOTION	switch	`0` ignores live motion: every six-axis sensor lies flat as before (a shake still plays), and neither controllers' motion sensors nor the phone's device motion are switched on (`hle_hid.c`, `motion_apple.h`, `DmGamepad.m`); the NSP script's `--no-motion` (`MOTION = False`) builds it in
 DM_MOTION_ACC_SIGN	switch	`-1` flips only GameController's acceleration, for a source that reports the specific force (+1 G up at rest) instead of the gravity direction (`motion_fusion.h`); phone and raw HID samples are already in the Switch frame
 DM_MOTION_AXES	switch	`=<map>` such as `x,-z,y`: maps Apple's controller axes to the Switch's, a signed permutation applied to acceleration and rotation alike, for a controller whose axes differ (default `x,y,z`; phone and raw HID samples are already in the Switch frame)
@@ -292,7 +297,6 @@ DM_NVN_TEXSNAP	diagnostic	`=<in-frame pass index>,…`: with `DM_NVN_TEXDUMP`, c
 DM_NVN_TEX_EVICT_IDLE	switch	`1` / `0` forces periodic (every 10 s) eviction of uploaded packaged textures unused for 30 s (`pkg_sweep`) on or off; by default enabled on devices whose Metal recommended working set is under 6 GB (8 GB iPhones/iPads/Macs) and off elsewhere (where memory pressure alone evicts them)
 DM_NVN_TEX_MIP_LEVELS	player	With `DM_NVN_TEX_MIP_SKIP`, how many finest levels to leave out, `1` (default) to `3`; at least one level is kept
 DM_NVN_TEX_MIP_SKIP	player	`=<pixels>` (`1` = 512): CPU-written compressed 2D, array and cube textures at least that size on their shorter side are made without their finest level(s) (`DM_NVN_TEX_MIP_LEVELS`): about a quarter of their memory and of their upload; render targets and shader-written textures are unchanged; `0` or unset keeps every level (the launcher's Texture Memory Saver; on by default on iPhones with 8 GB)
-
 DM_NVN_TF_CPU	switch	`0` sends every transform feedback capture through the `tf_prepare` dispatch in a render pass of its own, as before; by default the capture state is kept on the CPU from a begin until a resume or a geometry capture takes it from the GPU, and captures that follow each other share one pass, behind barriers inside it where one may touch what another read or wrote
 DM_NVN_TREG_ID	diagnostic	`=<n>` logs every registration of texture ID n: what it holds from then on, and the frame being recorded
 DM_NVN_TSV	diagnostic	`=<path>` writes the per-frame NVN call table and timing rows (frame, metric, value) to a TSV, read by `scripts/bench.py`

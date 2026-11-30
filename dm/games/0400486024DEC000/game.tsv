@@ -64,3 +64,7 @@ render_scale_marks	0.6666667=Potato,0.8888889=720p,1.0=Native
 upscaler_default	metalfx
 # amiibo: the game's Game/AmiiboSetting with every amiibo's daily limit off, as a RomFS overlay the packer makes from the player's own RomFS (scripts/oot_amiibo_overlay.py, the app's dm/overlay_amiibo)
 amiibo_overlay	on
+# kid-with-sword-remake L8: with a mod on, the game reads no input for the first 660 presented frames (about 20-25 s from start). A mod's piece of Link set up before about frame 600
+# is never drawn that session (the Goku mod, 23 launches: every setup at frame 589 or earlier invisible, at 680 or later drawn; the game's reason not found), and a save cannot be
+# loaded before the hold ends, so the setup lands after it. Without mods there is no hold. DM_MOD_INPUT_HOLD=<frames> overrides
+mod_input_hold	660

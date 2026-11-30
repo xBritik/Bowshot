@@ -174,6 +174,7 @@ struct LauncherView: View {
                     LabeledContent("Memory use") { KeyCombo("⌥⌘I") }
                 }
                 CloudSavesSection()
+                ModsSection()   // Bowshot: replacement game files, Mods.swift
                 Section {
                     Button { advanced.toggle() } label: {   // the whole line opens it, not only the arrow of a DisclosureGroup
                         HStack(spacing: 6) {
@@ -529,12 +530,14 @@ public func dmMacLauncher(_ showWindow: Int32) -> Int32 {
     guard let settings = launcherSettings(), !settings.isEmpty else { return 1 }
     if showWindow == 0 {
         LauncherModel(settings).apply(persist: false)
+        ModStore.applyEnv()
         return 1
     }
     if (UserDefaults.standard.object(forKey: "window.show") as? Bool) == false && !NSEvent.modifierFlags.contains(.option) {
         fputs("launcher: settings window off (hold Option at launch to show it)\n", stderr)
         guard SaveCheck.withoutWindow() else { return 0 }
         LauncherModel(settings).apply(persist: false)
+        ModStore.applyEnv()
         return 1
     }
     let model = LauncherModel(settings)
@@ -547,5 +550,6 @@ public func dmMacLauncher(_ showWindow: Int32) -> Int32 {
     app.setActivationPolicy(.prohibited)   // the host is the game's app from here on
     guard launcher.play else { fputs("launcher: quit without starting the game\n", stderr); return 0 }
     model.apply(persist: true)
+    ModStore.applyEnv()
     return 1
 }
