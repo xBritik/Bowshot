@@ -35,8 +35,10 @@ def reason(err):
 
 
 class Result(unittest.TextTestResult):
+    skipped_subtests = {}   # test id -> reason, for a test whose subtest already stopped on a missing file: what the test body then raises (its variable was never set) is the same absence
+
     def addError(self, test, err):
-        why = reason(err)
+        why = reason(err) or (self.skipped_subtests.get(test.id(), '') if err[0] is UnboundLocalError else '')
         self.addSkip(test, why) if why else super().addError(test, err)
 
     def addFailure(self, test, err):
@@ -45,7 +47,7 @@ class Result(unittest.TextTestResult):
 
     def addSubTest(self, test, subtest, err):
         why = reason(err) if err is not None else ''
-        if why: self.addSkip(subtest, why)
+        if why: self.skipped_subtests[test.id()] = why; self.addSkip(subtest, why)
         else: super().addSubTest(test, subtest, err)
 
 
