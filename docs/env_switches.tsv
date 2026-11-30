@@ -393,6 +393,7 @@ DM_PSO_PREPARE	switch	`0` runs the prewarm in the background while the game star
 DM_PSO_PREPARE_THREADS	switch	`=<n>`: the workers of the prepare step that builds the prewarm lists before the first frame (default: the device's active cores)
 DM_PSO_PULL_ALL	diagnostic	`=1`: every draw that has a pulling pipeline draws with it, never with the pipeline for its vertex layout
 DM_PSO_RECORD	path	`=<file>`: appends the shaders and pipelines used in the run to that file, for re-recording the prewarm manifest
+DM_PSO_USED	diagnostic	`=<file>` (Bowshot): appends `R<TAB><row>` for each render pipeline the prewarm made that a draw takes for the first time, and writes the rows never drawn to `<file>.unused` with a `prewarm use:` log line at the end of the run; one flag test a draw when off. Render pipelines only (task / mesh and compute rows are not followed)
 DM_PSO_USER	path	The per-device list of shaders and pipelines built on the spot (default: `pso_user.tsv` in the parent of `DM_SAVE`)
 DM_PSO_WAITLOG	diagnostic	`=1` logs each draw that waited more than 20 ms for its pipeline, with its shader pair and why no stand-in served it
 DM_PYTHON	path	`=<python executable>`: Python executable for `build_ipa.sh` and `dm/host/Makefile` (the NSP script sets it to its own Python; defaults to `python3` on `PATH`; `FONT_PY` still overrides it for `make_shared_fonts.py`)
