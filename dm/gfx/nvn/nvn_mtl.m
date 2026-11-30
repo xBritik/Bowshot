@@ -8850,7 +8850,7 @@ enum { PROG_ST_MESH = 1u << 6, PROG_ST_UNKNOWN = 1u << 7 };   // NvProg.stages: 
 @interface NvProg : NSObject { @public NvShader *sh[6]; char gs_miss[17]; NvProg *tess_raster; NvProg *geo_raster, *geo_lean_raster; NvRayProgram *raytracing; int8_t c_sw, c_iw, c_img; uint8_t stages; void *pso_c_ps; uint64_t pso_c_stgen, pso_c_pass; uint8_t pso_c_flags; } @end   // c_sw / c_iw / c_img: prog_swrites, udc_note_draw's image write, image_prepare's written image slots; + 1 once known (the shaders are fixed once made); pso_c_*: per-program last pipeline cache (valid while g_pso_st_sgen, g_pass.serial and packed pso_flags match)   // geo_raster: GS output reader paired with this program's fragment stage; geo_lean_raster: its own vertex and fragment stages (a lean passthrough kernel)
 @implementation NvProg @end
 // Warm-up entry: built in the background, waiting to be taken by the submit thread. vs / fs are strong references (in pso they are only raw pointers, and the background dictionary is released when the task ends)
-@interface WarmItem : NSObject { @public int kind, pull; NSString *key, *vs_key, *fs_key, *ts_key; NvShader *shader, *vs, *fs, *ts; pso_key pso; id<MTLFunction> fsfn; id object; NSData *row; } @end   // row: the prewarm list's row (pso_skey) a render pipeline was made for (DM_PSO_USED)
+@interface WarmItem : NSObject { @public int kind, pull; NSString *key, *vs_key, *fs_key, *ts_key; NvShader *shader, *vs, *fs, *ts; pso_key pso; id<MTLFunction> fsfn; id object; } @end
 @implementation WarmItem @end
 static NSMutableDictionary<NSString *, NvShader *> *g_shcache;
 
@@ -14392,53 +14392,6 @@ static int pso_pend_kick(const pso_key *k, NvShader *vs, NvShader *fs, PsoPredic
 // A later draw of this submission as the scan met it, which would wait for its pipeline: admitted whatever runs. Its draw takes it when built, or makes it at once while it is
 // still queued (pso_pend_take), so it never waits behind the others; the Metal compiler service builds them side by side
 static int pso_pend_kick_next(const pso_key *k, NvShader *vs, NvShader *fs) { return pso_pend_kick_(k, vs, fs, 2, nil); }
-// Bowshot, DM_PSO_USED=<file>: which of the prewarm list's render pipelines the game draws with. A draw that finds its pipeline already made is not recorded anywhere (pso_record and
-// pso_user_record write what is made on demand), so a pipeline the list made in advance leaves no trace of being used. With the variable set, each render pipeline the prewarm puts
-// in the cache (warm_claim) is kept with its list row; the first draw that takes it (pso_get_, pull_pso, hybrid_get) appends "R<TAB><row>" to <file>, and at the end of the process
-// the rows never drawn go to <file>.unused with a log line of the counts. Off (unset) it costs one flag test a draw. Render pipelines only: task / mesh and compute rows (a few
-// per cent of the list) are not followed. Rows are the host's normalized form (pso_skey_hex), which the lists written by the host use
-typedef struct { char *row; int used; } use_ent;
-static nvn_hmap g_use_pso = {.klen = sizeof(pso_key)}, g_use_hy = {.klen = sizeof(pso_key)};   // the pipelines of the prewarm in g_pso and in g_pso_hy (pulling), by key
-static os_unfair_lock g_use_lock = OS_UNFAIR_LOCK_INIT;
-static FILE *g_use_file; static const char *g_use_path; static uint64_t g_use_made, g_use_drawn, g_use_hy_drawn;
-static int use_on(void) {
-    static int on = -1;
-    if (on < 0) { const char *e = getenv("DM_PSO_USED"); on = e && *e; if (on) { g_use_path = strdup(e); g_use_file = fopen(e, "a"); if (!g_use_file) { MLOG("[RED] DM_PSO_USED=%s: cannot be opened; not counting the prewarm's use", e); on = 0; } else MLOG("DM_PSO_USED=%s: the prewarm list's render pipelines the game draws with are written there", e); } }
-    return on;
-}
-static void use_track(const pso_key *k, int hy, NSData *row) {   // warm_claim: the prewarm made this pipeline for this row
-    if (!row || row.length != sizeof(pso_skey)) return;
-    pso_skey sk; [row getBytes:&sk length:sizeof sk];
-    char hex[sizeof sk * 2 + 1]; pso_skey_hex(&sk, hex);
-    use_ent *e = malloc(sizeof *e); if (!e) return;
-    e->row = strdup(hex); e->used = 0;
-    nvn_hmap *m = hy ? &g_use_hy : &g_use_pso;
-    os_unfair_lock_lock(&g_use_lock);
-    use_ent *old = nvn_hm_put(m, k, e);
-    if (old) { free(old->row); free(old); } else g_use_made++;
-    os_unfair_lock_unlock(&g_use_lock);
-}
-static void use_mark(const pso_key *k, int hy) {   // a draw took the pipeline the prewarm made for this key: the first time is the row's use
-    os_unfair_lock_lock(&g_use_lock);
-    use_ent *e = nvn_hm_get(hy ? &g_use_hy : &g_use_pso, k);
-    if (e && !e->used) { e->used = 1; g_use_drawn++; if (hy) g_use_hy_drawn++; if (g_use_file) { fprintf(g_use_file, "R\t%s\n", e->row); fflush(g_use_file); } }
-    os_unfair_lock_unlock(&g_use_lock);
-}
-static void use_report(void) {   // the end of the process (mtl_warm_stop): the rows made and never drawn
-    if (!use_on()) return;
-    os_unfair_lock_lock(&g_use_lock);
-    char path[1100]; snprintf(path, sizeof path, "%s.unused", g_use_path);
-    FILE *u = fopen(path, "w"); uint64_t unused = 0;
-    nvn_hmap *maps[2] = {&g_use_pso, &g_use_hy};
-    for (int m = 0; m < 2; m++) for (uint32_t i = 0; i < maps[m]->cap; i++) {
-        use_ent *e = maps[m]->vals[i];
-        if (e && !e->used) { unused++; if (u) fprintf(u, "R\t%s\n", e->row); }
-    }
-    if (u) fclose(u);
-    MLOG("prewarm use: %llu of %llu render pipelines the prewarm made were drawn with (%llu of them the pulling kind); the %llu never drawn are in %s",
-         (unsigned long long)g_use_drawn, (unsigned long long)g_use_made, (unsigned long long)g_use_hy_drawn, (unsigned long long)unused, path);
-    os_unfair_lock_unlock(&g_use_lock);
-}
 // A pipeline served by a hybrid stand-in is a demand even if its background build has not finished when the process exits. Record it for the next start's prepare step,
 // independently of build admission; the existing writer drops the identical completion row. The map bounds early recording to 65,536 keys and avoids serializing repeated
 // stand-in draws (submit thread). DM_PSO_DEMAND_RECORD=0 keeps record-on-completion. Measurements and the prepare-time tradeoff: docs/reference/shaders.md.
@@ -14518,7 +14471,7 @@ static void hy_base_kick(MTLRenderPipelineDescriptor *d, int off) {
 }
 static __unsafe_unretained id<MTLRenderPipelineState> hybrid_get(const pso_key *k, NvShader *vs, NvShader *fs) {
     __unsafe_unretained id<MTLRenderPipelineState> h = hm_get_id(&g_pso_hy, k);
-    if (h) { if (__builtin_expect(use_on(), 0)) use_mark(k, 1); return h; }
+    if (h) return h;
     MTLRenderPipelineDescriptor *d = vs->has_pull ? pso_desc_pull(k, vs, fs) : nil;
     if (!d) return nil;
     NSError *e = nil; int off = k->border ? 0 : FN_OFF_BORDER;   // pair archive specialization (pre_fn, pso_offline.py): dm_blend_off = false serves every blend state of the pair
@@ -14535,7 +14488,7 @@ static __unsafe_unretained id<MTLRenderPipelineState> hybrid_get(const pso_key *
 static nvn_hmap g_pso_pull_fail = {.klen = sizeof(pso_key)};
 static __unsafe_unretained id<MTLRenderPipelineState> pull_pso(const pso_key *k, NvShader *vs, NvShader *fs) {
     __unsafe_unretained id<MTLRenderPipelineState> h = hm_get_id(&g_pso_hy, k);
-    if (h) { if (__builtin_expect(use_on(), 0)) use_mark(k, 1); return h; }
+    if (h) return h;
     if (hm_get_id(&g_pso_pull_fail, k)) return nil;
     if (hybrid_on() && hm_get_id(&g_pso, k)) return hybrid_get(k, vs, fs);
     MTLRenderPipelineDescriptor *d = pso_desc_pull(k, vs, fs);
@@ -14977,7 +14930,7 @@ static void *pso_get_(__unsafe_unretained NvProg *pr, MTLRenderPassDescriptor *u
     void *cached = nvn_hm_get(&g_pso, &k);
     PD("J pipeline source=draw pass=%llu key=%016llx cache=%d vs=%s fs=%s depth=%u stencil=%u samples=%u", g_pass.serial,
        (unsigned long long)nvn_hm_hash(&k, sizeof k), cached != NULL, vs->key, fs ? fs->key : "-", k.dfmt, k.sfmt, k.samples);
-    if (cached) { if (__builtin_expect(use_on(), 0)) use_mark(&k, 0); return cached; }
+    if (cached) return cached;
     if (nvn_hm_get(&g_pso_fail, &k)) return NULL;
     id<MTLRenderPipelineState> ps = nil; int took = 0;
     NSError *e = nil; uint64_t bt = bp_now(), pred0 = g_pt_pred_ns;
@@ -15205,7 +15158,7 @@ static void warm_task(WarmTask *t) {
             g_warm_done++;
             if (!ps) { g_pre_warm_failed++; MLOG("[RED] background render pipeline creation failed: %s", e.localizedDescription.UTF8String); continue; }
             if (g_pre_tool) { g_warm_rps++; continue; }   // the prebuild tool: the base is in the serializer; keep nothing
-            WarmItem *item = [WarmItem new]; item->kind = 1; item->pull = pull; item->vs_key = vs_ck; item->fs_key = t->fkey; item->vs = vs; item->fs = fs; item->fsfn = fsfn; item->pso = k; item->object = ps; item->row = row;
+            WarmItem *item = [WarmItem new]; item->kind = 1; item->pull = pull; item->vs_key = vs_ck; item->fs_key = t->fkey; item->vs = vs; item->fs = fs; item->fsfn = fsfn; item->pso = k; item->object = ps;
             warm_enqueue(item); g_warm_rps++;
         }
     }
@@ -15236,7 +15189,6 @@ void mtl_warm_stop(void) {
     if (atomic_exchange(&g_warm_stop, 1)) return;
     if (atomic_load(&g_warm_running)) MLOG("pipeline prewarm stopped: the process is ending (%llu lines done)", (unsigned long long)g_warm_done);
     if (atomic_load(&g_pre_running)) MLOG("pipeline prebuild stopped: the process is ending (%d pairs handed out)", (int)atomic_load(&g_pre_next));
-    use_report();   // DM_PSO_USED
 }
 // Wait for the background warm-up to finish (at most timeout_ms): returns how many milliseconds were actually waited, 0 if it is not running. On first install the system shader cache is fully cold; if warm-up is slower than the player entering a run,
 // pipelines not yet warmed are compiled on the spot on the submit thread = in-run stutter; the loading screen on entering a run blocks the player anyway, so let it load a little longer (called where hle_nvn.c presents).
@@ -22219,7 +22171,7 @@ static void warm_claim(void) {
             } else {
                 item->pso.vs = (__bridge void *)vs; item->pso.fs = (__bridge void *)fs;
                 nvn_hmap *cache = item->pull ? &g_pso_hy : &g_pso;
-                if (!hm_get_id(cache, &item->pso)) { hm_put_id(cache, &item->pso, item->object); g_warm_claim_rps++; if (use_on()) use_track(&item->pso, item->pull, item->row); }
+                if (!hm_get_id(cache, &item->pso)) { hm_put_id(cache, &item->pso, item->object); g_warm_claim_rps++; }
             }
         } else {
             NvShader *cs = g_shcache[item->key];
