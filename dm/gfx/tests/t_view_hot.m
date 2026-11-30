@@ -49,6 +49,9 @@ int main(void) { @autoreleasepool {
     CHECK("the same view", v1 == v0);
     other[1] = 2; uint64_t s2 = g_stat_tex_slow; look();
     CHECK("another write to that page (no fault) does not send it down the slow path", g_stat_tex_slow == s2);
+    // L10.4: a write by the replay thread elsewhere (a GPU copy into another pool) moves the own-write count, not the stamp generation: the view stays
+    nvn_dirty_own_thread(); nvn_dirty_gpu_written((uintptr_t)other + pg, 64); uint64_t s2b = g_stat_tex_slow; look();
+    CHECK("the replay thread's own write elsewhere does not send it down the slow path (L10.4)", g_stat_tex_slow == s2b);
     finish();
 
     // A write to the texture's own storage: looked at again and uploaded again
