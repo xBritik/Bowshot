@@ -1179,6 +1179,9 @@ static void cheats_open_folder(void) {
 #endif
 int dm_render_scale_state(float *now);
 int dm_render_scale_step(int dir, float *now);
+int dm_render_scale_step_dyn(int dir, float *now, int *dynamic);   // Dynamic resolution: a stop past the top, Native with the game's dynamic resolution on
+int dm_render_scale_dynamic(void);
+float dm_render_scale_dynamic_stop(void);   // the value the settings window saves for that stop (the slider's own, LauncherSettings.swift)
 // Bowshot: the message over the picture when ⌘= / ⌘- changes the render scale, and View > Show Memory Use (⌥⌘I) with only the memory: the scale with its name from the profile (render_scale_marks) and its size in pixels (render_base, of the
 // operation mode in use), and the memory the game uses beside the watchdog's limit (hle_nvn.c dm_mem_cap_gb), read again after a second and a half because the new size's render targets
 // are made over the next frames. It never takes the mouse
@@ -1196,7 +1199,7 @@ static NSString *scale_toast_memory(void) {   // the footprint the watchdog comp
     if (cap <= 0) return [NSString stringWithFormat:@"Memory %.1f GB (no limit)", gb];
     return [NSString stringWithFormat:@"Memory %.1f of %ld GB (%.1f GB left)", gb, cap, (double)cap - gb];
 }
-static NSString *scale_toast_line(float v, int edge) {   // edge: -1 already at the smallest, 1 at the largest, 0 a change
+static NSString *scale_toast_line(float v, int dynamic, int edge) {   // dynamic: Native with the game's dynamic resolution on; edge: -1 already at the smallest, 1 at the largest, 0 a change
     NSString *name = nil;
     for (NSString *m in [@(DM_GAME_RENDER_SCALE_MARKS) componentsSeparatedByString:@","]) {
         NSArray<NSString *> *kv = [m componentsSeparatedByString:@"="];
@@ -1205,7 +1208,8 @@ static NSString *scale_toast_line(float v, int edge) {   // edge: -1 already at 
     int bw = dm_opmode() ? DM_GAME_RENDER_BASE_DOCKED_W : DM_GAME_RENDER_BASE_HANDHELD_W, bh = dm_opmode() ? DM_GAME_RENDER_BASE_DOCKED_H : DM_GAME_RENDER_BASE_HANDHELD_H;
     NSString *size = bw > 0 ? [NSString stringWithFormat:@"%ldx%ld", lround(bw * v), lround(bh * v)] : nil;
     NSString *detail = size ? [NSString stringWithFormat:@"%ld %%, %@", lround(v * 100), size] : [NSString stringWithFormat:@"%ld %%", lround(v * 100)];
-    NSString *s = name ? [NSString stringWithFormat:@"Render scale: %@ (%@)", name, detail] : [NSString stringWithFormat:@"Render scale: %@", detail];
+    NSString *s = dynamic ? [NSString stringWithFormat:@"Render scale: Dynamic (up to %@)", size ?: detail]   // the game's own dynamic resolution, from the top size
+                          : name ? [NSString stringWithFormat:@"Render scale: %@ (%@)", name, detail] : [NSString stringWithFormat:@"Render scale: %@", detail];
     return edge ? [s stringByAppendingString:edge > 0 ? @", the largest" : @", the smallest"] : s;
 }
 static void scale_toast_show(NSString *line) {   // line nil: the memory alone (View > Show Memory Use)
@@ -1250,12 +1254,14 @@ static void scale_toast_show(NSString *line) {   // line nil: the memory alone (
     LOG("front end: Performance HUD %s (View menu)", self.hud ? "shown" : "hidden");
 }
 - (void)step:(int)dir {
-    float before = 0, v; dm_render_scale_state(&before);
-    int r = dm_render_scale_step(dir, &v);
+    float before = 0, v; dm_render_scale_state(&before); int before_dyn = dm_render_scale_dynamic(), dyn = 0;
+    int r = dm_render_scale_step_dyn(dir, &v, &dyn);
     if (r != 1) { NSBeep(); return; }
-    scale_toast_show(scale_toast_line(v, fabsf(v - before) < 1e-4f && before > 0 ? dir : 0));
+    scale_toast_show(scale_toast_line(v, dyn, fabsf(v - before) < 1e-4f && before > 0 && dyn == before_dyn ? dir : 0));
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;   // the settings window's choice at the next start; the default is not stored (docs/frontends.md, Saved choices)
-    if (fabsf(v - DM_GAME_RENDER_SCALE_DEFAULT) < 1e-4f) [d removeObjectForKey:@"launcher.DM_RENDER_SCALE"];
+    [d removeObjectForKey:@"launcher.DM_DYNAMIC_RESOLUTION"];   // Dynamic is the slider's last stop, never a value of its own
+    if (dyn) [d setObject:[NSString stringWithFormat:@"%.4f", dm_render_scale_dynamic_stop()] forKey:@"launcher.DM_RENDER_SCALE"];
+    else if (fabsf(v - DM_GAME_RENDER_SCALE_DEFAULT) < 1e-4f) [d removeObjectForKey:@"launcher.DM_RENDER_SCALE"];
     else [d setObject:[NSString stringWithFormat:@"%.4f", v] forKey:@"launcher.DM_RENDER_SCALE"];
 }
 - (void)showMemory:(id)sender { (void)sender; scale_toast_show(nil); }
