@@ -132,6 +132,28 @@ static void test_cbsize_and_arg_patch(uint8_t *pool) {
     bind_ubo(2, 1, (uint64_t)(uintptr_t)u1a, 768, 0);
     CHECK(encode_args((id<MTLCommandEncoder>)ce, sh, 2, 0), "dirty UBO slot 1 size patched");
     CHECK(g_stat_args_patch == patch0 + 3 && g_cbsc[2].gpu != cbs_gpu_before, "size change refreshed cbsize slot during patch");
+    // kid-with-sword-remake L10.3: a guest page left writable for a game write (write-pending, as Ocarina of Time's OS lock page always is) does not end every block: the write
+    // that made it so does once (it faulted), looks after it do not (nvn_dirty_now moved at each of them, and 0 blocks were reused on the phone)
+    {
+        size_t pgsz = (size_t)getpagesize();
+        volatile uint8_t *gp = mmap(NULL, 2 * pgsz, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        CHECK(gp != MAP_FAILED, "mapped a tracked guest page");
+        if (gp != MAP_FAILED) {
+            nvn_dirty_add_range((const void *)gp, 2 * pgsz); nvn_dirty_protect((const void *)gp, pgsz); gp[0] = 1;   // faults: write-pending for this frame and the next
+            nvn_dirty_protect((const void *)gp, pgsz);   // a reader's protection in the same frame leaves it writable, counted as written at every look (GEN_HOT)
+            uint64_t a = nvn_dirty_now(), b = nvn_dirty_now();
+            CHECK(b > a, "a page is write-pending (the clock moves at each look)");
+            CHECK(encode_args((id<MTLCommandEncoder>)ce, sh, 2, 0), "encode after the faulting write");
+            uint64_t r0 = g_stat_args_reuse;
+            CHECK(encode_args((id<MTLCommandEncoder>)ce, sh, 2, 0) && encode_args((id<MTLCommandEncoder>)ce, sh, 2, 0), "two more encodes with nothing changed");
+            CHECK(g_stat_args_reuse == r0 + 2, "both reused the block while the page stays write-pending");
+            gp[1] = 2; uint64_t r1 = g_stat_args_reuse;   // no fault: seen once a frame, not here
+            CHECK(encode_args((id<MTLCommandEncoder>)ce, sh, 2, 0) && g_stat_args_reuse == r1 + 1, "a write to the write-pending page does not end it within the pass");
+            nvn_dirty_touch(); uint64_t r2 = g_stat_args_reuse;
+            CHECK(encode_args((id<MTLCommandEncoder>)ce, sh, 2, 0) && g_stat_args_reuse == r2, "a seen write (a touch) still ends it");
+            nvn_dirty_remove_range((const void *)gp); munmap((void *)gp, 2 * pgsz);
+        }
+    }
     enc_c_pso(ce, pso);
     enc_c_dispatch(ce, MTLSizeMake(1, 1, 1), MTLSizeMake(1, 1, 1));
     enc_c_end(ce);
@@ -401,8 +423,10 @@ static void test_pso_dyn_vbuf_border_udc(uint8_t *pool) {
     CHECK(mtl_wait(mtl_sub_commit(), 5000000000ull), "render cache sub completed");
 }
 
+void crash_install(void);   // host crash.c: the fault handler that takes the dirty tracker's write faults (L10.3's write-pending check)
 int main(void) {
     @autoreleasepool {
+        crash_install();
         mtl_init();
         mtl_pc_claim();   // exercise replay-thread fast paths (same thread identity as nq_worker)
         size_t plen = 65536;

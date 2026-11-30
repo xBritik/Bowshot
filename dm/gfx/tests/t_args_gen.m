@@ -82,6 +82,41 @@ int main(void) { @autoreleasepool {
     uint64_t e2 = enc_n(), r2 = reuse_n();
     RUN(b, pb); RUN(a, pa); RUN(b, pb);   // y[0] += 1
     CHECK(enc_n() == e2 && reuse_n() == r2 + 3, "shaders taking turns with no binding change reuse their blocks");
+    // kid-with-sword-remake L10.3: a graphics program change ends no block (DM_NVN_ARGS_KEEP=0: every stage's, as before); a binding change after it still does
+    {
+        static prog_t gp1 = {.serial = 940001}, gp2 = {.serial = 940002};
+        NvShader *v1 = [NvShader new]; v1->stage = 0; NvProg *q1 = [NvProg new]; q1->sh[0] = v1; serial_put(gp1.serial, q1);
+        NvShader *v2 = [NvShader new]; v2->stage = 0; NvProg *q2 = [NvProg new]; q2->sh[0] = v2; serial_put(gp2.serial, q2);
+        p_bind_program bp1 = {.prog = &gp1, .stages = 1}, bp2 = {.prog = &gp2, .stages = 1};
+        state_op(OP_BIND_PROGRAM, &bp1); state_op(OP_BIND_PROGRAM, &bp2);   // each new combination (bind_stages' ring) is a new serial (g_ser_gen): made once here
+        args_sync_dirty(); RUN(a, pa); RUN(b, pb);   // and the blocks written again after it; y[0] += 1
+        uint64_t ek = enc_n(), rk = reuse_n(), g0 = g_args_gen[2];
+        state_op(OP_BIND_PROGRAM, &bp1); RUN(a, pa); state_op(OP_BIND_PROGRAM, &bp2); RUN(b, pb); state_op(OP_BIND_PROGRAM, &bp1); RUN(a, pa);   // y[0] += 2
+        if (args_keep_on()) {
+            CHECK(g_args_gen[2] == g0, "program changes leave the stage's generation");
+            CHECK(enc_n() == ek && reuse_n() == rk + 3, "blocks are reused across program changes");
+        } else CHECK(enc_n() == ek + 3, "DM_NVN_ARGS_KEEP=0: each program change ends every stage's blocks");
+        // a new combination in bind_stages' ring is a serial change (g_ser_gen) of a program: it ends no block; a texture serial's change still does
+        {
+            static prog_t gp3 = {.serial = 940003}; NvShader *v3 = [NvShader new]; v3->stage = 0; NvProg *q3 = [NvProg new]; q3->sh[0] = v3; serial_put(gp3.serial, q3);
+            args_sync_dirty(); RUN(a, pa);   // the serial_put above: y[0] += 1
+            uint64_t sg = g_ser_gen, ring = g_ring_notes, n0 = enc_n();
+            p_bind_program bp3 = {.prog = &gp3, .stages = 1}; state_op(OP_BIND_PROGRAM, &bp3);
+            CHECK(g_ser_gen > sg && g_ring_notes > ring, "a new combination moves the serial generation, counted as the ring's");
+            RUN(a, pa);   // y[0] += 1
+            if (args_keep_on()) CHECK(enc_n() == n0, "the ring's own serial changes end no block");
+            else CHECK(enc_n() == n0 + 1, "DM_NVN_ARGS_KEEP=0: they end every block");
+            own_note(987654); uint64_t n1 = enc_n();
+            RUN(a, pa);   // y[0] += 1
+            CHECK(enc_n() == n1 + 1, "any other serial change still ends the blocks");
+            RUN(b, pb);
+        }
+        p_bind_tex1 tb = {.stage = 2, .slot = 5, .h = 0x123}; state_op(OP_BIND_TEX1, &tb); state_op(OP_BIND_PROGRAM, &bp2); uint64_t ek2 = enc_n();
+        RUN(a, pa);   // y[0] += 1
+        CHECK(enc_n() == ek2 + 1, "a binding change with a program change still ends the block");
+        RUN(b, pb);   // both blocks at the current generation again, for the uniform check below
+        S.prog = NULL; memset(S.bst, 0, sizeof S.bst);
+    }
     // a uniform-only change: each shader's block is patched once, then reused
     bind_ubo(u2);
     uint64_t e3 = enc_n(), p3 = patch_n(), r3 = reuse_n();
@@ -92,7 +127,7 @@ int main(void) { @autoreleasepool {
     enc_c_end(en);
     CHECK(mtl_wait(mtl_sub_commit(), 5000000000ull), "submission completed"); mtl_drain();
     CHECK(x[0] == 2, "the first two dispatches wrote the first storage binding");
-    CHECK(y[0] == 34 && y[1] == 0xb, "after the change every dispatch wrote the new binding, with the uniform buffer bound at the time");
+    CHECK(y[0] == 41 && y[1] == 0xb, "after the change every dispatch wrote the new binding, with the uniform buffer bound at the time");
     composite_slots();
     // args_cbuf_only patch across an arena rollover: allocate the patched block at the end of the current arena,
     // then let cbsize_table inside the patch loop roll g_cur_arena over to a new arena.
