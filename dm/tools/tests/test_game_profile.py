@@ -61,7 +61,7 @@ def macros(shader_map):
         (Path(d, ID) / 'game.tsv').write_text(TSV)
         if shader_map is not None: (Path(d, ID) / 'shader_map.tsv').write_text(shader_map)
         subprocess.run([sys.executable, str(GAME), 'header', ID, str(Path(d, ID) / 'game.h')], env={**os.environ, 'DM_GAMES_DIR': d}, check=True, capture_output=True)
-        return [l for l in (Path(d, ID) / 'game.h').read_text().splitlines() if 'UPSCALER' in l]
+        return [l for l in (Path(d, ID) / 'game.h').read_text().splitlines() if 'UPSCALER' in l and 'UPSCALER_DEFAULT' not in l]   # Bowshot: game.py also writes DM_GAME_UPSCALER_DEFAULT (the profile's upscaler_default, "game" when it names none), checked below
 
 
 class UpscalerKeys(unittest.TestCase):
@@ -70,6 +70,12 @@ class UpscalerKeys(unittest.TestCase):
         self.assertEqual(macros(None), none)
         self.assertEqual(macros(MAP.split('cs_other.bin')[0]), none)
         self.assertEqual(macros(MAP), ['#define DM_GAME_UPSCALER_KEYS "7629d857a0a93833,805f2de96bd6d78d,c2fc2ddd604c25e7,c56db3d5a0f1b5af,ddc729bcdb4c8df9,fa3033d05c0a41d6"', '#define DM_GAME_UPSCALER_N 6'])
+
+    def test_default_upscaler_is_game_unless_the_profile_names_one(self):   # Bowshot: nvn_mtl.m up_mfx_on reads it when DM_UPSCALER is unset
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, ID).mkdir(); (Path(d, ID) / 'game.tsv').write_text(TSV)
+            subprocess.run([sys.executable, str(GAME), 'header', ID, str(Path(d, ID) / 'game.h')], env={**os.environ, 'DM_GAMES_DIR': d}, check=True, capture_output=True)
+            self.assertIn('#define DM_GAME_UPSCALER_DEFAULT "game"', (Path(d, ID) / 'game.h').read_text().splitlines())
 
 
 if __name__ == '__main__':
