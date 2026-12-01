@@ -7757,6 +7757,7 @@ static void *tex_mtl_resolve(const tex_t *ct, int *in_storage, id<MTLTexture> __
 static _Atomic uint64_t g_gptr_bindings, g_gptr_reads, g_gptr_added, g_gptr_bytes;   // gmem_discover: bindings with sources, readable words, newly addressed logical pool/run ranges and bytes
 static _Atomic uint64_t g_lib_data_n, g_lib_data_bytes, g_lib_data_fails, g_lib_data_fail_bytes;
 static _Atomic uint64_t g_ua_copies, g_ua_zero_fills, g_ua_copies_by[3];
+static _Atomic int g_msl_img_whole_state;   // the packed shader image mapped whole (msl_image_whole_init): 0 not tried, 1 mapped, 2 not
 static uint64_t g_lib_borrowed_bytes, g_lib_copied_bytes;   // lib_from_map: library bytes borrowed from their files / copied into owned memory (__atomic builtins)
 void mtl_mem_stat(unsigned long long frame, unsigned long long rss_mb) {
     static unsigned long long last_rss, last_gpu, last_frame, last_wired; static int lines; unsigned long long gpu = (unsigned long long)(g_dev.currentAllocatedSize >> 20);
@@ -8887,6 +8888,11 @@ static NSString *g_shmap_path, *g_msl_dir;
 // opened at the first file the folder lacks, and tried again each time while it is not there. img: the image the entry is in
 static _Atomic(romfs_img *) g_msl_img;
 static pthread_mutex_t g_msl_img_lock = PTHREAD_MUTEX_INITIALIZER;
+static const uint8_t *g_msl_img_base;
+static size_t g_msl_img_len;
+static dispatch_data_t g_msl_img_data;
+static int arch_vm_room(uint64_t *free, uint64_t *largest);
+static int lib_copy_forced(void);
 static const img_ent *msl_image_file(NSString *path, romfs_img **img) {
     if (!g_msl_dir || path.length <= g_msl_dir.length || ![path hasPrefix:g_msl_dir]) return NULL;   // a .metallib from elsewhere (the tests' lib_from_file)
     romfs_img *m = atomic_load_explicit(&g_msl_img, memory_order_acquire);
@@ -8900,6 +8906,60 @@ static const img_ent *msl_image_file(NSString *path, romfs_img **img) {
     }
     *img = m;
     return m ? msl_image_find(m, path.lastPathComponent.UTF8String) : NULL;
+}
+// Map the packed shader image (b-<chain>.img) once when the task map has room for it plus the 2 GiB runtime reserve (as arch_admit uses), so every library in the image is handed
+// to Metal as a zero-copy dispatch_data subrange: one VM mapping and reclaimable clean file pages on both macOS and iOS, instead of thousands of per-library mappings (#2965) or
+// copying ~1.3-1.5 GB of libraries into dirty malloc on iOS. Deferred to the first library load (after pso4_init admits pipeline archives); falls back cleanly to per-entry mapping
+// when DM_MSL_LIB_COPY=1, when address space is tight (e.g. unentitled 6 GiB task map), or if mmap fails.
+static int msl_image_whole_init(const romfs_img *img) {
+    pthread_mutex_lock(&g_msl_img_lock);
+    int st = atomic_load_explicit(&g_msl_img_whole_state, memory_order_relaxed);
+    if (st != 0) { pthread_mutex_unlock(&g_msl_img_lock); return st; }
+    st = 2;
+    struct stat fst;
+    if (img && !lib_copy_forced() && !fstat(img->fd, &fst) && fst.st_size > 0 && (uint64_t)fst.st_size <= SIZE_MAX) {
+        uint64_t len = (uint64_t)fst.st_size, pg = (uint64_t)getpagesize();
+        uint64_t map_bytes = len <= UINT64_MAX - (pg - 1) ? (len + pg - 1) / pg * pg : 0;
+        uint64_t free_va = 0, largest = 0;
+        const uint64_t reserve = 2ull << 30;
+        int have_vm = map_bytes && arch_vm_room(&free_va, &largest);
+        if (have_vm && map_bytes <= largest && reserve <= largest - map_bytes) {
+            void *p = mmap(NULL, (size_t)len, PROT_READ, MAP_SHARED, img->fd, 0);
+            if (p != MAP_FAILED) {
+                size_t mlen = (size_t)len;
+                dispatch_data_t d = dispatch_data_create(p, mlen, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ munmap(p, mlen); });
+                if (d) {
+                    g_msl_img_base = (const uint8_t *)p;
+                    g_msl_img_len = mlen;
+                    g_msl_img_data = d;
+                    st = 1;
+                    MLOG("shader library image: mapped whole (%.1f MiB; largest gap %.1f MiB, reserve %.1f MiB): libraries are slices of it",
+                         len / 1048576.0, largest / 1048576.0, reserve / 1048576.0);
+                } else {
+                    munmap(p, mlen);
+                    MLOG("shader library image: whole-image data wrapper failed (%.1f MiB): loading libraries one by one", len / 1048576.0);
+                }
+            } else {
+                MLOG("shader library image: whole-image mmap failed (%.1f MiB, errno %d): loading libraries one by one", len / 1048576.0, errno);
+            }
+        } else {
+            MLOG("shader library image: not mapped whole (%.1f MiB; %s %.1f MiB, reserve %.1f MiB): loading libraries one by one",
+                 len / 1048576.0, have_vm ? "largest gap" : "address-space bounds unavailable, gap", largest / 1048576.0, reserve / 1048576.0);
+        }
+    }
+    atomic_store_explicit(&g_msl_img_whole_state, st, memory_order_release);
+    pthread_mutex_unlock(&g_msl_img_lock);
+    return st;
+}
+static void msl_image_reset(void) {
+    pthread_mutex_lock(&g_msl_img_lock);
+    romfs_img *old = atomic_exchange_explicit(&g_msl_img, NULL, memory_order_acq_rel);
+    atomic_store_explicit(&g_msl_img_whole_state, 0, memory_order_release);
+    g_msl_img_base = NULL;
+    g_msl_img_len = 0;
+    g_msl_img_data = nil;
+    pthread_mutex_unlock(&g_msl_img_lock);
+    romfs_image_close(old);
 }
 static NSData *msl_data(NSString *path) {   // a file of the library, nil when it has none
     NSData *d = [NSData dataWithContentsOfFile:path];
@@ -9256,6 +9316,26 @@ static int lib_room(void) {   // mode 2: read the task map again once another 25
     return ok > 0;
 }
 static int lib_borrow(void) { int m = lib_mode(); return m == 2 ? lib_room() : m; }
+static int lib_copy_forced(void) { return lib_mode() == 0; }   // DM_MSL_LIB_COPY=1: owned copies everywhere, so no whole-image mapping either
+// A library of the packed image mapped whole (msl_image_whole_init), handed to Metal as a zero-copy subrange of it: one VM mapping and clean file pages the system can drop,
+// instead of one mapping per library. Counted with the borrowed bytes.
+static id<MTLLibrary> lib_from_slice(dispatch_data_t whole, const void *bytes, size_t off, size_t sz, NSError **err) {
+    NSString *tag = lib_digest(bytes, sz);
+    dispatch_data_t d = dispatch_data_create_subrange(whole, off, sz);
+    if (!d) {
+        atomic_fetch_add_explicit(&g_lib_data_fails, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_lib_data_fail_bytes, (uint64_t)sz, memory_order_relaxed);
+        if (err) *err = [NSError errorWithDomain:NSPOSIXErrorDomain code:ENOMEM userInfo:nil];
+        return nil;
+    }
+    id<MTLLibrary> lib = lib_tag([g_dev newLibraryWithData:d error:err], tag);
+    if (lib) {
+        atomic_fetch_add_explicit(&g_lib_data_n, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_lib_data_bytes, (uint64_t)sz, memory_order_relaxed);
+        __atomic_fetch_add(&g_lib_borrowed_bytes, (uint64_t)sz, __ATOMIC_RELAXED);
+    }
+    return lib;
+}
 static id<MTLLibrary> lib_from_map(msl_map f, NSError **err) {
     size_t sz = f.size;
     NSString *tag = lib_digest(f.data, sz);
@@ -9286,9 +9366,15 @@ static id<MTLLibrary> lib_from_map(msl_map f, NSError **err) {
 }
 static id<MTLLibrary> lib_from_file(NSString *path, NSError **err) {
     int fd = open(path.fileSystemRepresentation, O_RDONLY); struct stat st;
-    if (fd < 0) {   // not in the folder: the library's image, whose one descriptor is shared, and only this file's pages are mapped
+    if (fd < 0) {   // not in the folder: the library's image, whose one descriptor is shared
         int open_errno = errno; romfs_img *img; const img_ent *x = msl_image_file(path, &img); msl_map f;
-        if (x && msl_image_map(img, x, &f)) return lib_from_map(f, err);
+        if (x) {
+            int ws = atomic_load_explicit(&g_msl_img_whole_state, memory_order_acquire);
+            if (ws == 0) ws = msl_image_whole_init(img);
+            if (ws == 1 && x->b && x->a <= g_msl_img_len && x->b <= g_msl_img_len - x->a)
+                return lib_from_slice(g_msl_img_data, g_msl_img_base + x->a, (size_t)x->a, (size_t)x->b, err);
+            if (msl_image_map(img, x, &f)) return lib_from_map(f, err);
+        }
         NSString *live = !x ? live_artifact(path.lastPathComponent) : nil;
         if (live) {
             fd = open(live.fileSystemRepresentation, O_RDONLY);
