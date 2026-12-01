@@ -5,7 +5,7 @@ The screen before the game starts shows the settings the game supports. A settin
 - [Tested defaults](#tested-defaults)
 - [Game](#game): [Frame rate](#frame-rate), [Render scale](#render-scale), [Console mode](#console-mode), [Upscaling](#upscaling), [Game's upscaler](#games-upscaler), [HDR](#hdr), [Texture filtering](#texture-filtering), [Game language](#game-language), [Picture](#picture), [Rotation](#rotation), [Frame-rate counter](#frame-rate-counter)
 - [Controls](#controls): [Touch feedback](#touch-feedback), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join)
-- [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Reset to tested defaults](#reset-to-tested-defaults)
+- [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Performance test](#performance-test), [Reset to tested defaults](#reset-to-tested-defaults)
 - [The Mac settings window](#the-mac-settings-window): [Display mode](#display-mode)
 - [In-game menu](#in-game-menu)
 - [TV](#tv)
@@ -254,6 +254,12 @@ flowchart LR
 ### Performance HUD
 
 Apple's performance overlay shows frame rate, frame and GPU times, and memory. It helps compare settings. Leave it off for play. On iPhone and iPad, switch it on, press **Play** to save the choice, then quit and reopen the app. The saved choice enables the HUD at launch. Switching it off before **Play** hides it for that session and saves the off choice.
+
+### Performance test
+
+On a Mac, a game that has a performance test shows **Run performance test…** under **Advanced settings**, and in the app's menu (⇧⌘T). The game opens by itself and plays a fixed route from a copy of a reference save, with the settings the window shows. Do not touch the keyboard or a controller while it runs. The route is a few minutes long (the first start of a new build also prepares its pipelines first). When it ends, a report opens in your browser: your Mac and its settings, then for each part of the route (a segment) the frame rate, the frame time (median, 95th and 99th percentile), the GPU time and the memory use. A segment marked warm-up is shown but is only the game filling its caches. Your own save is not used and your cloud saves are not touched, and the settings you test are not kept as your choices.
+
+The same route and the same settings give nearly the same numbers on every run, so a report is meant to be compared with another one: after a test with the same route and settings, the report shows the change in GPU time against it. Reports are kept in the app's support folder (`perf/reports/<date>/`, with `report.json` for scripts). A report warns when the Mac ran on battery, in Low Power Mode or already warm, because those change the numbers.
 
 ### Reset to tested defaults
 

@@ -94,7 +94,7 @@ def min_os(host):   # the host's deployment target (LC_BUILD_VERSION minos): the
 
 
 def swift_sources():   # the settings window, with its model, rows and cloud-save report
-    return [HERE / 'Launcher.swift', HERE / 'LauncherSettings.swift', HERE / 'LauncherRow.swift', HERE / 'SaveSyncReport.swift', HERE / 'UpdateCheck.swift', HERE / 'Mods.swift']
+    return [HERE / 'Launcher.swift', HERE / 'LauncherSettings.swift', HERE / 'LauncherRow.swift', HERE / 'SaveSyncReport.swift', HERE / 'UpdateCheck.swift', HERE / 'Mods.swift', HERE / 'PerfTest.swift']
 
 
 def build_launcher(out, minos, clang, swiftc, sdk):   # launcher.c's main and the host's cloud-save / session-event code, linked by swiftc with the settings window (no Swift main: -parse-as-library)
@@ -542,6 +542,7 @@ def pack(a):
     for ov in overlays: copy([ov], dm / ov.name, False)   # the controller layouts' RomFS overlays (main.c pad_layout_env)
     if a.env_file: shutil.copyfile(a.env_file, dm / 'env.txt')
     if a.settings: shutil.copyfile(a.settings, dm / 'launcher.json')
+    if a.perf: shutil.copyfile(a.perf, dm / 'perf.tsv')   # the game's performance test routes (PerfTest.swift); the reference saves are the player's, in the app's support folder
     if a.control_nacp: shutil.copyfile(a.control_nacp, res / 'control.nacp')
     msl_dst = res / 'msl' / (a.msl_name or shader_lib.name_of(msl))
     old_app = out if out.is_dir() else None
@@ -642,6 +643,7 @@ def parse(argv):
     ap.add_argument('--control-nacp', help='the game\'s control data (control.nacp; Resources/control.nacp, beside the RomFS, where the host reads it: fs::GetCacheStorageMax)')
     ap.add_argument('--env-file', help='environment switches baked in (Resources/dm/env.txt)')
     ap.add_argument('--settings', help='the game\'s launcher settings (dm/games/settings.py output; Resources/dm/launcher.json, which the Mac front end reads)')
+    ap.add_argument('--perf', help='the game\'s performance test routes (dm/games/<id>/perf.tsv; Resources/dm/perf.tsv, which the launcher\'s Advanced settings offer)')
     ap.add_argument('--title-id', required=True); ap.add_argument('--name', required=True)
     ap.add_argument('--version'); ap.add_argument('--bundle-id'); ap.add_argument('--category'); ap.add_argument('--lang'); ap.add_argument('--marker', help='the profile\'s romfs_marker')
     ap.add_argument('--icon', help='the game icon (icon.jpg from the control data)')

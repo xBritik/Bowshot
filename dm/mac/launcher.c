@@ -32,6 +32,12 @@ extern char **environ;
 void dm_mac_record_launch_keys(void);   // Launcher.swift: records settings from dm/launcher.json already set in the launch environment into DM_ENV_LAUNCH_KEYS
 int dm_mac_launcher(int show_window);   // Launcher.swift: 1 = start the game (resolved settings in the environment), 0 = the player quit
 int dm_mac_microphone_consent(void);
+// PerfTest.swift: the performance test (a route of the game's perf.tsv played from a reference save, then a report), run in place of the game's own start
+int dm_mac_perf_begin(const char *support, const char *resources, const char *id, const char *route);   // the number of routes (only the one named, when route is not NULL), 0 when there is none
+int dm_mac_perf_prepare(int route);   // the route's environment; 1 when the host can start
+int dm_mac_perf_reached_end(void);    // 1 once the route's last frame was presented
+void dm_mac_perf_route_done(int status);
+void dm_mac_perf_finish(void);
 static pid_t g_child;
 static char *g_file_keys;   // the variables the env files set (DM_ENV_FILE_KEYS)
 
@@ -141,6 +147,23 @@ static void programs_table(const char *contents, const char *res, const char *su
     fclose(f); fclose(o); setenv("DM_PROGRAMS", out, 0);
 }
 
+// Starts the host and waits for it; with perf (the performance test) it also stops the host once its route has ended: SIGTERM, then SIGKILL after 10 s. Returns the wait status, -1 when it did not start, -2 when waiting failed.
+static int run_host(const char *host, char *dm, int perf) {
+    char *host_argv[] = {(char *)host, dm, NULL};
+    int err = posix_spawn(&g_child, host, NULL, NULL, host_argv, environ);
+    if (err) { fprintf(stderr, "[RED] launcher: cannot start %s: %s\n", host, strerror(err)); return -1; }
+    int status, polls = 0, stopped_at = -1;
+    for (;;) {
+        pid_t r = waitpid(g_child, &status, perf ? WNOHANG : 0);
+        if (r == g_child) return status;
+        if (r < 0 && errno != EINTR) return -2;
+        if (!perf) continue;
+        usleep(500000); polls++;
+        if (stopped_at < 0 && dm_mac_perf_reached_end()) { kill(g_child, SIGTERM); stopped_at = polls; }
+        else if (stopped_at >= 0 && polls - stopped_at > 20) kill(g_child, SIGKILL);
+    }
+}
+
 int main(int argc, char **argv) {
     char self[PATH_MAX], exe[PATH_MAX]; uint32_t n = sizeof self;
     if (_NSGetExecutablePath(self, &n) || !realpath(self, exe)) return 1;
@@ -181,11 +204,19 @@ int main(int argc, char **argv) {
     free(g_file_keys);
     setenv("DM_SAVE", save, 0);   // before the window: its cloud-save check compares this save with the cloud's (Launcher.swift SaveCheck)
     int window = !(getenv("DM_LAUNCHER") && !strcmp(getenv("DM_LAUNCHER"), "0"));
-    for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--no-launcher")) window = 0;
+    int perf = 0;   // --perf-test: the performance test without the settings window (the saved choices apply, as with --no-launcher); --perf-route <name> plays that route only
+    const char *perf_route = NULL;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--no-launcher")) window = 0;
+        if (!strcmp(argv[i], "--perf-test")) { window = 0; perf = 1; }
+        if (!strcmp(argv[i], "--perf-route") && i + 1 < argc) perf_route = argv[++i];
+    }
     if (!window) fprintf(stderr, "launcher: no settings window (DM_LAUNCHER=0 or --no-launcher)\n");
-    if (!dm_mac_launcher(window)) return 0;   // Quit: no game
+    int started = dm_mac_launcher(window);   // 0: Quit, no game; 1: play; 2: the window's "Run performance test"
+    if (!started) return 0;
+    if (started == 2) perf = 1;
     cloud_saves_folder();
-    microphone_at_launch();
+    if (!perf) microphone_at_launch();   // the performance test plays without a microphone (DM_MIC=0 in its environment)
     setenv("DM_ROOT", sup, 0); setenv("DM_ROMFS", romfs, 0); setenv("DM_TEMP", temp, 0);
     snprintf(p, sizeof p, "%s/Pictures/nxnative/%s", home, id); setenv("DM_ALBUM_DIR", p, 0);   // local album screenshots (hle_album.c); created lazily on first save
     snprintf(p, sizeof p, "%s/Library/Application Support/nxnative/system", home); setenv("DM_SYSTEM_DIR", p, 0);   // the player's own console files, for every game
@@ -221,11 +252,20 @@ int main(int argc, char **argv) {
     struct sigaction sa = {.sa_handler = forward};   // no SA_RESTART: waitpid below sees EINTR and waits again
     sigemptyset(&sa.sa_mask);
     sigaction(SIGTERM, &sa, NULL); sigaction(SIGINT, &sa, NULL); sigaction(SIGHUP, &sa, NULL);
-    char *host_argv[] = {host, dm, NULL};
-    int err = posix_spawn(&g_child, host, NULL, NULL, host_argv, environ);
-    if (err) { fprintf(stderr, "[RED] launcher: cannot start %s: %s\n", host, strerror(err)); boot_failed(id); return 1; }
-    int status;
-    while (waitpid(g_child, &status, 0) < 0) if (errno != EINTR) return 1;
+    if (perf) {   // the game's performance test: each route in its own host, then the report. The player's save is not used and no cloud save is touched
+        int n = dm_mac_perf_begin(sup, res, id, perf_route);
+        if (n <= 0) { alert(name, "This game has no performance test, or its reference save is missing (perf/saves in the app's support folder)."); return 1; }
+        for (int i = 0; i < n; i++) {
+            if (!dm_mac_perf_prepare(i)) continue;
+            int st = run_host(host, dm, 1);
+            dm_mac_perf_route_done(st);
+        }
+        dm_mac_perf_finish();
+        return 0;
+    }
+    int status = run_host(host, dm, 0);
+    if (status == -1) { boot_failed(id); return 1; }
+    if (status == -2) return 1;
     // Cloud saves (DM_SAVE_SYNC, dm/host/save_sync.h): what the host committed and had not sent yet goes now, after a crash too (the committed save is whole whatever the host was doing)
     // DM_SAVE as the host had it: an env file or the launch environment may have set another folder than this app's own
     if (!save_sync_after_exit(getenv("DM_SAVE"), id)) fprintf(stderr, "launcher: the save did not reach the cloud; it goes at the next start\n");
