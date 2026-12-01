@@ -147,6 +147,7 @@ struct LauncherView: View {
     @ObservedObject var m: LauncherModel
     let done: (Bool) -> Void
     let fit: (CGFloat) -> Void
+    var runPerf: (() -> Void)? = nil   // the performance test (PerfTest.swift): nil for a game without a route or its reference save
     @AppStorage("window.advanced") private var advanced = false
     @State private var checking = false
     @State private var check = 0   // which Play the running check is for: one the player went on from without it is dropped
@@ -190,6 +191,15 @@ struct LauncherView: View {
                 }
                 if advanced {
                     settingSections(basic: false)
+                    if let runPerf = runPerf {
+                        Section {
+                            Button("Run performance test…", action: runPerf)
+                        } header: {
+                            Text("Performance test")
+                        } footer: {
+                            Text("Plays a fixed route in the game window with the settings above, from a copy of a reference save, then shows a report of frame rate, GPU time and memory. Your own save is not used.")
+                        }
+                    }
                     Section {
                         Button("Reset to tested defaults") { m.reset() }
                             .disabled(!m.changed)
@@ -418,12 +428,17 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
     let model: LauncherModel
     var window: NSWindow?
     var play = false
+    var perf = false   // "Run performance test": dm_mac_launcher answers 2 and launcher.c plays the route instead of the game
 
     init(_ model: LauncherModel) { self.model = model }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let name = info("CFBundleName") ?? "Game"
         let menu = NSMenu(), item = NSMenuItem(), app = NSMenu()
+        if perfAvailable() {
+            let t = NSMenuItem(title: "Run Performance Test…", action: #selector(menuPerf), keyEquivalent: "t"); t.target = self; t.keyEquivalentModifierMask = [.command, .shift]
+            app.addItem(t); app.addItem(.separator())
+        }
         app.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         app.addItem(withTitle: "Quit \(name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.submenu = app; menu.addItem(item); NSApp.mainMenu = menu
@@ -434,7 +449,8 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
         if let screen = w.screen ?? NSScreen.main {
             w.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.midX - w.frame.width / 2, y: screen.visibleFrame.maxY))
         }
-        let host = NSHostingView(rootView: LauncherView(m: model, done: { [weak self] in self?.finish($0) }, fit: { [weak self] in self?.fit($0) }))
+        let host = NSHostingView(rootView: LauncherView(m: model, done: { [weak self] in self?.finish($0) }, fit: { [weak self] in self?.fit($0) },
+                                                runPerf: perfAvailable() ? { [weak self] in self?.menuPerf() } : nil))
         host.sizingOptions = []   // the Form's measured scroll content owns the height, including after collapse
         w.contentView = host
         host.layoutSubtreeIfNeeded()
@@ -442,6 +458,18 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
         if NSApp.isActive { w.makeKeyAndOrderFront(nil) } else { w.orderBack(nil) }
     }
     func applicationDidBecomeActive(_ n: Notification) { window?.makeKeyAndOrderFront(nil) }
+
+    /// Run Performance Test (the menu, and the button under Advanced settings): asks once, then the window closes like Play and the route runs in the game window
+    @objc func menuPerf() {
+        guard window != nil else { return }
+        let a = NSAlert()
+        a.messageText = "Run the performance test?"
+        a.informativeText = "The game opens and plays a fixed route by itself, about a few minutes, with the settings now shown in this window. Do not touch the keyboard or a controller while it runs: the report is only comparable if nothing else moves the camera. A copy of a reference save is used, so your own save does not change. The report opens when it ends."
+        a.addButton(withTitle: "Run Test"); a.addButton(withTitle: "Cancel")
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        perf = true
+        finish(true)
+    }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {   // ⌘Q, or a logout or restart: the app ends without the game (exit 0, as Quit)
         fputs("launcher: quit without starting the game\n", stderr)
         return .terminateNow   // not terminateCancel, which a logout or restart takes as a refusal and stops
@@ -515,6 +543,36 @@ private func launcherSettings() -> [Setting]? {
     return file.settings
 }
 
+/// Where this app's performance test files are: the bundle's Resources, and the game's Application Support folder (as launcher.c names it)
+private func perfPaths() -> (support: String, resources: String, id: String)? {
+    guard let id = info("DMTitleID"), let res = Bundle.main.resourceURL?.path else { return nil }
+    let sup = NSHomeDirectory() + "/Library/Application Support/nxnative/\(id)"
+    return (sup, res, id)
+}
+private func perfAvailable() -> Bool {
+    guard let p = perfPaths() else { return false }
+    return dmMacPerfAvailable(p.support, p.resources, p.id) == 1
+}
+
+/// The report's settings table: each setting as the environment now has it, in the words of the window; a sub-setting whose parent is off is left out
+private func perfSettingsRows(_ settings: [Setting]) -> [PerfSettingRow] {
+    func current(_ s: Setting) -> String { getenv(s.env).map { String(cString: $0) } ?? s.def }
+    var rows: [PerfSettingRow] = []
+    for s in settings {
+        if let need = s.needs, let eq = need.firstIndex(of: "="),
+           let parent = settings.first(where: { $0.env == String(need[..<eq]) }), current(parent) != String(need[need.index(after: eq)...]) { continue }
+        let v = current(s)
+        var shown = v
+        switch s.kind {
+        case "choice": shown = s.options?.first { $0[0] == v }?[1] ?? v
+        case "toggle": shown = v == s.onValue ? "On" : "Off"
+        default: break
+        }
+        rows.append(PerfSettingRow(label: s.label, value: shown, isDefault: s.isDefault(v)))
+    }
+    return rows
+}
+
 // Record which settings in dm/launcher.json are already set in the launch environment, before launcher.c reads env.txt.
 @_cdecl("dm_mac_record_launch_keys")
 public func dmMacRecordLaunchKeys() {
@@ -523,11 +581,12 @@ public func dmMacRecordLaunchKeys() {
     setenv("DM_ENV_LAUNCH_KEYS", keys.joined(separator: " "), 1)
 }
 
-// 1: start the game (resolved settings from dm/launcher.json are in the environment), 0: the player quit.
+// 1: start the game (resolved settings from dm/launcher.json are in the environment), 0: the player quit, 2: run the performance test (same environment, nothing saved).
 // showWindow == 0 (DM_LAUNCHER=0 or --no-launcher): resolve and apply saved choices + launcher.json defaults without initializing AppKit or SaveCheck.
 @_cdecl("dm_mac_launcher")
 public func dmMacLauncher(_ showWindow: Int32) -> Int32 {
     guard let settings = launcherSettings(), !settings.isEmpty else { return 1 }
+    PerfRun.settingsRows = { perfSettingsRows(settings) }   // the report names the settings as the test applied them
     if showWindow == 0 {
         LauncherModel(settings).apply(persist: false)
         ModStore.applyEnv()
@@ -549,6 +608,11 @@ public func dmMacLauncher(_ showWindow: Int32) -> Int32 {
     CATransaction.flush()   // finish's order-out
     app.setActivationPolicy(.prohibited)   // the host is the game's app from here on
     guard launcher.play else { fputs("launcher: quit without starting the game\n", stderr); return 0 }
+    if launcher.perf {   // the test applies the window's settings without keeping them: Play's choice stays what it was
+        model.apply(persist: false)
+        ModStore.applyEnv()
+        return 2
+    }
     model.apply(persist: true)
     ModStore.applyEnv()
     return 1
