@@ -1,4 +1,4 @@
-import os, plistlib, shutil, subprocess, tempfile, unittest
+import os, plistlib, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,6 +12,7 @@ def make_app(path, title='0400486024DEC000', binary=b'game'):
     return path
 
 
+@unittest.skipUnless(sys.platform == 'darwin', 'the installer and its refusals (chflags, App Management) are macOS only')
 class Install(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp()); self.addCleanup(self.clean)
