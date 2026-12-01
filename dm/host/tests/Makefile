@@ -251,10 +251,16 @@ $(B)/t_audio_spsc_tsan: t_audio_spsc.c ../hle_audio.c $(AUDIO_INPUT_DEPS) ../hle
 	$(CLANG) -O1 -g -O1 -fsanitize=thread -Wno-unused-function -I.. $(GINC) -o $@ t_audio_spsc.c ../hle_bigstack.c $(AUDIO_INPUT_STUB) -framework AudioToolbox -framework CoreAudio -framework CoreFoundation
 $(B)/t_audio_input: t_audio_input.c ../audio_input.c ../audio_input.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_audio_input.c
-.PHONY: audio-input
+.PHONY: audio-input mic-level
 audio-input: $(B)/t_audio_input
 	$(B)/t_audio_input
-run: audio-input
+
+$(B)/t_mic_level: t_mic_level.c ../mic_level.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_mic_level.c -lm
+
+mic-level: $(B)/t_mic_level
+	$(B)/t_mic_level
+run: audio-input mic-level
 $(B)/t_dualsense_mic: t_dualsense_mic.c ../dualsense_mic_mac.c ../dualsense_mic.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_dualsense_mic.c ../dualsense_mic_mac.c
 .PHONY: dualsense-mic

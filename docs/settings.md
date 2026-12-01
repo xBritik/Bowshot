@@ -122,6 +122,8 @@ Shows the frames per second at the top left.
 
 **Microphone (Mac).** Apps that support microphone input have this switch off by default. Turn it on and press Play to grant macOS access. The first enabled launch can ask even if the settings window is hidden. Choose an input device while the switch is on. Microphone gain is under Advanced settings.
 
+**Mic Sensitivity (Mac, while Microphone is on).** Ocarina of Time starts a note only when the microphone reaches a fixed level, and a Mac's built-in microphone leaves quiet humming under it. This slider (0 to 100 %, 60 % by default) raises quiet humming and whistling that stand out from the room's background so the game hears them as a note, by up to 40 dB across the slider. Higher hears quieter notes from farther away, but also more of the room and the game's own sound; 0 % gives the game the microphone as it is. Anything that is not clearly a voice, and anything loud, passes untouched, and nothing is turned down. Microphone gain still applies after it.
+
 
 ### Touch feedback
 
