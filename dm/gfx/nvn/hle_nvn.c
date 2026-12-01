@@ -2393,6 +2393,13 @@ static int acq_next_on(void) {
 }
 static int g_det_pace = -1;
 static uint64_t g_det_step, g_det_last;
+static int fps_step_cap(void);
+// The wall clock one present takes under DM_DETCLOCK_PACE: one step, and a game that steps at a cap below 60 fps (the frame step: 30 fps holds each picture two vsyncs) presents once per 60/cap steps. One step
+// for every present ran a 30 fps game at 60 presents a second and its game time at 1.4 times real time, so a replay at 30 fps (the performance test, Frame Generation's) measured 60 fps work
+static uint64_t det_pace_ns(void) {
+    int c = fps_step_cap();
+    return c > 0 && c < 60 ? g_det_step * 60 / (uint64_t)c : g_det_step;
+}
 static void det_pace_init(void) {
     if (g_det_pace >= 0) return;
     const char *e = getenv("DM_DETCLOCK_PACE"), *d = getenv("DM_DETCLOCK");
@@ -2440,7 +2447,7 @@ static int acq_pace_ready(const win_t *o, uint64_t at) {
         if (!present_unpaced(o) && !mtl_present_screen_ready()) return 0;
     } else {
         det_pace_init();
-        if (g_det_pace && g_det_last && now_ns() < g_det_last + g_det_step) return 0;
+        if (g_det_pace && g_det_last && now_ns() < g_det_last + det_pace_ns()) return 0;
     }
     return mtl_snap_acquire_ready();
 }
@@ -2488,8 +2495,9 @@ static int acq_pace_do(win_t *o, uint64_t at, uint64_t timeout_ns, uint64_t dead
         det_pace_init();
         if (g_det_pace) {
             uint64_t t = now_ns();
-            if (g_det_last && t < g_det_last + g_det_step) {
-                uint64_t target = g_det_last + g_det_step;
+            uint64_t step = det_pace_ns();
+            if (g_det_last && t < g_det_last + step) {
+                uint64_t target = g_det_last + step;
                 *waited = 1;
                 if (deadline < target) { sleep_until_ns(deadline); return 0; }
                 sleep_until_ns(target);
