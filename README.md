@@ -92,7 +92,7 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 
 ## What you need
 
-- A Mac with an **Apple chip** (M1 or newer) and **16 GB of memory or more**.
+- A Mac with an **Apple chip** (M1 or newer) and **8 GB of memory or more** to build the game. The game itself needs 13 to 16 GB while it runs, so it plays well on **16 GB or more**; on 8 to 15 GB it builds (with fewer builds running at once, so slower) and then swaps while it runs: use the lowest Render scale.
 - **macOS 26.6 or later.**
 - **About 100 GB of free disk space.**
 - **Your own copy of Ocarina of Time (Switch 2), update v131072.** One `.nup` file, or the `.nsp` files (game and update). Bowshot does not provide it.
@@ -210,7 +210,7 @@ Run `python3 tools/check_content.py --staged` before staging changes. Ignore rul
 - Performance and visual issues can come from the underlying engine. There is no guarantee of 60 FPS or glitch-free lighting.
 - A fresh machine needs Xcode and the build tools of the first screen. The .NET SDK is not needed.
 - The first local build is lengthy. Don't run a compiler-heavy build while judging gameplay performance.
-- The game's memory limit is your Mac's memory minus 2 GB (minus 1 GB on a 16 GB Mac), between 8 and 48 GB. The game itself needs 13 to 16 GB while it runs, with short peaks when an area loads, so on a 16 GB Mac it can still close itself. Bowshot refuses to build on a Mac with less than 16 GB.
+- The game's memory limit is your Mac's memory minus 2 GB (minus 1 GB on a 16 GB Mac), between 8 and 48 GB. The game itself needs 13 to 16 GB while it runs, with short peaks when an area loads, so on a 16 GB Mac it can still close itself. Bowshot refuses to build on a Mac with less than 8 GB.
 - Upstream gameplay screenshots are omitted from this snapshot; some historical documentation still refers to that gallery.
 - Apple silicon Macs only.
 

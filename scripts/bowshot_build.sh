@@ -9,9 +9,23 @@ SUPPORT_DIR="${BOWSHOT_SUPPORT_DIR:-$HOME/Library/Application Support/Bowshot}"
 # The tools the builder's setup screen installs (scripts/bowshot_setup.sh) come first, then Homebrew's for a Mac that has them already
 export PATH="$SUPPORT_DIR/tools/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}"
 
+MIN_RAM_GB=8   # to build; the game itself needs 13 to 16 GB while it runs (below that it swaps), which is the player's choice to make: see the memory row of bowshot_setup.sh
+memory_check() {
+  (( $(sysctl -n hw.memsize) / 1073741824 >= MIN_RAM_GB )) || { echo "ERROR: This Mac has less than $MIN_RAM_GB GB of memory. Bowshot needs a Mac with at least $MIN_RAM_GB GB to build the game."; return 1; }
+}
+# A Mac with 16 GB or more keeps the engine's defaults. Below that the build runs fewer shader workers at once (the engine's J and DMSH_PROCS, docs/development.md: about J Metal compilers run
+# together by default, so a lower count lowers the build's peak memory for some of the speed). The count is half the memory in GB minus one, at least 2 and at most the cores: 3 on 8 GB, 5 on 12 GB.
+# Not measured on an 8 GB Mac. If the build says a shader worker stopped (out of memory), run it again with DMSH_PROCS (and J) lower; values already set in the environment win.
+build_workers() {
+  local gb=$(( $(sysctl -n hw.memsize) / 1073741824 )) cores; cores=$(sysctl -n hw.ncpu)
+  (( gb >= 16 )) && return 0
+  local w=$(( gb / 2 - 1 )); (( w < 2 )) && w=2; (( w > cores )) && w=$cores
+  echo "$w"
+}
+
 doctor() {
   [[ "$(uname -m)" == arm64 ]] || { echo 'ERROR: Apple silicon is required.'; return 1; }
-  (( $(sysctl -n hw.memsize) / 1073741824 >= 16 )) || { echo 'ERROR: This Mac has less than 16 GB of memory. The game needs 13 to 16 GB while it runs, so Bowshot cannot build it here.'; return 1; }
+  memory_check || return 1
   uv --version >/dev/null 2>&1 || { echo 'ERROR: A build tool is missing or does not start (uv). Open the builder window and use its setup steps (Install build tools).'; return 1; }
   xcrun --find metal >/dev/null 2>&1 || { echo 'ERROR: Install Xcode 27.2 and its Metal Toolchain: the builder window has the setup steps.'; return 1; }
   for tool in zstd glslangValidator; do   # xcodegen is only for iOS builds: the builder makes a Mac app
@@ -23,6 +37,8 @@ case "${1:-}" in
   --doctor) doctor; echo 'Prerequisite executables found. Engine build performs the exact compiler-version check.'; exit 0 ;;
   --forecast) shift; exec /usr/bin/python3 "$SOURCE_ROOT/scripts/bowshot_forecast.py" "${1:?Choose a game folder}" ;;   # read-only: what the next build reuses (the Game screen)
   --build) shift ;;
+  --memory-check) memory_check; exit $? ;;   # for the tests: the memory requirement alone
+  --workers) build_workers; exit 0 ;;        # for the tests: how many shader workers this Mac's memory allows (nothing: the engine's defaults)
   *) echo 'Usage: bowshot_build.sh --doctor | --forecast <game-folder> | --build <game-folder>'; exit 2 ;;
 esac
 GAME_DIR="${1:?Choose a folder containing your own game dump}"
@@ -34,6 +50,11 @@ if git -C "$GAME_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
 fi
 case "$GAME_DIR/" in "$SOURCE_ROOT/"*) echo 'ERROR: Keep game files outside the builder source.'; exit 2;; esac
 doctor
+WORKERS="$(build_workers)"
+if [[ -n "$WORKERS" ]]; then
+  export J="${J:-$WORKERS}" DMSH_PROCS="${DMSH_PROCS:-$WORKERS}"
+  echo "This Mac has less than 16 GB of memory: the build runs $DMSH_PROCS shader workers at once (slower, and it fits). The game needs 13 to 16 GB while it runs: use the lowest Render scale."
+fi
 mkdir -p "$SUPPORT_DIR"
 REVISION="$(tr -d '\r\n' < "$SOURCE_ROOT/UPSTREAM-REVISION")"
 # One writable copy per revision and version: a test build (0.1.2-beta-2) with changed engine files must not run the copy of the one before
