@@ -98,7 +98,7 @@ Settings that differ between the builds (every other setting is the same):
 
 ## Data
 
-The reports are in [`2026-11-30-ocarina-of-time-bowshot-0.1.1-0.1.4/data`](2026-11-30-ocarina-of-time-bowshot-0.1.1-0.1.4/data) as `<version>-run<N>.json` (the format `report.json` of the performance test, `schema` 1). The tables come from:
+The reports are in [`2026-11-30-ocarina-of-time-bowshot-0.1.1-0.1.4/data`](2026-11-30-ocarina-of-time-bowshot-0.1.1-0.1.4/data) as `<version>-run<N>.json` (the format `report.json` of the performance test, `schema` 1). The runs were made with `dm/tools/perf_versions.py` (see [Comparing builds](../development.md#the-performance-test-in-the-mac-app)) and the settings of `dm/tools/perf_common.env`. The tables come from:
 
 ```bash
 python3 dm/tools/perf_compare.py "0.1.1=<its three reports>" "0.1.4=<its three reports>" "0.2.0-beta-2 (reference)=<its six reports>"
