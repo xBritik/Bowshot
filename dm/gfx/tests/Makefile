@@ -1170,6 +1170,12 @@ check_t_scan_cache: t_scan_cache
 # Per-draw replay caches: cbsize_table_u, encode_args_patch_cb, g_args_geo_only, g_ed_dirty, per-program PSO cache, g_vbuf_dirty, border_need, vbuf_prepare, vconv_bind, udc_note_draw
 t_draw_cache: t_draw_cache.m $(MTL_T_DEP)
 	clang $(CFLAGS) -fobjc-arc -o $@ t_draw_cache.m $(MTL_T_SRC) $(FW)
+t_framegen: t_framegen.m $(MTL_T_DEP)
+	clang $(CFLAGS) -fobjc-arc -o $@ t_framegen.m ../../host/crash.c ../../host/hle_bigstack.c t_host_stubs.c $(filter-out ../nvn/nvn_mtl.m,$(GFX)) $(FW)
+.PHONY: check_t_framegen
+check_t_framegen: t_framegen
+	MTL_DEBUG_LAYER=1 ./t_framegen
+	MTL_DEBUG_LAYER=1 ./t_framegen size
 .PHONY: check_t_draw_cache
 check_t_draw_cache: t_draw_cache
 	MTL_DEBUG_LAYER=1 ./t_draw_cache
