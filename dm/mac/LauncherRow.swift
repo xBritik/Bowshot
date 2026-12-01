@@ -21,6 +21,29 @@ struct SettingRow: View {
         return marks.compactMap { mk in mk.count == 2 ? Double(mk[0]).map { (name: mk[1], at: ($0 - lo) / (hi - lo)) } : nil }.filter { $0.at >= 0 && $0.at <= 1 }
     }
 
+    // Bowshot: where each mark's name goes. A name runs right from its step, or left of it when it would pass the track's end (the last mark, or one close to the end).
+    // Names are about 6 points a character. Each takes the first place, line by line (up to three), where it touches no name already placed, so Potato, 720p, Native and
+    // Dynamic never overlap, however narrow the slider (the Mac's settings window puts it in the value column)
+    struct MarkPlace: Identifiable { let id: Int; let name: String; let x: Double; let trailing: Bool; let row: Int }
+    static let markRows = 3
+    func markLayout(width: Double) -> [MarkPlace] {
+        var taken = [[ClosedRange<Double>]](repeating: [], count: Self.markRows), out: [MarkPlace] = []
+        for (i, m) in markPlaces.enumerated() {
+            let x = 10 + m.at * (width - 20), w = Double(m.name.count) * 6 + 16
+            let spans = [(false, (x - 4)...(x - 4 + w)), (true, (x - w + 4)...(x + 4))]
+            let canRun = m.at <= 0.99 && x - 4 + w <= width
+            var pick = (row: Self.markRows - 1, trailing: true, span: spans[1].1)   // nowhere free: the last line
+            search: for row in 0..<Self.markRows {
+                for (trailing, span) in spans where canRun || trailing {
+                    if taken[row].allSatisfy({ !($0.lowerBound - 6 <= span.upperBound && span.lowerBound - 6 <= $0.upperBound) }) { pick = (row, trailing, span); break search }
+                }
+            }
+            taken[pick.row].append(pick.span)
+            out.append(MarkPlace(id: i, name: m.name, x: x, trailing: pick.trailing, row: pick.row))
+        }
+        return out
+    }
+
     private var settingLabel: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(s.label)
@@ -57,21 +80,19 @@ struct SettingRow: View {
                             .labelsHidden()
                             .accessibilityLabel(s.label)
                             .accessibilityValue(shown)
-                            .padding(.bottom, markPlaces.isEmpty ? 0 : 16)
+                            .padding(.bottom, markPlaces.isEmpty ? 0 : 16 + 12 * Double(Self.markRows - 1))
                             .overlay(alignment: .bottom) {
                                 if !markPlaces.isEmpty {
                                     GeometryReader { g in   // the thumb's centre, and the step ticks, stop about 10 points inside each end of the track
-                                        ForEach(markPlaces.indices, id: \.self) { i in
-                                            // the last mark's name ends at the track's end, and so does the one before it when the two steps are closer than their names are wide (Native, Dynamic)
-                                            let at = markPlaces[i].at, last = at > 0.99 || (i + 1 < markPlaces.count && markPlaces[i + 1].at > 0.99)
-                                            // ▲ under its step: the name runs right from it, the last one's left (it ends at the track's end)
-                                            Text(last ? markPlaces[i].name + " ▲" : "▲ " + markPlaces[i].name)
+                                        ForEach(markLayout(width: g.size.width)) { l in
+                                            // ▲ under its step: the name runs right from it, or left when it would pass the track's end
+                                            Text(l.trailing ? l.name + " ▲" : "▲ " + l.name)
                                                 .font(.caption2).foregroundStyle(.secondary).fixedSize()
-                                                .frame(width: 0, alignment: last ? .trailing : .leading)
-                                                .position(x: 10 + at * (g.size.width - 20) + (last ? 4 : -4), y: 7)
+                                                .frame(width: 0, alignment: l.trailing ? .trailing : .leading)
+                                                .position(x: l.x + (l.trailing ? 4 : -4), y: 7 + Double(l.row) * 12)
                                         }
                                     }
-                                    .frame(height: 14)
+                                    .frame(height: 14 + 12 * Double(Self.markRows - 1))
                                     .accessibilityHidden(true)
                                 }
                             }
