@@ -1,51 +1,57 @@
 # Ocarina of Time on a Mac: the tests of 1 and 2 December 2026, and a ladder of settings
 
-This page does two things: it lists every test made on 1 and 2 December with its result, and it gives a ladder, from the lightest configuration up to the best picture, with the cost of each step you add. The shorter answer, with rankings, is in [the best-settings report](2026-12-02-ocarina-of-time-best-settings.md). Everything here comes from the tables and run reports in [its data folder](2026-12-02-ocarina-of-time-best-settings/data/); how the measurements are made is in [the battery's README](../../dm/tools/perf/battery/README.md).
+This page does two things: it lists every test made on 1 and 2 December with its result, and it gives a ladder of settings, from the lightest configuration up to the best picture, with the cost of each step you add. The ladder starts with what saves performance and memory, then adds what costs nothing, and ends with what costs GPU time. The shorter answer, with rankings, is in [the best-settings report](2026-12-02-ocarina-of-time-best-settings.md). Everything here comes from the tables and run reports in [its data folder](2026-12-02-ocarina-of-time-best-settings/data/); how the measurements are made is in [the battery's README](../../dm/tools/perf/battery/README.md).
 
 ## What to take away
 
-- **Every setting held 56.5 to 58.5 fps at the 60 fps target** on an M3 Pro with 18 GB. The GPU never limited the frame rate, so the settings below change the picture, the memory and the slowest frames, not the average speed.
-- **The picture costs little.** From 720p, 16x texture filtering and MetalFX on the final image add no measurable GPU time and make the picture much sharper. The Native render scale (100 %) is the only step that costs a visible amount: about 1 ms of GPU time and 0.6 to 1.3 ms on the slowest frames.
-- **Memory is the real limit, and settings barely move it.** The game's peak was 12.6 to 14.2 GB in every run. Texture Memory Saver is the only setting that lowers it clearly (150 to 600 MiB, depending on the route).
-- **Ultra Potato is not a lighter step than Potato.** Its GPU time is higher (14.9 ms against 12.5 ms in the plain), and its memory is the same.
-- **With the memory cap an 8 GB Mac gets, the game stops while loading**, even with every setting reduced. A Mac with 8 GB was not tested.
+- **Every setting held 56 to 58.5 fps at the 60 fps target** on an M3 Pro with 18 GB. The GPU never limited the frame rate, so the settings change the picture, the memory and the slowest frames, not the average speed.
+- **The game's memory is the real limit, and one switch halves it.** In the default mode the game's footprint peaks at 12.6 to 14.2 GB. With `DM_GUEST_FILE=1` ("file mode", not in the launcher: it goes in the app's `env.txt`) it peaks at 6.6 to 7.2 GB in the plain and the gate and at 7.8 to 8.8 GB in the village, and the Mac's memory pressure stays normal. It costs slower frames in the plain (a 99th percentile of 23 to 28 ms against 19 ms).
+- **Texture Memory Saver belongs at the start of the ladder.** In file mode it lowers the peak by 350 to 450 MiB and costs no GPU time, which is what brings the village under 8 GB at Potato.
+- **16x filtering and MetalFX on the final image cost nothing**, at Potato as at 720p (0.1 to 0.2 ms), and raise the picture detail from 0.67 to 1.37 (against a reference). They go before any increase of the render scale.
+- **720p costs about 1.1 to 1.3 ms of GPU time, Native a further 1.0 ms and 3 ms on the slowest frames in the plain.** They are the last steps.
+- **Ultra Potato is not a lighter step than Potato**: its GPU time is higher (14.9 ms against 12.5 ms in the plain) and its memory is the same.
+- **A Mac with 8 GB was not tested.** With the memory cap an 8 GB Mac gets (8 GB), the default mode stops the game while loading. In file mode the game stays under 8 GB at Potato with Texture Memory Saver (7.9 GB in the village), and with 16x and MetalFX added (7.9 GB); 720p and Native exceed 8 GB in the village. Under a ballast that takes 8 GB from this Mac the game still ran but stuttered (49 fps, 68 ms).
 
 ## Machine, build and conditions
 
-- Apple M3 Pro (11 cores), 18 GB, macOS 26.6, on AC power, screen awake (`caffeinate -i`), no other game running.
+- Apple M3 Pro (11 cores), 18 GB, macOS 26.6, on AC power, screen awake (`caffeinate -i`), no other game running. About 10 GB of the memory is the owner's open apps.
 - One build for every measurement: branch `feature/mac-recovery` at commit `fd1ba26` (the engine of pull request 16 plus the 30 fps pacing fix). The game app was rebuilt on 2 December with the builder `0.2.0-beta-3` for the low-memory runs; no engine code had changed since.
-- The route is the Mac app's performance test: three routes (`plain-run`, `gate-camera`, `village-camera`), each played by itself from a copy of a reference save, with the same inputs reaching the game in the same frames (`DM_DETCLOCK`). The first segment of a route is a warm-up and is left out of every number.
-- Menu prelude shortened for all of these runs (`dm/tools/perf/battery/perf_support_override.tsv`), the same for every run.
-- **Base** (every configuration differs from it only in what is named): 60 fps, handheld, Render scale 720p (0.8889), the game's own upscaler (MetalFX), no final-image upscaling, no HDR, no texture-filtering override, window mode, Metal 4 pipelines on, frame buffering off, encode thread off, memory cap 16 GB.
-- **Noise.** The base measured at the start and end of the first day (`B0a`, `B0b`) agrees within 2 % on GPU p50, 4 % on the 99th percentile and 2 % on memory. Differences under 3 to 4 % are not significant. The Mac's power draw varies by about 5 W between identical runs and is used only where the gap is 10 W or more.
+- The route is the Mac app's performance test: three routes (`plain-run`, `gate-camera`, `village-camera`), each played by itself from a copy of a reference save, with the same inputs reaching the game in the same frames (`DM_DETCLOCK`). The first segment of a route is a warm-up and is left out of every number. The menu prelude is shortened (`dm/tools/perf/battery/perf_support_override.tsv`), the same for every run.
+- **Base** (every configuration differs from it only in what is named): 60 fps, handheld, Render scale 720p (0.8889), the game's own upscaler (MetalFX), no final-image upscaling, no HDR, no texture-filtering override, window mode, Metal 4 pipelines on, frame buffering off, encode thread off, memory cap 16 GB, `DM_GUEST_FILE=0`.
+- **Noise.** The base measured at the start and end of the first day (`B0a`, `B0b`) agrees within 2 % on GPU p50, about 4 % on the 99th percentile and 2 % on memory. Differences under 3 to 4 % are not significant. The Mac's power draw varies by about 5 W between identical runs and is used only where the gap is 10 W or more. `village-camera` GPU time is bimodal in single runs (about 8.5 or 10.6 ms, once 14 ms) with no link to a setting; those figures are marked.
+- **Picture detail** is the mean step between neighbouring pixels as a fraction of a reference (Native, 16x, no final-image upscaling): 1 is the reference, above 1 is sharper, which is partly sharpening.
 
 ## Timeline
 
 | When | Test | What was run | Result |
 |---|---|---|---|
-| 30 Nov | Recovery build against 0.1.4 | Three runs of the three routes at 1280x720, and at 960x540 | [Its report](2026-11-30-ocarina-of-time-recovery-build.md). First version of that report compared different sizes and was corrected |
+| 30 Nov | Recovery build against 0.1.4 | Three runs of the three routes at 1280x720 and at 960x540 | [Its report](2026-11-30-ocarina-of-time-recovery-build.md) |
 | 1 Dec | Frame pacing | A "30 fps" run under the deterministic clock ran at 60 fps | Fixed in `fd1ba26`, then build 3 |
-| 1 Dec | Screening | 19 configurations, 3 routes, 1 run each, plus two base controls | Dropped the clearly bad settings; see below |
-| 1 Dec | Frame rate and Frame Generation | 60 fps, 30 fps, 30 fps with Frame Generation, 3 runs of 3 routes | Power and slowest frames; see below |
-| 1 Dec | Finalists, first attempt | The Mac was unplugged and slept during it | Stopped. Only `c1`'s `plain-run` (3 runs on AC power) was kept |
-| 2 Dec, 08:06 to 09:08 | Finalists | 5 configurations, 3 routes, 3 runs each (45 runs) | The ranking in the best-settings report |
-| 2 Dec | Redo | `c1` plain-run redone the same day (3 runs) | Same as the first day: GPU 13.78 against 13.77 ms, p99 21.25 against 21.07 ms |
-| 2 Dec | Full screen | `c1` plus full screen, 3 runs of 3 routes | Not better than the window; see below |
-| 2 Dec | Game build | The game built through the builder's window: 16 min 44, 8 steps reused, 4 made | The app in Applications, to be played by the owner |
-| 2 Dec, 11:07 to 12:45 | Low-memory Macs | 6 configurations on Ultra Potato, Potato, Texture Memory Saver, 30 fps and an 8 GB memory cap | The 8 GB section below. `lt4` (30 fps with Frame Generation) was stopped after 1.5 minutes: runs at 30 fps took 11 to 17 minutes a route |
+| 1 Dec | Screening | 19 configurations, 3 routes, 1 run each, plus two base controls | Dropped the clearly bad settings |
+| 1 Dec | Frame rate and Frame Generation | 60 fps, 30 fps, 30 fps with Frame Generation | Power and slowest frames |
+| 1 Dec | Finalists, first attempt | The Mac was unplugged and slept | Stopped; only `c1`'s `plain-run` was kept |
+| 2 Dec, 08:06 to 09:08 | Finalists | 5 configurations, 3 routes, 3 runs each | The ranking in the best-settings report |
+| 2 Dec | Redo and full screen | `c1` plain-run redone (3 runs); `c1` in full screen (3 runs of 3 routes) | Same as the first day; full screen not better |
+| 2 Dec | Game build | Through the builder's window: 16 min 44 | The app in Applications |
+| 2 Dec, 11:07 to 12:45 | Low-memory Macs, default mode | Ultra Potato, Potato, Texture Memory Saver, 30 fps, an 8 GB memory cap | Ultra Potato not lighter; the game stops at frame 300 under an 8 GB cap |
+| 2 Dec, 13:00 | File mode, first runs | `DM_GUEST_FILE=1` under an 8 GB cap, two configurations | The game completes under the cap; see below |
+| 2 Dec, 13:10 to 14:16 | File-mode ladder | 7 configurations, 3 routes, 2 runs each | The ladder below |
+| 2 Dec, 14:17 to 14:37 | Memory ballast | Two attempts at 8 GB (the first invalid, the second valid for one configuration: the ballast was released by critical pressure), then 5 GB | The ballast table below |
+| 2 Dec, 14:38 to 14:57 | File-mode ladder, Potato steps | Potato with 16x, and with 16x and MetalFX, 3 routes, 2 runs each | The cost of the free steps at Potato |
 
-## Screening (1 December, one run each)
+## Default mode (what the launcher does today)
 
-Median GPU p50, 99th percentile frame time and peak memory, `plain-run` / `gate-camera` / `village-camera`. The base measured twice: 13.94 / 9.95 / 9.76 ms and 14.05 / 9.94 / 9.55 ms. `village-camera` GPU time is bimodal in single runs (about 8.5 or 14 ms) with no link to a setting; three runs settled it for the finalists.
+### Screening (1 December, one run each)
 
-| Setting | GPU p50 (ms) | p99 (ms) | Peak (MiB) | Picture detail against the reference | Verdict |
+Median GPU p50, 99th percentile frame time and peak memory, `plain-run` / `gate-camera` / `village-camera`. The base measured twice: 13.94 / 9.95 / 9.76 ms and 14.05 / 9.94 / 9.55 ms.
+
+| Setting | GPU p50 (ms) | p99 (ms) | Peak (MiB) | Detail | Verdict |
 |---|---|---|---|---|---|
 | Base (720p) | 13.94 / 9.95 / 9.76 | 22.14 / 18.72 / 18.96 | 13054 / 12929 / 13532 | 0.81 | |
 | Render scale 50 % | 11.70 / 7.77 / 12.98 | 19.61 / 19.20 / 20.27 | 12886 / 12751 / 13060 | 0.60 | Lighter, blurrier |
 | Render scale 67 % (Potato) | 12.58 / 8.59 / 8.45 | 22.85 / 19.04 / 19.09 | 12960 / 12808 / 13159 | 0.68 | The default |
 | Render scale 78 % | 13.13 / 9.14 / 14.22 | 20.00 / 19.05 / 20.79 | 12977 / 12906 / 13379 | 0.75 | Between the two |
 | Render scale 100 % | 15.05 / 10.96 / 10.82 | 21.73 / 18.70 / 19.39 | 13370 / 13018 / 13986 | 0.86 | Sharper, more GPU |
-| Texture filtering 4x | 13.73 / 9.71 / 9.58 | 20.90 / 18.65 / 18.89 | 13311 / 12933 / 13879 | 0.95 | No cost |
 | Texture filtering 16x | 13.79 / 10.10 / 9.87 | 20.17 / 18.73 / 18.98 | 13334 / 12931 / 13471 | 0.95 | No cost |
 | MetalFX on the final image | 14.05 / 9.95 / 9.83 | 21.25 / 18.64 / 19.35 | 13379 / 12928 / 13608 | 1.47 | Much sharper, a little over-sharpened |
 | The game's own upscaler (instead of MetalFX) | 14.64 / 10.57 / 10.44 | 24.87 / 18.69 / 19.04 | 12976 / 12541 / 13523 | 0.76 | Slower and less sharp |
@@ -53,12 +59,10 @@ Median GPU p50, 99th percentile frame time and peak memory, `plain-run` / `gate-
 | Frame buffering | 14.29 / 10.00 / 14.07 | 25.23 / 18.63 / 20.23 | 13091 / 12957 / 13654 | 0.81 | Worse slowest frames |
 | Encode thread | 14.22 / 10.33 / 10.01 | 22.77 / 18.77 / 18.86 | 13387 / 13144 / 14072 | 0.82 | 215 to 540 MiB more memory for nothing |
 | Metal 4 pipelines off | 13.85 (plain only) | 25.96 | 13230 | 0.88 | 722 s of recompilation at every start |
-| Picture shape 16:10 | 12.48 / 8.82 / 8.65 | 19.21 / 18.96 / 19.09 | 13299 / 12832 / 13519 | | 10 % less GPU, but another window: no comparison |
+| Picture shape 16:10 | 12.48 / 8.82 / 8.65 | 19.21 / 18.96 / 19.09 | 13299 / 12832 / 13519 | | 10 % less GPU, but another window |
 | Full screen | 14.11 / 9.95 / 9.85 | 26.53 / 18.99 / 19.09 | 13148 / 12927 / 13565 | 0.80 | One run: not reproduced (below) |
 
-Picture detail is the mean step between neighbouring pixels as a fraction of the reference (100 % with 16x, no final-image upscaling). Above 1 means sharper than the reference, which is partly sharpening.
-
-## Frame rate and Frame Generation (1 December)
+### Frame rate and Frame Generation (1 December)
 
 | Setting | Frame rate | p99 (ms) | Mac power (W) |
 |---|---|---|---|
@@ -66,42 +70,88 @@ Picture detail is the mean step between neighbouring pixels as a fraction of the
 | 30 fps | 28.7 to 28.9 | 48.0 / 43.1 / 41.2 | 14.7 / 18.9 / 18.1 |
 | 30 fps with Frame Generation | 29.1 to 29.2 | 39.4 / 36.1 / 35.8 | 20.1 / 21.0 / 17.2 |
 
-30 fps takes about 17 W instead of 31 W for the whole Mac. Frame Generation shows 60 pictures a second from a 30 fps game for about 2 W more and shorter slowest frames. Its input delay and its artefacts were not measured. GPU time and utilization do not compare 30 and 60 fps: the GPU lowers its clock and the host counts the time command buffers wait.
+30 fps takes about 17 W instead of 31 W for the whole Mac. Frame Generation shows 60 pictures a second from a 30 fps game for about 2 W more and shorter slowest frames; its input delay and artefacts were not measured. GPU time and utilization do not compare 30 and 60 fps (the GPU lowers its clock and the host counts the time command buffers wait).
 
-## Finalists (2 December, three runs each)
+### Finalists (2 December, three runs each)
 
 Medians, `plain-run` / `gate-camera` / `village-camera`; `c1`'s `plain-run` is the same-day redo.
 
-| | Configuration | GPU p50 (ms) | p99 (ms) | Peak (MiB) | Mem growth (MiB) | Detail |
+| | Configuration | GPU p50 (ms) | p99 (ms) | Peak (MiB) | Detail |
+|---|---|---|---|---|---|
+| `c0` | Base (720p) | 13.88 / 9.78 / 9.66 | 21.16 / 18.66 / 18.88 | 13408 / 12696 / 13584 | 0.80 |
+| `c3` | `c0` + 16x | 13.91 / 9.82 / 9.69 | 21.00 / 18.75 / 19.02 | 13379 / 12983 / 13589 | 0.95 |
+| `c1` | `c3` + MetalFX final image | 13.78 / 9.87 / 9.66 | 21.25 / 18.22 / 18.77 | 13100 / 12765 / 13665 | 1.82 |
+| `c5` | `c1` + Texture Memory Saver | 13.87 / 9.82 / 9.67 | 20.06 / 18.63 / 18.80 | 12922 / 12613 / 13287 | 1.61 |
+| `c2` | `c1` at Native (100 %) | 14.90 / 10.85 / 10.66 | 22.59 / 18.85 / 19.53 | 13187 / 13072 / 14158 | 1.97 |
+| `c6` | `c1` in full screen | 13.86 / 10.14 / 9.97 | 22.24 / 19.01 / 19.06 | 13058 / 12977 / 13552 | |
+
+Full screen: 3 runs of `c1` give a 99th percentile 0.3 to 1.0 ms higher on every route and GPU time 0.1 to 0.3 ms higher, with no memory gain: not better than the window. Texture Memory Saver lowered the default-mode peak by 0.15 to 0.38 GB at 720p (0.28 to 0.59 GB at Ultra Potato).
+
+### Low-memory Macs, default mode (2 December)
+
+Two runs of each 60 fps configuration, one of each 30 fps configuration.
+
+| | Configuration | fps | GPU p50 (ms) | p99 (ms) | Peak (MiB) |
+|---|---|---|---|---|---|
+| `lt0` | Potato (default) | 58.1 / 56.8 / 56.9 | 12.5 / 8.6 / 11.0 | 19.2 / 19.0 / 19.9 | 13012 / 12792 / 13194 |
+| `lt1` | Ultra Potato | 56.9 / 57.8 / 57.3 | 14.9 / 11.0 / 10.8 | 22.4 / 18.7 / 20.3 | 13241 / 12874 / 14014 |
+| `lt2` | Ultra Potato + Texture Memory Saver | 57.0 / 57.8 / 57.3 | 15.0 / 10.9 / 10.8 | 22.2 / 19.1 / 21.1 | 12654 / 12596 / 13574 |
+| `lt3` | `lt2` at 30 fps | 28.6 / 29.1 / 28.8 | not comparable | 41.6 / 36.8 / 36.1 | 12738 / 12632 / 13352 |
+| `lt5` | Potato + Texture Memory Saver at 30 fps (plain only) | 28.8 | not comparable | 49.7 | 12862 |
+| `lt6` | `lt3` with `DM_MEM_CAP_GB=8` (plain) | | | | stopped at frame 300 |
+
+- **Ultra Potato is heavier than Potato**: +2.4 ms of GPU time in plain, with the same memory. The cause is not known.
+- **The 8 GB cap** is what the builder gives an 8 GB Mac (`scripts/bowshot_build.sh`: the Mac's memory minus 1 GB, at least 8). With it, the game was stopped by its memory watchdog at frame 300, while loading, with 8,239 MB resident. On an 8 GB Mac, with the default setting, the game would be closed during loading.
+- Runs at 30 fps took 11 to 17 minutes per route against 2 minutes for `lt5`; the cause is not known.
+
+## File mode: `DM_GUEST_FILE=1`
+
+The switch puts the game's memory in files that macOS can drop and reload, so those pages are out of the footprint the host's watchdog counts. It is not in the launcher; it goes in `~/Library/Application Support/nxnative/<title ID>/env.txt`. The builder writes `DM_GUEST_FILE=0`. The first two runs under the 8 GB cap, village excluded:
+
+| | Configuration | fps | p99 (ms) | Peak (MiB) |
+|---|---|---|---|---|
+| `lt7` | Ultra Potato + Texture Memory Saver, 30 fps | 29.3 / 29.4 | 36 to 39 | 6520 / 6724 |
+| `lt8` | Potato, 60 fps | 58.5 / 58.6 | 22.7 / 23.2 | 6817 / 7086 |
+
+Both completed; without the switch the same cap stops the game at frame 300. The same Potato configuration, default mode against file mode (`lt0`, two runs, against `g1`, two runs; `plain-run` / `gate-camera` / `village-camera`):
+
+| | Default mode (`lt0`) | File mode (`g1`) |
+|---|---|---|
+| Game's peak (MiB) | 13012 / 12792 / 13194 | 7066 / 6988 / 8269 |
+| Slowest frames, p99 (ms) | 19.2 / 19.0 / 19.9 | 28.3 / 18.3 / 19.1 |
+| Mac's lowest free memory | 22 / 22 / 20 % | 38 / 40 / 36 % |
+| Highest memory pressure | 2 (warning) | 1 (normal) |
+
+File mode halves the game's footprint and keeps the Mac's pressure normal, at the price of slower frames in the plain (`lt8` gave 22.7 ms, `g1` 28.3 ms). It was run on an 18 GB Mac, where the pages the game gives to files stay cached in memory; on a Mac with 8 GB they would be dropped and read again from the SSD, which these tests do not show. The project's notes mention a problem of launches stuck in a state where the driver wires memory, on 16 GB Macs with this switch, noted as resolved; it was not looked for here.
+
+## The ladder (file mode)
+
+Start at step 0 and go down, adding one setting at a time. The order is: **what saves performance and memory first, what costs nothing next, what costs GPU time last.** Each row says what the step adds to the previous one (medians of 2 runs, `plain-run` / `gate-camera` / `village-camera`, from [the ladder table](2026-12-02-ocarina-of-time-best-settings/data/file-mode-ladder-table.md)). A cost under 3 to 4 % is noise.
+
+| Step | Add | GPU p50 | Slowest frames (p99) | Game's peak | Picture detail | Verdict |
 |---|---|---|---|---|---|---|
-| `c0` | Base (720p) | 13.88 / 9.78 / 9.66 | 21.16 / 18.66 / 18.88 | 13408 / 12696 / 13584 | 424 / 21 / 1357 | 0.80 |
-| `c3` | `c0` + 16x | 13.91 / 9.82 / 9.69 | 21.00 / 18.75 / 19.02 | 13379 / 12983 / 13589 | 364 / 322 / 1416 | 0.95 |
-| `c1` | `c3` + MetalFX final image | 13.78 / 9.87 / 9.66 | 21.25 / 18.22 / 18.77 | 13100 / 12765 / 13665 | 296 / 235 / 1143 | 1.82 |
-| `c5` | `c1` + Texture Memory Saver | 13.87 / 9.82 / 9.67 | 20.06 / 18.63 / 18.80 | 12922 / 12613 / 13287 | 421 / 245 / 1268 | 1.61 |
-| `c2` | `c1` at Native (100 %) | 14.90 / 10.85 / 10.66 | 22.59 / 18.85 / 19.53 | 13187 / 13072 / 14158 | 326 / 311 / 1706 | 1.97 |
-| `c6` | `c1` in full screen | 13.86 / 10.14 / 9.97 | 22.24 / 19.01 / 19.06 | 13058 / 12977 / 13552 | 351 / 272 / 1130 | |
+| 0 | **File mode** (`DM_GUEST_FILE=1`), at Potato | no change (12.6 / 8.5 ms) | about +3 to +9 ms in the plain, none elsewhere | 13.0 to 7.1 GB in the plain, 13.2 to 8.3 GB in the village | 0.67 | Halves the memory and the pressure; not in the launcher; needs a test on an 8 GB Mac |
+| 1 | **Texture Memory Saver** | -0.06 / +0.02 / 0.00 ms (nothing) | -3.0 / +2.3 / 0.0 ms | **-446 / -382 / -346 MiB** | 0.674 to 0.668 | Take it early: it is what brings the village under 8 GB at Potato (7.9 GB). Large textures a little softer close up |
+| 2 | **Render scale Potato (67 %)**, the floor of the ladder; 50 % is the lowest useful step | 50 % saves about 0.9 ms (a screening run); Ultra Potato is not lighter | | 50 %: -0.07 GB (screening) | 50 %: 0.60 | Keep Potato; 50 % only for a weak GPU |
+| 3 | **Texture filtering 16x** | +0.11 / +0.18 / +0.21 ms | -1.1 / -1.6 / -0.1 ms | -24 / -64 / -167 MiB | 0.668 to 0.739 | Free: take it |
+| 4 | **Upscaling: MetalFX** (final image) | +0.02 / +0.02 ms (the village figure of 10.6 ms is the bimodal reading) | +0.5 / -0.1 / +0.4 ms | +14 / +36 / +116 MiB | 0.739 to 1.373; a slight over-sharpening at hard edges and in dark grass | Free and the largest picture gain: take it |
+| 5 | **Render scale 720p (89 %)** | +1.28 / +1.07 ms (the village is bimodal) | +0.5 / -0.2 / -0.5 ms | +124 / +148 / +474 MiB | 1.373 to 1.578 | A visible gain for about a tenth more GPU time, and the village goes over 8 GB (8.3 GB) |
+| 6 | **Render scale Native (100 %)** | +1.00 / +1.05 / +1.02 ms | **+3.0** / +0.1 / -0.1 ms | +23 / +122 / +244 MiB | 1.578 to 1.827 | Best picture: 56.2 fps in the plain; the village at 8.6 GB |
 
-Full screen: 3 runs of `c1` in full screen give a 99th percentile 0.3 to 1.0 ms higher on every route and GPU time 0.1 to 0.3 ms higher, with no memory gain. The 26.5 ms of the single run of 1 December was not reproduced, but full screen is not better than the window.
+**The state after each step** (medians of 2 runs, `plain-run` / `gate-camera` / `village-camera`):
 
-## The ladder: from the lightest to the best picture
-
-Start at the lightest step and go down the table, adding one setting at a time. Each row says what the step adds to the previous one, from the tables above (same-day finalists where there are some; otherwise the screening, single runs, marked). A cost under 3 to 4 % is noise.
-
-| Step | Add | GPU p50 | Slowest frames (p99) | Peak memory | Picture | Verdict |
+| After step | Configuration | fps | GPU p50 (ms) | p99 (ms) | Game's peak (MiB) | Under 8 GB in the village |
 |---|---|---|---|---|---|---|
-| 0 | **Render scale 50 %** (the lowest useful step; Ultra Potato is not lighter) | the floor: 11.7 / 7.8 ms in plain and gate (screening, 1 run) | 19.6 / 19.2 ms | 12.9 / 12.8 GB | blurriest: detail 0.60 | For a weak GPU only |
-| 1 | **Potato (67 %)**, the default | +0.9 ms against 50 % in plain, +0.8 in gate (screening; the village is unreliable) | no clear difference (single runs) | +0.1 GB | detail 0.68 | The lightest step that is not blurry |
-| 2 | **720p (89 %)** | +1.2 to +1.4 ms in plain and gate, same day: 13.9 against 12.5 and 9.8 against 8.6 | within 2 ms | +0.4 GB in plain (13.4 against 13.0), the same in gate | detail 0.80 | A visible gain for about a tenth more GPU time |
-| 3 | **Texture filtering 16x** | +0.03 ms (nothing) | within 0.2 ms | within noise (13.4, 13.0 and 13.6 GB) | detail 0.80 to 0.95 | Free: take it |
-| 4 | **Upscaling: MetalFX** (final image) | -0.13 to +0.05 ms (nothing) | within 0.6 ms | -0.3 to +0.1 GB | detail 0.95 to 1.82; a slight over-sharpening at hard edges and in dark grass | Free and the largest picture gain: take it |
-| 5 | **Texture Memory Saver** (only if memory is the problem) | +0.1 ms (nothing) | -1.2 to +0.4 ms (best plain-run of all: 20.1 ms) | -0.15 to -0.38 GB against step 4 (-0.28 to -0.59 GB on Ultra Potato) | detail 1.82 to 1.61: large textures a little softer close up | The only setting that lowers memory |
-| 6 | **Render scale Native (100 %)** | +1.0 to +1.1 ms (about 8 % of the frame) | +0.6 to +1.3 ms | +0.1 to +0.5 GB; village memory growth +0.56 GB, swap +0.18 GB | detail 1.82 to 1.97 | Best picture, most memory: for a Mac with 16 GB or more and nothing else open |
+| 0 | `g1` Potato, file mode | 58.4 / 58.2 / 57.2 | 12.57 / 8.46 / 8.27 | 28.32 / 18.32 / 19.14 | 7066 / 6988 / 8269 | no |
+| 1 | `g2` + Texture Memory Saver | 58.0 / 56.6 / 57.0 | 12.51 / 8.48 / 8.27 | 25.37 / 20.64 / 19.18 | 6620 / 6606 / 7923 | yes |
+| 3 | `g2a` + 16x | 58.0 / 57.0 / 56.8 | 12.62 / 8.66 / 8.48 | 24.27 / 19.01 / 19.09 | 6596 / 6542 / 7756 | yes |
+| 4 | `g2b` + MetalFX | 57.9 / 57.1 / 57.3 | 12.64 / 8.68 / 10.59* | 24.73 / 18.93 / 19.45 | 6610 / 6578 / 7872 | yes |
+| 5 | `g5` + 720p | 58.0 / 57.5 / 57.3 | 13.92 / 9.75 / 9.64 | 25.18 / 18.69 / 18.93 | 6734 / 6726 / 8346 | no |
+| 6 | `g6` + Native | 56.2 / 58.0 / 57.8 | 14.92 / 10.80 / 10.66 | 28.21 / 18.78 / 18.86 | 6757 / 6848 / 8590 | no |
 
-**How to use the ladder.**
-- **Best picture** (16 GB or more, idle Mac): steps 0 to 4, then 6.
-- **Best balance (what to pick by default)**: steps 0 to 4, stop at 720p.
-- **Smoothest and lightest on memory**: steps 0 to 5. It had the lowest slowest-frame time of the finalists and the lowest memory.
-- **Lowest power or heat**: add 30 fps at any step (below).
+\* The village GPU time is bimodal in single runs, not tied to a setting.
+
+The step 4 state is the best picture that fits under 8 GB in every route (detail 1.37 against 0.67 at the floor). Steps 5 and 6 are the ones to add only on a Mac with memory to spare. The same ladder in the default mode (what the launcher does today) was measured in another order (16x, MetalFX, Texture Memory Saver, Native: the finalists above); its GPU costs are the same, with the peaks about 6 GB higher.
 
 ### Settings outside the ladder
 
@@ -110,37 +160,37 @@ Start at the lightest step and go down the table, adding one setting at a time. 
 | 30 fps | -14 W for the Mac (about 17 W against 31 W); slowest frames 41 to 48 ms; 28.7 to 28.9 fps | For heat and battery, not for fluidity |
 | 30 fps with Frame Generation | about +2 W against 30 fps; slowest frames 36 to 39 ms | Experimental; delay and artefacts not measured |
 | Full screen | slowest frames +0.3 to +1.0 ms; GPU +0.1 to +0.3 ms | Not better than the window |
-| HDR | none measured | Changes the picture's brightness on purpose; quality not measured |
+| HDR | none measured | Changes the picture's brightness on purpose |
 | The game's own upscaler | GPU +0.6 to +0.7 ms; slowest frames +2.7 ms in plain; detail 0.76 | Worse than MetalFX |
-| Encode thread | GPU +0.3 ms; memory +0.2 to +0.5 GB | Leave off |
+| Encode thread | GPU +0.3 ms; memory +0.2 to +0.5 GB (default mode) | Leave off |
 | Frame buffering | slowest frames +3.1 ms in plain | Leave off |
 | Metal 4 pipelines off | 722 s recompiling at every start; slowest frames +3.8 ms | Leave on |
 
-## Low-memory Macs (2 December)
+## Under memory pressure (ballast)
 
-The question: can a Mac with less memory play, by lowering the launcher's settings. Run on the 18 GB Mac, so the memory pressure and swap of a smaller Mac are not simulated. Two runs of each 60 fps configuration, one run of each 30 fps configuration.
+`ballast.py` holds memory on the 18 GB Mac so it behaves, for a run, like one with less. It reproduces the memory pressure and the swap, not the CPU, GPU or SSD of a smaller Mac, and the owner's apps (about 10 GB) count as load. `village-camera`, one run each, in the order the ballast stayed up; [the table](2026-12-02-ocarina-of-time-best-settings/data/ballast-table.md) has every figure and the invalid attempts.
 
-| | Configuration | fps | GPU p50 (ms) | p99 (ms) | Peak memory (MiB) |
-|---|---|---|---|---|---|
-| `lt0` | Potato (default) | 58.1 / 56.8 / 56.9 | 12.5 / 8.6 / 11.0 | 19.2 / 19.0 / 19.9 | 13012 / 12792 / 13194 |
-| `lt1` | Ultra Potato | 56.9 / 57.8 / 57.3 | 14.9 / 11.0 / 10.8 | 22.4 / 18.7 / 20.3 | 13241 / 12874 / 14014 |
-| `lt2` | Ultra Potato + Texture Memory Saver | 57.0 / 57.8 / 57.3 | 15.0 / 10.9 / 10.8 | 22.2 / 19.1 / 21.1 | 12654 / 12596 / 13574 |
-| `lt3` | `lt2` at 30 fps | 28.6 / 29.1 / 28.8 | 23.3 / 12.4 / 11.0 (not comparable) | 41.6 / 36.8 / 36.1 | 12738 / 12632 / 13352 |
-| `lt5` | Potato + Texture Memory Saver at 30 fps (plain only) | 28.8 | 31.3 (not comparable) | 49.7 | 12862 |
-| `lt6` | `lt3` with `DM_MEM_CAP_GB=8` (plain) | | | | stopped at frame 300 |
+| Memory taken | Configuration | fps | p99 (ms) | Over budget | Game's peak (MiB) | Highest pressure | Swap (MB) |
+|---|---|---|---|---|---|---|---|
+| none | file mode, Potato, Texture Memory Saver (`g2`) | 57.0 | 19.2 | 0 | 7923 | 1 | stable |
+| 5 GB | the same (`b1`) | 55.7 | 20.1 | 3 | 7877 | 2 | +940 |
+| 5 GB | file mode, 720p, 16x, MetalFX, Texture Memory Saver (`b3`) | 54.3 | 36.2 | 20 | 8292 | 2 | +160 |
+| 5 GB | default mode, Potato (`b0`) | 52.1 | 52.4 | 32 | 13272 | 4 (critical) | +4,200 |
+| 8 GB | file mode, Potato, Texture Memory Saver (`b1`) | 49.4 | 67.7 | 37 | 7536 | 4 (critical) | +2,600 (peak 7,300) |
 
-- **Ultra Potato is heavier than Potato**, not lighter: +2.4 ms of GPU time in plain, with the same memory. I do not know why; GPU time seems to be dominated by costs the picture size does not change.
-- **Memory hardly depends on the render scale or the frame rate.** Texture Memory Saver lowers the peak by 0.3 to 0.6 GB on Ultra Potato (13.24 to 12.65 GB in plain, 12.87 to 12.60 in the gate, 14.01 to 13.57 in the village). Nothing brings the game near 8 GB.
-- **The 8 GB cap** is what the builder gives an 8 GB Mac (`scripts/bowshot_build.sh`: the Mac's memory minus 1 GB, at least 8). With it, the game was stopped by its own memory watchdog at frame 300, while loading, with 8,239 MB resident: `memory watchdog: resident 8239 MB over the limit of 8 GB`. On an 8 GB Mac, with the default setting, the game would be closed during loading. Raising or turning off the cap (`DM_MEM_CAP_GB`, `0` turns it off) lets it run, but macOS would then have to compress or swap most of it. That was not tested, and playing on 8 GB is not shown by these tests.
-- Runs at 30 fps took 11 to 17 minutes per route against 2 minutes for `lt5`; the cause is not known. One run of `lt2` also had a gap of about 16 minutes. All the runs ended well (status ok), apart from `lt6`.
+- **With 5 GB taken** (about 13 GB left for everything), the floor of the ladder barely suffers (20 ms against 19), the 720p configuration suffers more (36 ms), and the default mode suffers most (52 ms, critical pressure, 4.2 GB of swap).
+- **With 8 GB taken** (about 10 GB left), even the floor stutters: 49 fps and 68 ms, under critical pressure. The game completes.
+- A Mac with 8 GB has less memory than that, so these runs show the direction, not a result for it.
 
 ## What was not measured
 
-- A Mac with 8 GB, or any Mac but this M3 Pro with 18 GB.
+- A Mac with 8 GB, or any Mac but this M3 Pro with 18 GB; file mode on a real small Mac; the stuck-launch problem noted for file mode on 16 GB Macs.
 - Frame Generation's input delay and artefacts, HDR picture quality, the real full-screen picture and the picture shapes other than 16:10.
-- The 30 fps configurations were run once; the low-memory 30 fps runs have no power measurement.
+- The costs of the encode thread and the game's own upscaler in file mode (measured in default mode only).
+- The 30 fps configurations were run once, and without a power measurement in the low-memory runs.
+- The ballast results are one run each, one value of ballast each (5 and 8 GB), and the 8 GB attempt for the 720p configuration and for the default mode was invalid.
 - Ultra Potato's GPU cost was measured, but not why it is higher than Potato's.
 
 ## Where the data is
 
-[`2026-12-02-ocarina-of-time-best-settings/data/`](2026-12-02-ocarina-of-time-best-settings/data/): the tables (`screening-table.md`, `finalists-table.md`, `rerun-table.md`, `low-memory-table.md`), one folder per phase with its index, environments and per-second samples, and `runs/` with each run's `report.json`. The configurations are in [`dm/tools/perf/battery/`](../../dm/tools/perf/battery/) (`configs_lowtech_60.tsv`, `configs_lowtech_30.tsv`, `configs_lowtech_30b.tsv`). The captures and per-frame times of the first day's runs were not kept.
+[`2026-12-02-ocarina-of-time-best-settings/data/`](2026-12-02-ocarina-of-time-best-settings/data/): the tables (`screening-table.md`, `finalists-table.md`, `rerun-table.md`, `low-memory-table.md`, `file-mode-ladder-table.md`, `ballast-table.md`), one folder per phase with its index, environments and per-second samples, and `runs/` with each run's `report.json`. The configurations are in [`dm/tools/perf/battery/`](../../dm/tools/perf/battery/) (`configs_lowtech_*.tsv`, `configs_lowmem_*.tsv`, `configs_lowtech_guestfile.tsv`), and `ballast.py` with `run_ballast.sh` hold the memory. The captures and per-frame times of the first day's runs were not kept.
