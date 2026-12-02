@@ -159,11 +159,11 @@ Measured with the performance test on an Apple M3 Pro with 18 GB, plugged in, in
 | **The best picture** (Mac with 16 GB or more, nothing else open) | **Frame rate** 60, **Render scale** Native, **Upscaling** MetalFX, **Texture filtering** 16x | The sharpest picture of all. It costs 1 ms more GPU time and 1.5 ms more on the slowest frames than 720p, and the most memory: up to 14.2 GB, with the most swap. MetalFX on the finished picture over-sharpens a little at high-contrast edges |
 | **The best balance** (what to pick by default) | **Render scale** 720p, **Upscaling** MetalFX, **Texture filtering** 16x | Nearly as sharp (fine detail 1.82 against Native's 1.97, the plain 720p default is 0.80), the same GPU time, frame time and memory as the plain 720p default |
 | **The smoothest** | The balance above, plus **Texture Memory Saver** on | The fewest slow frames (99th percentile 20.1, 18.6 and 18.8 ms on the three routes) and the lowest memory. Every 720p setting held 60 fps; the gap between them is under 1.1 ms. Textures are slightly softer close up |
-| **A small Mac** (8 to 12 GB, MacBook Air) | **Render scale** Ultra Potato or Potato, **Texture Memory Saver** on, **Frame rate** 30, everything below off | See below |
+| **A Mac with 8 GB of RAM** | **Render scale** Ultra Potato or Potato, **Texture Memory Saver** on, **Frame rate** 30, everything below off | See below |
 
 Leave these as they are: **Frame buffering** off (its slowest frames were 25 ms), **Metal 4 pipelines** on (off, the pipelines are rebuilt for 12 minutes at every start), **Encode thread** off (330 to 540 MiB more memory for no gain), **Game's upscaler** off (slower and less sharp than MetalFX), **HDR** off unless you want its brighter picture (it did not change speed). Full screen was no better than the window (a little slower).
 
-**For a small Mac.** The game used 12.6 to 14.2 GB on the 18 GB test Mac, so on 8 to 15 GB it relies on macOS swapping and can stutter or close itself. What the numbers say:
+**For a Mac with 8 GB of RAM.** The game used 12.6 to 14.2 GB on the 18 GB test Mac, so on 8 to 15 GB it relies on macOS swapping and can stutter or close itself. What the numbers say:
 
 - **Texture Memory Saver** lowers the game's peak by 300 to 500 MiB: the one setting that targets memory.
 - **A lower Render scale** saves GPU time, not much memory: at 50 % the GPU time fell by 16 % and the peak by 4 %. It helps a slow GPU, not a full memory.
