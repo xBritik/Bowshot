@@ -45,6 +45,8 @@ Bowshot is a Mac app that builds the game **on your Mac, from your own game file
 | 🔎 **In-game resolution change** | **⌘=** and **⌘-** change the Render scale from 50 % to 100 % while you play |
 | 📐 **Dynamic resolution** | Works at 100 % Render scale |
 | ✨ **MetalFX upscaling** | Apple's MetalFX upscaler sharpens edges and text when the game renders below the screen's resolution |
+| 📈 **Performance test** | **Run performance test...** in the settings window plays a fixed route by itself and reports frame rate, GPU time and memory |
+| 🧩 **Mods** | Import a mod's `romfs` folder or `.zip`, order it and switch it on or off in the settings window |
 | 🎮 **Controller layout** | Nintendo Switch, Xbox or PlayStation face buttons, with matching button icons in the game |
 | 📊 **Performance HUD** | **⌥⌘P** shows or hides it; **⌥⌘I** shows the memory the game uses |
 | 🔄 **Update check** | The builder and the game's settings window ask GitHub once a day at most; nothing about you is sent |
@@ -52,6 +54,12 @@ Bowshot is a Mac app that builds the game **on your Mac, from your own game file
 
 ## What's new in 0.2.0
 
+- **A newer engine.** Bowshot now follows nxnative `1dae211a` and the Ocarina of Time work of kid-with-sword-remake up to L10.4: fewer draws thrown away while the game writes next to its textures, new render targets cleared inside the frame, the shader library mapped once, and the memory of a new area committed a few pools at a time. Ran through the performance test on an M3 Pro with 18 GB, three routes, without a crash or a GPU hang.
+- **Performance test and the best settings.** **Advanced settings, Run performance test...** (also ⇧⌘T) plays three fixed routes and writes a report. It was used to compare the launcher's settings: for the best picture at no cost choose **Render scale 720p, Anisotropic filtering 16x and MetalFX on the final image**; if the game runs short of memory add **Texture Memory Saver 512**. See [the report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md).
+- **Frame Generation** (experimental) shows a 30 fps game at 60 with MetalFX; it uses about 35 % less power than 60 fps. Its input delay and artefacts were not measured.
+- **Mods.** The settings window has a Mods section. Not yet checked in play with a real mod.
+- **Ultra Potato.** The Render scale slider goes down to 28 % of the game's own size, for a Mac short of memory or GPU time.
+- **A Mac with 8 GB can build the game.** Playing it needs 12 to 14 GB on an 18 GB Mac, so on 8 to 15 GB it swaps: use the lowest Render scale. Not tried on 8 GB.
 - **Controller layout.** A new setting picks Nintendo Switch, Xbox or PlayStation face buttons. On the Mac, Automatic reads the connected controller when the game starts. The button icons in the game match the pad.
 - **Ocarina of Time on a PlayStation or Xbox pad.** The controller screens, the callout banners and the ocarina and key prompts are redrawn for the pad. The builder makes them from your own copy of the game. Made on the Mac, not yet checked in play.
 - **Amiibo.** An **Amiibo** menu in the menu bar lists the figures Ocarina of Time accepts. Turn on **System, Options, Use amiibo** in the game once, pick a figure, then scan it as usual; it changes while you play. The daily limit on the drops is lifted: the build makes that from your own copy of the game. Checked in play on the Mac.
