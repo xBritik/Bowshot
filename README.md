@@ -165,7 +165,7 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 
 ## Which settings to choose
 
-Measured with the performance test on an Apple M3 Pro with 18 GB, plugged in, in the game's own window, on Ocarina of Time (update v131072): 19 settings tried once, the best five three times each over three routes ([report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md), [how it was done](dm/tools/perf_battery/README.md)). The game's default Render scale is Potato; the tests started from 720p. Differences under 3 to 4 % are noise. **Nothing was tested on a Mac with less than 18 GB**, so the last column of advice is reasoning from these numbers, not a measurement.
+Measured with the performance test on an Apple M3 Pro with 18 GB, plugged in, in the game's own window, on Ocarina of Time (update v131072): 19 settings tried once, the best five three times each over three routes ([report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md), [how it was done](dm/tools/perf/battery/README.md)). The game's default Render scale is Potato; the tests started from 720p. Differences under 3 to 4 % are noise. **Nothing was tested on a Mac with less than 18 GB**, so the last column of advice is reasoning from these numbers, not a measurement.
 
 | You want | Choose | What the test showed |
 |---|---|---|

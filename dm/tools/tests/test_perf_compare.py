@@ -1,4 +1,4 @@
-"""dm/tools/perf_compare.py: the reports of several builds side by side, with the median of each build's runs, the settings that differ, and a route that did not end well left out."""
+"""dm/tools/perf/perf_compare.py: the reports of several builds side by side, with the median of each build's runs, the settings that differ, and a route that did not end well left out."""
 import json
 import subprocess
 import sys
@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-TOOL = ROOT / 'dm/tools/perf_compare.py'
+TOOL = ROOT / 'dm/tools/perf/perf_compare.py'
 
 
 def report(gpu, mem, settings=None, status='ok', route='r'):

@@ -1,4 +1,4 @@
-"""dm/tools/perf_versions.py: another build's app put under this checkout's launcher, and the performance test run on it with the same settings. A fake launcher stands for the real one: it
+"""dm/tools/perf/perf_versions.py: another build's app put under this checkout's launcher, and the performance test run on it with the same settings. A fake launcher stands for the real one: it
 makes a report folder where the real one does and writes the environment it was given to the host log, so no game is run."""
 import os
 import plistlib
@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-TOOL = ROOT / 'dm/tools/perf_versions.py'
+TOOL = ROOT / 'dm/tools/perf/perf_versions.py'
 TID = '0400486024DEC000'
 FAKE = """#!/bin/bash
 # the performance test's launcher, reduced to what perf_versions.py can see: arguments, environment, and a report folder
@@ -80,7 +80,7 @@ class PerfVersions(unittest.TestCase):
     def test_default_settings_file_is_valid(self):
         r = self.run_fake('--runs', '1')
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn('FPS=60', (self.t / 'runs/run1.log').read_text())   # dm/tools/perf_common.env
+        self.assertIn('FPS=60', (self.t / 'runs/run1.log').read_text())   # dm/tools/perf/perf_common.env
 
     def test_a_bad_settings_line_stops_the_run(self):
         r = self.run_fake('--runs', '1', env_text='DM_FPS_TARGET 30\n')
