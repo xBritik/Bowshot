@@ -8,8 +8,8 @@ import threading
 import time
 from pathlib import Path
 
-ROOT = Path('/Users/leo/Desktop/dev/Bowshot')
-APP = '/Applications/Ocarina of Time.app'
+ROOT = Path(__file__).resolve().parents[3]   # the repository
+APP = os.environ.get('BATTERY_APP', '/Applications/Ocarina of Time.app')   # the installed app under test
 here = Path(__file__).resolve().parent
 
 

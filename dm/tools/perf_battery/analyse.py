@@ -9,7 +9,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, '/Users/leo/Desktop/dev/Bowshot/dm/tools')
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import perf_quality as q
 
 out = Path(sys.argv[1]); ref = sys.argv[2] if len(sys.argv) > 2 else None

@@ -2,7 +2,7 @@
 
 A battery runs the Mac app's performance test ([the performance test in the Mac app](../../../docs/development.md#the-performance-test-in-the-mac-app)) once or several times for each of a list of launcher configurations, on one build, and ranks them by picture quality, smoothness and memory risk. It was written for Ocarina of Time on an M3 Pro with 18 GB; the result is in [the report of 2026-12-02](../../../docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md).
 
-The scripts hold absolute paths of the Mac they ran on (`/Users/leo/Desktop/dev/Bowshot`, `/Applications/Ocarina of Time.app`, the game's title ID `0400486024DEC000`) and expect the battery's own state folder (below). They are the record of the procedure and a starting point, not a general tool: change those paths for another user or game.
+The scripts find the repository from their own location and test the app at `BATTERY_APP` (default `/Applications/Ocarina of Time.app`). They are tied to Ocarina of Time (title ID `0400486024DEC000` in `mkprelude.py` and in the commands below) and to the settings of its launcher: a record of the procedure and a starting point, not a general tool.
 
 ## What is here
 
@@ -40,7 +40,7 @@ How to read them:
 ## Procedure, commands
 
 ```bash
-D=/Users/leo/Games/Ocarina/perf-battery   # state folder: scripts, results, logs
+D=$HOME/perf-battery   # any folder for the results (out_*) and logs; it is not in the repository
 cp perf_support_override.tsv "$HOME/Library/Application Support/nxnative/0400486024DEC000/perf/perf.tsv"
 
 # screening, then frame rate, then finalists
