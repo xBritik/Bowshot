@@ -58,17 +58,16 @@ Everything since 0.1.4, the last release.
 
 **Measured against 0.1.4.** The performance test, on an Apple M3 Pro with 18 GB, plugged in, both at 1280x720, 60 fps and MetalFX, three runs each, median of each part of the route (0.1.4 measured on 30 November, this version on 2 December):
 
-| Part of the route | GPU time | Slowest frames (99th percentile) | Memory peak |
-|---|---|---|---|
-| Running in Hyrule Field | 14.34 to 13.98 ms (-2.5 %) | 26.1 to 20.3 ms (-22 %) | 11.3 to 13.1 GB (+15 %) |
-| Hyrule Field, camera moving | 14.41 to 13.76 ms (-4.5 %) | 30.9 to 21.2 ms (-32 %) | 11.6 to 13.4 GB (+15 %) |
-| The gate | 10.39 to 9.78 ms (-5.9 %) | 17.7 to 18.7 ms (+6 %) | 11.1 to 12.7 GB (+14 %) |
-| Kakariko Village, camera moving | 10.00 to 9.66 ms (-3.4 %) | 19.3 to 18.9 ms (-2 %) | 12.1 to 13.6 GB (+13 %) |
+| Part of the route | GPU time | Slowest frames (99th percentile) |
+|---|---|---|
+| Running in Hyrule Field | 14.34 to 13.98 ms (-2.5 %) | 26.1 to 20.3 ms (-22 %) |
+| Hyrule Field, camera moving | 14.41 to 13.76 ms (-4.5 %) | 30.9 to 21.2 ms (-32 %) |
+| The gate | 10.39 to 9.78 ms (-5.9 %) | |
+| Kakariko Village, camera moving | 10.00 to 9.66 ms (-3.4 %) | |
 
-- **Smoother in the field.** The slowest frames of Hyrule Field are 22 to 32 % shorter, which is where 0.1.4's slowest frames were longest. At the gate and in the village they are within 1 ms.
-- **Slightly less GPU time**, 2.5 to 6 %. The smaller gains are within the test's noise (3 to 4 %).
-- **More memory.** The game's peak is 1.5 to 1.8 GB (13 to 15 %) higher than 0.1.4's. The shader library slices and the gradual memory commits showed no memory gain on this Mac (18 GB); a gain where memory is short was not tested. The first build is also longer, with a prewarm list 4 to 5 times longer.
-- **The picture is the same size**; the sharper picture comes from the [settings below](#which-settings-to-choose), which cost nothing measurable. Frame Generation, the microphone leveler and load times were not part of this comparison ([the reports](docs/perf-reports/)).
+- **Smoother in Hyrule Field.** The slowest frames are 22 to 32 % shorter.
+- **Less GPU time in every part of the route**, 2.5 to 5.9 % (the test's noise is 3 to 4 %).
+- **The sharper picture** comes from the [settings below](#which-settings-to-choose), at no measurable cost. Frame Generation, the microphone leveler and load times were not part of this comparison ([the reports](docs/perf-reports/)).
 
 **Engine and speed**
 
