@@ -233,11 +233,11 @@ The app turns the game's graphics commands into Metal commands on a thread of it
 
 ### Texture Memory Saver
 
-Bowshot, from kid-with-sword-remake: large textures are made without their sharpest detail level, about a quarter of their memory and shorter area loads, slightly softer close up. Off by default, except in the Quality stops that save memory (Low Memory, Balanced, Sharp). In an `env.txt`: `DM_NVN_TEX_MIP_SKIP=512`.
+Bowshot, from kid-with-sword-remake: large textures are made without their sharpest detail level, about a quarter of their memory and shorter area loads, slightly softer close up. Off by default, except in the Quality stops that save memory (Lightest, Low Memory, Balanced). In an `env.txt`: `DM_NVN_TEX_MIP_SKIP=512`.
 
 ### Low-memory mode
 
-Mac only. The game's memory is kept in files that macOS can drop and read again, so those pages no longer count in the footprint the game's memory watchdog watches (`DM_GUEST_FILE=1`). On an M3 Pro with 18 GB the game's counted memory fell from 13 GB to 6.6 to 7.2 GB in the plain and the gate and 7.8 to 8.8 GB in the village, and the Mac's memory pressure stayed normal. It costs slower frames now and then (the 99th percentile in the plain went from 19 to 23 to 28 ms). With the memory cap an 8 GB Mac gets, the game stops while loading without it and completes with it. Off by default, and on in the **Low Memory** [Quality](#quality) stop; under **Advanced settings**, in **Performance**. It has not been tested on a Mac with 8 GB: there the pages the game gives to files are dropped and read again from the SSD. In an `env.txt`: `DM_GUEST_FILE=1`.
+Mac only. The game's memory is kept in files that macOS can drop and read again, so those pages no longer count in the footprint the game's memory watchdog watches (`DM_GUEST_FILE=1`). On an M3 Pro with 18 GB the game's counted memory fell from 13 GB to 6.6 to 7.2 GB in the plain and the gate and 7.8 to 8.8 GB in the village, and the Mac's memory pressure stayed normal. It costs slower frames now and then (the 99th percentile in the plain went from 19 to 23 to 28 ms). With the memory cap an 8 GB Mac gets, the game stops while loading without it and completes with it. Off by default, and on in the **Lightest** and **Low Memory** [Quality](#quality) stops; under **Advanced settings**, in **Performance**. It has not been tested on a Mac with 8 GB: there the pages the game gives to files are dropped and read again from the SSD. In an `env.txt`: `DM_GUEST_FILE=1`.
 
 ### Hold frames when late
 
@@ -285,17 +285,19 @@ Turn off **Show this window at launch** to start the game at once with your choi
 
 ### Quality
 
-For a game with presets (Bowshot: Ocarina of Time), the window starts with a **Quality** slider of five stops, from what a small Mac needs on the left to the best picture on the right. Each stop sets several settings together, **Low-memory mode** included, so one move replaces five choices. **Frame rate** and **Console mode** stay rows of their own (**30 fps** is the setting for battery and heat); the settings a stop sets are under **Advanced settings**, where each can still be changed on its own. When they match no stop, the slider says **Custom** and rests on the nearest one.
+For a game with presets (Bowshot: Ocarina of Time), the window starts with a **Quality** slider of five stops, from the lightest on the left to the best picture on the right. Each stop sets several settings together, **Frame rate** and **Low-memory mode** included, so one move replaces six choices. **Frame rate** and **Console mode** are still rows of their own, and the settings a stop sets are under **Advanced settings**, where each can be changed on its own. When they match no stop, the slider says **Custom** and rests on the nearest one.
 
-| Stop | For | Low-memory mode | Render scale | Texture Memory Saver | Measured |
-|---|---|---|---|---|---|
-| **Low Memory** | A Mac with 8 GB | on | 67 % (Potato) | on | The village at 7.9 GB, under an 8 GB cap |
-| **Balanced** (the default) | A Mac with 16 GB | off | 67 % (Potato) | on | The finalists' smoothest frames (99th percentile 20 ms) |
-| **Sharp** | More GPU to spare | off | 89 % (720p) | on | +1.1 to +1.3 ms of GPU time |
-| **Very Sharp** | The picture over the memory | off | 89 % (720p) | off | Detail 1.82 against 1.61, 0.15 to 0.4 GB more memory |
-| **Best Picture** | A Mac with memory to spare | off | 100 % (Native) | off | +1 ms more, up to 14.2 GB |
+| Stop | For | Frame rate | Low-memory mode | Render scale | Texture Memory Saver | Measured |
+|---|---|---|---|---|---|---|
+| **Lightest** | A weak Mac, battery, heat | 30 fps | on | 50 % | on | The mix was not measured: 30 fps took 17 W against 31 W, 50 % saved about 0.9 ms of GPU time |
+| **Low Memory** | A Mac with 8 GB | 60 fps | on | 67 % (Potato) | on | The village at 7.9 GB, under an 8 GB cap |
+| **Balanced** (the default) | A Mac with 16 GB | 60 fps | off | 67 % (Potato) | on | The smoothest frames of the finalists (99th percentile 20 ms) |
+| **Sharp** | GPU and memory to spare | 60 fps | off | 89 % (720p) | off | Detail 1.82; +1.1 to +1.3 ms of GPU time |
+| **Best Picture** | A Mac with memory to spare | 60 fps | off | 100 % (Native) | off | +1 ms more, up to 14.2 GB |
 
-Every stop has **Texture filtering** 16x and **Upscaling** MetalFX: they cost 0.1 to 0.2 ms and raise the picture detail from 0.67 to 1.37 against a reference. A Mac with less than 12 GB starts on **Low Memory**, any other on **Balanced**, until you have pressed **Play** once: then your stop is kept. **Reset to tested defaults** goes back to the stop your Mac started on. Each stop is a configuration of [the tests and the ladder of settings](perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md); no stop was measured on a Mac with 8 GB itself, only on a Mac with 18 GB under an 8 GB memory cap and under a ballast, so **Low Memory** is the best tested guess, not a promise. A Mac that stutters on **Low Memory** has nothing lighter to turn to here except **Frame rate** 30 fps.
+Every stop has **Texture filtering** 16x and **Upscaling** MetalFX: they cost 0.1 to 0.2 ms and raise the picture detail from 0.67 to 1.37 against a reference. A Mac with less than 12 GB starts on **Low Memory**, any other on **Balanced**, until you have pressed **Play** once: then your stop is kept. **Reset to tested defaults** goes back to the stop your Mac started on. Each stop but the first is a configuration of [the tests and the ladder of settings](perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md); none was measured on a Mac with 8 GB itself, only on a Mac with 18 GB under an 8 GB memory cap and under a ballast.
+
+**Why only two stops use Low-memory mode.** It halves the game's counted memory and keeps the Mac's memory pressure normal, but it makes the slowest frames in the plain slower (28 ms against 19 ms), it needs free disk space (the game stops when the disk has less than 8 GB beyond the files' own need), and the project's notes record unkillable freezes and GPU hangs with it on some 16 GB Macs. A Mac with room for the game gains nothing from it. On a 16 GB Mac with many apps open, turn it on by hand with **Sharp**: under a 5 GB ballast the 720p file-mode run kept 54 fps against 52 fps and a far worse 99th percentile for the default mode at Potato.
 
 The stops are a game's `presets.tsv` ([Quality presets](frontends.md#quality-presets)).
 

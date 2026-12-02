@@ -165,7 +165,7 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 
 ## Which settings to choose
 
-**The launcher's Quality slider does this for you.** Its five stops, from **Low Memory** (a Mac with 8 GB: memory in files) to **Best Picture**, are configurations measured below; a Mac with less than 12 GB starts on **Low Memory**, any other on **Balanced**. [Settings, Quality](docs/settings.md#quality) lists each stop. The rest of this section is what the tests showed.
+**The launcher's Quality slider does this for you.** Its five stops, from **Lightest** (30 fps, half size, memory in files) and **Low Memory** (a Mac with 8 GB) to **Best Picture**, are built from the measurements below; a Mac with less than 12 GB starts on **Low Memory**, any other on **Balanced**. [Settings, Quality](docs/settings.md#quality) lists each stop. The rest of this section is what the tests showed.
 
 Measured with the performance test on an Apple M3 Pro with 18 GB, plugged in, in the game's own window, on Ocarina of Time (update v131072): 19 settings tried once, the best five three times each over three routes, then the ladder below in file mode ([report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md), [every test and the ladder in detail](docs/perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md), [how it was done](dm/tools/perf/battery/README.md)). The game's default Render scale is Potato. Differences under 3 to 4 % are noise. **Nothing was tested on a Mac with less than 18 GB**: what is said for 8 GB below comes from tests on the 18 GB Mac, with and without memory held back, and is not a measurement on an 8 GB Mac.
 

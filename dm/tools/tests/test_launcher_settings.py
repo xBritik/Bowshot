@@ -254,20 +254,20 @@ class LauncherSettingsTests(unittest.TestCase):
             listed = settings.build('0400486024DEC000', tmp, Path(tmp) / 'control.nacp')
         self.assertEqual(conforms(listed, schema, schema), [])
         rows, stops = {s['env']: s for s in listed['settings']}, listed['presets']
-        self.assertEqual([p['name'] for p in stops], ['Low Memory', 'Balanced', 'Sharp', 'Very Sharp', 'Best Picture'])
+        self.assertEqual([p['name'] for p in stops], ['Lightest', 'Low Memory', 'Balanced', 'Sharp', 'Best Picture'])
         scales = [float(p['values']['DM_RENDER_SCALE']) for p in stops]
         self.assertEqual(scales, sorted(scales))   # the picture grows to the right
         for p in stops:   # every value is one its row offers: the generator checks, and the 5 stops share their variables
-            self.assertEqual(set(p['values']), {'DM_GUEST_FILE', 'DM_RENDER_SCALE', 'DM_NVN_ANISO', 'DM_PRESENT_UPSCALE', 'DM_NVN_TEX_MIP_SKIP'})
+            self.assertEqual(set(p['values']), {'DM_GUEST_FILE', 'DM_FPS_TARGET', 'DM_RENDER_SCALE', 'DM_NVN_ANISO', 'DM_PRESENT_UPSCALE', 'DM_NVN_TEX_MIP_SKIP'})
         balanced = next(p for p in stops if p['name'] == 'Balanced')
         for var, v in balanced['values'].items(): self.assertEqual(rows[var]['default'], v)   # the tested defaults are the Balanced stop
         self.assertEqual(rows['DM_RENDER_SCALE']['default'], '0.6666667')
         for var in ('DM_RENDER_SCALE', 'DM_PRESENT_UPSCALE', 'DM_NVN_ANISO', 'DM_NVN_TEX_MIP_SKIP'): self.assertNotIn('level', rows[var])   # under Advanced settings
         self.assertEqual(rows['DM_FPS_TARGET']['level'], 'basic')   # Frame rate stays among the basic rows
         self.assertEqual((rows['DM_GUEST_FILE']['section'], rows['DM_GUEST_FILE']['default'], 'level' in rows['DM_GUEST_FILE']), ('Performance', '0', False))
-        self.assertEqual([p['values']['DM_GUEST_FILE'] for p in stops], ['1', '0', '0', '0', '0'])   # only the stop for a small Mac keeps the memory in files
-        self.assertEqual([p.get('from_memory_gb') for p in stops], [0.0, 12.0, None, None, None])   # a Mac below 12 GB starts on Low Memory, else on Balanced
-        self.assertNotIn('DM_FPS_TARGET', stops[0]['values'])   # the frame rate is the player's, not a stop's
+        self.assertEqual([p['values']['DM_GUEST_FILE'] for p in stops], ['1', '1', '0', '0', '0'])   # the two stops for a small Mac keep the memory in files
+        self.assertEqual([p.get('from_memory_gb') for p in stops], [None, 0.0, 12.0, None, None])   # a Mac below 12 GB starts on Low Memory, else on Balanced
+        self.assertEqual([p['values']['DM_FPS_TARGET'] for p in stops], ['30', '60', '60', '60', '60'])   # only the lightest stop halves the frame rate
 
     def test_presets_are_checked_against_the_rows(self):
         game = type('Game', (), {})()
