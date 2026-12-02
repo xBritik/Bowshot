@@ -5,8 +5,8 @@ The screen before the game starts shows the settings the game supports. A settin
 - [Tested defaults](#tested-defaults)
 - [Game](#game): [Frame rate](#frame-rate), [Frame Generation](#frame-generation), [Render scale](#render-scale), [Console mode](#console-mode), [Upscaling](#upscaling), [Game's upscaler](#games-upscaler), [HDR](#hdr), [Texture filtering](#texture-filtering), [Game language](#game-language), [Picture](#picture), [Rotation](#rotation), [Frame-rate counter](#frame-rate-counter)
 - [Controls](#controls): [Touch feedback](#touch-feedback), [Game rumble](#game-rumble), [Rumble strength](#rumble-strength), [Rumble cutoff](#rumble-cutoff), [Press a button to join](#press-a-button-to-join)
-- [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Performance test](#performance-test), [Reset to tested defaults](#reset-to-tested-defaults)
-- [The Mac settings window](#the-mac-settings-window): [Display mode](#display-mode)
+- [Performance](#performance): [Frame buffering](#frame-buffering), [Metal 4 pipelines](#metal-4-pipelines), [Pipeline prebuild](#pipeline-prebuild), [Encode thread](#encode-thread), [Texture Memory Saver](#texture-memory-saver), [Low-memory mode](#low-memory-mode), [Hold frames when late](#hold-frames-when-late), [Performance HUD](#performance-hud), [Performance test](#performance-test), [Reset to tested defaults](#reset-to-tested-defaults)
+- [The Mac settings window](#the-mac-settings-window): [Quality](#quality), [Display mode](#display-mode)
 - [In-game menu](#in-game-menu)
 - [TV](#tv)
 - [Settings in a file](#settings-in-a-file)
@@ -233,7 +233,11 @@ The app turns the game's graphics commands into Metal commands on a thread of it
 
 ### Texture Memory Saver
 
-Bowshot, from kid-with-sword-remake: large textures are made without their sharpest detail level, about a quarter of their memory and shorter area loads, slightly softer close up. Off by default; turn it on for a Mac with little memory. In an `env.txt`: `DM_NVN_TEX_MIP_SKIP=512`.
+Bowshot, from kid-with-sword-remake: large textures are made without their sharpest detail level, about a quarter of their memory and shorter area loads, slightly softer close up. Off by default, except in the Quality stops that save memory (Low Memory, Balanced, Sharp). In an `env.txt`: `DM_NVN_TEX_MIP_SKIP=512`.
+
+### Low-memory mode
+
+Mac only. The game's memory is kept in files that macOS can drop and read again, so those pages no longer count in the footprint the game's memory watchdog watches (`DM_GUEST_FILE=1`). On an M3 Pro with 18 GB the game's counted memory fell from 13 GB to 6.6 to 7.2 GB in the plain and the gate and 7.8 to 8.8 GB in the village, and the Mac's memory pressure stayed normal. It costs slower frames now and then (the 99th percentile in the plain went from 19 to 23 to 28 ms). With the memory cap an 8 GB Mac gets, the game stops while loading without it and completes with it. Off by default, and on in the **Low Memory** [Quality](#quality) stop; under **Advanced settings**, in **Performance**. It has not been tested on a Mac with 8 GB: there the pages the game gives to files are dropped and read again from the SSD. In an `env.txt`: `DM_GUEST_FILE=1`.
 
 ### Hold frames when late
 
@@ -273,11 +277,27 @@ Sets every setting back to the game's tested default; **Play** then forgets your
 
 ## The Mac settings window
 
-A Mac app ([A Mac app](development.md#a-mac-app)) shows its settings in a window before the game starts. They are the same settings as on the iPhone, with the same defaults. The window shows the most used ones first: **Frame rate**, **Render scale**, **Console mode**, **Game language**, **Display mode** and **Game rumble**, when the game has them. **Render scale** shows the picture's size in pixels beside the percentage for the chosen **Console mode**, when the game's profile has it (Breath of the Wild: 1600 × 900 docked, 1280 × 720 handheld at 100 %). The others are under **Advanced settings**, in the usual sections, with **Reset to tested defaults**. The window remembers whether Advanced settings is open. **Frame-rate counter** and **Touch feedback** are only on the iPhone.
+A Mac app ([A Mac app](development.md#a-mac-app)) shows its settings in a window before the game starts. They are the same settings as on the iPhone, with the same defaults. The window shows the most used ones first: **Quality** (a game with presets, which then moves **Render scale** under Advanced settings), **Frame rate**, **Render scale**, **Console mode**, **Game language**, **Display mode** and **Game rumble**, when the game has them. **Render scale** shows the picture's size in pixels beside the percentage for the chosen **Console mode**, when the game's profile has it (Breath of the Wild: 1600 × 900 docked, 1280 × 720 handheld at 100 %). The others are under **Advanced settings**, in the usual sections, with **Reset to tested defaults**. The window remembers whether Advanced settings is open. **Frame-rate counter** and **Touch feedback** are only on the iPhone.
 
 Click **Play** (or press Return) to start the game. **Quit**, ⌘Q or closing the window ends the app without the game. The app remembers your choices for that game, and a game started without the window, from a front end or with the window turned off, uses them too ([Saved choices](frontends.md#saved-choices)). A setting fixed by an `env.txt` or by the program that started the app is shown greyed out.
 
 Turn off **Show this window at launch** to start the game at once with your choices. Hold Option while the app opens to see the window again. `DM_LAUNCHER=0` in the app's `env.txt` (`~/Library/Application Support/nxnative/<title ID>/env.txt`) or in its environment, or opening it with `open <app> --args --no-launcher`, also skips the window; your choices still apply. `DM_SAVED_CHOICES=0` starts with the tested defaults instead.
+
+### Quality
+
+For a game with presets (Bowshot: Ocarina of Time), the window starts with a **Quality** slider of five stops, from what a small Mac needs on the left to the best picture on the right. Each stop sets several settings together, **Low-memory mode** included, so one move replaces five choices. **Frame rate** and **Console mode** stay rows of their own (**30 fps** is the setting for battery and heat); the settings a stop sets are under **Advanced settings**, where each can still be changed on its own. When they match no stop, the slider says **Custom** and rests on the nearest one.
+
+| Stop | For | Low-memory mode | Render scale | Texture Memory Saver | Measured |
+|---|---|---|---|---|---|
+| **Low Memory** | A Mac with 8 GB | on | 67 % (Potato) | on | The village at 7.9 GB, under an 8 GB cap |
+| **Balanced** (the default) | A Mac with 16 GB | off | 67 % (Potato) | on | The finalists' smoothest frames (99th percentile 20 ms) |
+| **Sharp** | More GPU to spare | off | 89 % (720p) | on | +1.1 to +1.3 ms of GPU time |
+| **Very Sharp** | The picture over the memory | off | 89 % (720p) | off | Detail 1.82 against 1.61, 0.15 to 0.4 GB more memory |
+| **Best Picture** | A Mac with memory to spare | off | 100 % (Native) | off | +1 ms more, up to 14.2 GB |
+
+Every stop has **Texture filtering** 16x and **Upscaling** MetalFX: they cost 0.1 to 0.2 ms and raise the picture detail from 0.67 to 1.37 against a reference. A Mac with less than 12 GB starts on **Low Memory**, any other on **Balanced**, until you have pressed **Play** once: then your stop is kept. **Reset to tested defaults** goes back to the stop your Mac started on. Each stop is a configuration of [the tests and the ladder of settings](perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md); no stop was measured on a Mac with 8 GB itself, only on a Mac with 18 GB under an 8 GB memory cap and under a ballast, so **Low Memory** is the best tested guess, not a promise. A Mac that stutters on **Low Memory** has nothing lighter to turn to here except **Frame rate** 30 fps.
+
+The stops are a game's `presets.tsv` ([Quality presets](frontends.md#quality-presets)).
 
 ### Display mode
 

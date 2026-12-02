@@ -130,15 +130,13 @@ printf '# Local settings for the app built from your dump\n' > "$ENV_FILE"
 if grep -q 'game profile: 0400486024DEC000' "$BUILD_LOG"; then
   IMAGE="$WORK_DIR/extract/v131072/RomFS.img"
   [[ -f "$IMAGE" ]] || { echo 'ERROR: The supported Ocarina of Time v131072 RomFS image was not found.'; exit 1; }
-  # Fixed for every run (the settings window does not draw a row its env file fixes). Frame rate, Display mode, Game's upscaler, Dynamic resolution and Hold frames when late
-  # stay the player's: their defaults are the profile's (60 fps, a window, MetalFX, both off)
+  # Fixed for every run (the settings window does not draw a row its env file fixes). Frame rate, Display mode, Game's upscaler, Dynamic resolution, Hold frames when late, Upscaling,
+  # Low-memory mode (DM_GUEST_FILE) and the rest of the Quality slider's settings stay the player's: their defaults are the profile's (60 fps, a window, MetalFX, both off, Balanced)
   cat >> "$ENV_FILE" <<'SETTINGS'
 DM_OPMODE=0
 DM_TEX_RELEASE=0
-DM_GUEST_FILE=0
 DM_FOCUS_KEEP=1
 DM_PRESENT_INTERVAL=display
-DM_PRESENT_UPSCALE=off
 SETTINGS
   # The game's memory watchdog closes it when its resident memory passes this many GB (a guard against a runaway taking the whole Mac down).
   # The game itself needs 13 to 16 GB, with load peaks of about 1 GB: 2 GB are left to macOS, between 8 and 48 GB (a fixed 13 closed the game early on a Mac with more memory)

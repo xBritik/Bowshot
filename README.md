@@ -165,6 +165,8 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 
 ## Which settings to choose
 
+**The launcher's Quality slider does this for you.** Its five stops, from **Low Memory** (a Mac with 8 GB: memory in files) to **Best Picture**, are configurations measured below; a Mac with less than 12 GB starts on **Low Memory**, any other on **Balanced**. [Settings, Quality](docs/settings.md#quality) lists each stop. The rest of this section is what the tests showed.
+
 Measured with the performance test on an Apple M3 Pro with 18 GB, plugged in, in the game's own window, on Ocarina of Time (update v131072): 19 settings tried once, the best five three times each over three routes, then the ladder below in file mode ([report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md), [every test and the ladder in detail](docs/perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md), [how it was done](dm/tools/perf/battery/README.md)). The game's default Render scale is Potato. Differences under 3 to 4 % are noise. **Nothing was tested on a Mac with less than 18 GB**: what is said for 8 GB below comes from tests on the 18 GB Mac, with and without memory held back, and is not a measurement on an 8 GB Mac.
 
 | You want | Choose | What the test showed |
@@ -172,13 +174,13 @@ Measured with the performance test on an Apple M3 Pro with 18 GB, plugged in, in
 | **The best picture** (Mac with 16 GB or more, nothing else open) | **Frame rate** 60, **Render scale** Native, **Upscaling** MetalFX, **Texture filtering** 16x | The sharpest picture of all. It costs 1 ms more GPU time and 1.5 ms more on the slowest frames than 720p, and the most memory: up to 14.2 GB, with the most swap. MetalFX on the finished picture over-sharpens a little at high-contrast edges |
 | **The best balance** (what to pick by default) | **Render scale** 720p, **Upscaling** MetalFX, **Texture filtering** 16x | Nearly as sharp (fine detail 1.82 against Native's 1.97, the plain 720p default is 0.80), the same GPU time, frame time and memory as the plain 720p default |
 | **The smoothest and lightest on memory** | The balance above, plus **Texture Memory Saver** on | The fewest slow frames (99th percentile 20.1, 18.6 and 18.8 ms on the three routes) and the lowest memory. Every 720p setting held 60 fps; the gap between them is under 1.1 ms. Textures are slightly softer close up |
-| **A Mac with 8 GB of RAM** | `DM_GUEST_FILE=1` in `env.txt`, **Render scale** Potato, **Texture Memory Saver** on, **Texture filtering** 16x, **Upscaling** MetalFX | The only combination that stayed under 8 GB in every route (7.9 GB in the village). See below |
+| **A Mac with 8 GB of RAM** | **Low-memory mode** on (Advanced settings), **Render scale** Potato, **Texture Memory Saver** on, **Texture filtering** 16x, **Upscaling** MetalFX | The only combination that stayed under 8 GB in every route (7.9 GB in the village). See below |
 
 **The ladder: add settings one at a time, performance and memory first.** The order is what saves performance or memory first, what costs nothing next, and what costs GPU time last. Each cost is against the step before it, in file mode on the 18 GB Mac (the slowest frames are the 99th percentile in the plain):
 
 | Step | Add | GPU time | Game's memory | Picture |
 |---|---|---|---|---|
-| 0 | `DM_GUEST_FILE=1` in `env.txt` (not in the launcher), at Potato | none | 13.0 to 7.1 GB in the plain | |
+| 0 | **Low-memory mode** (Advanced settings), at Potato | none | 13.0 to 7.1 GB in the plain | |
 | 1 | **Texture Memory Saver** | none | -350 to -450 MiB | a little softer close up |
 | 2 | **Render scale Potato**, the default | | | |
 | 3 | **Texture filtering 16x** | +0.1 to +0.2 ms | none | sharper textures |
@@ -193,7 +195,7 @@ Leave these as they are: **Frame buffering** off (its slowest frames were 25 ms)
 **For a Mac with less than 16 GB.**
 
 - **Without the switch, the game does not fit in 8 GB.** It used 12.6 to 14.2 GB on the 18 GB test Mac. With the memory cap an 8 GB Mac gets, 8 GB, it was closed during loading (frame 300 of the route).
-- **`DM_GUEST_FILE=1`** (add the line to `~/Library/Application Support/nxnative/<title ID>/env.txt`; it is not in the launcher) puts the game's memory in files macOS can drop and reload. The game's counted memory fell from 13 GB to 6.6 to 7.2 GB in the plain and the gate and 7.8 to 8.8 GB in the village, and the Mac's memory pressure stayed normal. It costs slower frames in the plain (a 99th percentile of 23 to 28 ms against 19 ms). On an 8 GB Mac the pages given to files would be dropped and read again from the disk, which was not tested.
+- **Low-memory mode** (Advanced settings, in Performance; `DM_GUEST_FILE=1` in an `env.txt`) puts the game's memory in files macOS can drop and reload. The game's counted memory fell from 13 GB to 6.6 to 7.2 GB in the plain and the gate and 7.8 to 8.8 GB in the village, and the Mac's memory pressure stayed normal. It costs slower frames in the plain (a 99th percentile of 23 to 28 ms against 19 ms). On an 8 GB Mac the pages given to files would be dropped and read again from the disk, which was not tested.
 - **Texture Memory Saver** lowers the peak by 350 to 450 MiB in file mode (150 to 600 MiB in the default mode); it is what brings the village under 8 GB at Potato. 16x and MetalFX added to it still fit (7.9 GB); 720p and Native do not (8.3 and 8.6 GB).
 - **A lower Render scale** saves GPU time, not much memory, and **Ultra Potato is heavier than Potato** (14.9 ms of GPU time in the plain against 12.5 ms), with the same memory.
 - **Memory held back on the test Mac** (about 13 GB left for everything, then about 10 GB): the Potato floor with Texture Memory Saver in file mode held at 13 GB (55.7 fps, 20 ms) and stuttered at 10 GB (49 fps, 68 ms), while the default mode at 13 GB already suffered (52 ms, critical memory pressure). A real 8 GB Mac has less than that.

@@ -8,9 +8,20 @@
   "properties": {
     "schema": {"description": "The list's version; a list without it is schema 1 written before the field existed.", "type": "integer", "const": 1},
     "game": {"description": "The base game's title ID.", "type": "string", "pattern": "^[0-9A-F]{16}$"},
-    "settings": {"type": "array", "items": {"$ref": "#/$defs/setting"}}
+    "settings": {"type": "array", "items": {"$ref": "#/$defs/setting"}},
+    "presets": {"description": "Optional: the Quality slider's stops, from the lightest to the best picture, from the game's presets.tsv. Each stop is a name, the line to show under it, and the value each of its variables takes. A front end without a slider ignores it.", "type": "array", "minItems": 2, "items": {"$ref": "#/$defs/preset"}}
   },
   "$defs": {
+    "preset": {
+      "type": "object",
+      "required": ["name", "note", "values"],
+      "properties": {
+        "name": {"type": "string"},
+        "note": {"type": "string"},
+        "from_memory_gb": {"description": "Optional: the least memory, in GB, a Mac has for this stop to be the one the window starts on (the highest one that fits), until the player has played once.", "type": "number"},
+        "values": {"description": "{variable: value}: each variable is a row of this list, the value one its row offers.", "type": "object", "minProperties": 1, "propertyNames": {"pattern": "^DM_[A-Z0-9_]+$"}, "additionalProperties": {"type": "string"}}
+      }
+    },
     "size": {"description": "[width, height] in pixels.", "type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
     "setting": {
       "type": "object",

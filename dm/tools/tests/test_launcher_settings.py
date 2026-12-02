@@ -247,6 +247,41 @@ class LauncherSettingsTests(unittest.TestCase):
             self.assertEqual(marks[round(v, 4)], name)
             self.assertEqual((round(1440 * float(f'{v:.4f}')), round(810 * float(f'{v:.4f}'))), {0: (400, 225), 7: (960, 540), 11: (1280, 720), 13: (1440, 810)}[k])
 
+    def test_ocarina_quality_slider_has_five_stops_from_the_lightest_to_the_best_picture(self):   # Bowshot: presets.tsv, the 2026-12-02 ladder
+        schema = json.loads((ROOT / 'docs/launcher.schema.json').read_text(encoding='utf-8'))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(settings.nacp, 'languages', return_value=['en-US']), patch.dict(os.environ, {'GFXAPI': 'nvn', 'SETTINGS_PLATFORM': 'mac'}):
+            (Path(tmp) / 'main.fixups.tsv').write_text('# RENDER_SCALE\t1\n')
+            listed = settings.build('0400486024DEC000', tmp, Path(tmp) / 'control.nacp')
+        self.assertEqual(conforms(listed, schema, schema), [])
+        rows, stops = {s['env']: s for s in listed['settings']}, listed['presets']
+        self.assertEqual([p['name'] for p in stops], ['Low Memory', 'Balanced', 'Sharp', 'Very Sharp', 'Best Picture'])
+        scales = [float(p['values']['DM_RENDER_SCALE']) for p in stops]
+        self.assertEqual(scales, sorted(scales))   # the picture grows to the right
+        for p in stops:   # every value is one its row offers: the generator checks, and the 5 stops share their variables
+            self.assertEqual(set(p['values']), {'DM_GUEST_FILE', 'DM_RENDER_SCALE', 'DM_NVN_ANISO', 'DM_PRESENT_UPSCALE', 'DM_NVN_TEX_MIP_SKIP'})
+        balanced = next(p for p in stops if p['name'] == 'Balanced')
+        for var, v in balanced['values'].items(): self.assertEqual(rows[var]['default'], v)   # the tested defaults are the Balanced stop
+        self.assertEqual(rows['DM_RENDER_SCALE']['default'], '0.6666667')
+        for var in ('DM_RENDER_SCALE', 'DM_PRESENT_UPSCALE', 'DM_NVN_ANISO', 'DM_NVN_TEX_MIP_SKIP'): self.assertNotIn('level', rows[var])   # under Advanced settings
+        self.assertEqual(rows['DM_FPS_TARGET']['level'], 'basic')   # Frame rate stays among the basic rows
+        self.assertEqual((rows['DM_GUEST_FILE']['section'], rows['DM_GUEST_FILE']['default'], 'level' in rows['DM_GUEST_FILE']), ('Performance', '0', False))
+        self.assertEqual([p['values']['DM_GUEST_FILE'] for p in stops], ['1', '0', '0', '0', '0'])   # only the stop for a small Mac keeps the memory in files
+        self.assertEqual([p.get('from_memory_gb') for p in stops], [0.0, 12.0, None, None, None])   # a Mac below 12 GB starts on Low Memory, else on Balanced
+        self.assertNotIn('DM_FPS_TARGET', stops[0]['values'])   # the frame rate is the player's, not a stop's
+
+    def test_presets_are_checked_against_the_rows(self):
+        game = type('Game', (), {})()
+        for text, ok in (('A\tn\tDM_X=1\nB\tn\tDM_X=0\n', True), ('A\tn\tDM_X=2\nB\tn\tDM_X=0\n', False), ('A\tn\tDM_X=1\nA\tn\tDM_X=0\n', False),
+                         ('@default\tC\nA\tn\tDM_X=1\nB\tn\tDM_X=0\n', False), ('A\tn\tDM_Y=1\nB\tn\tDM_Y=0\n', None)):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / 'presets.tsv').write_text(text, encoding='utf-8')
+                game.dir = Path(tmp)
+                out = [{'env': 'DM_X', 'kind': 'toggle', 'on': '1', 'off': '0', 'default': '0', 'level': 'basic'}]
+                if ok is False:
+                    with self.assertRaises(SystemExit): settings.quality_presets(game, out)
+                else:   # a variable no row has is left out, and a stop left with nothing is dropped: no slider
+                    self.assertEqual(len(settings.quality_presets(game, out)), 2 if ok else 0)
+
     def test_render_scale_reaches_the_stubs_largest_scale(self):
         """The rewriter writes a render-scale stub's largest scale as RENDER_SCALE: 1 keeps the table's range (a stub that only lowers the size), 3 raises its top (Hades II)"""
         for value, top in (('1', 1.0), ('3', 3.0)):

@@ -52,9 +52,14 @@ A built app carries the settings its game supports, as the iPhone app's settings
 - `level` (optional): `basic` marks a setting to show first, for a front end that shows a short list and puts the rest behind a second step. Without it, the front end decides.
 - `needs` (optional): `<VAR>=<value>` makes the row a sub-setting of the row that sets `<VAR>`, drawn only while that row has that value (Rumble strength only while rumble is on). A row naming a variable the list does not have stays drawn.
 - `enabled` (optional): `<VAR>=<value>` keeps the row drawn but greyed out until the row that sets `<VAR>` has that value (Dynamic resolution until the render scale is 100 %); its label says why. A row naming a variable the list does not have stays enabled.
+- `presets` (optional, top level): the Quality slider's stops, from the lightest to the best picture: `[{"name": "Balanced", "note": "…", "values": {"DM_RENDER_SCALE": "0.6666667", …}}, …]`, at least two. They come from the game's `presets.tsv` ([Quality presets](#quality-presets)). A stop is a way to set several rows at once, so a front end without a slider ignores them.
 - An app without the file has no settings to offer: start it as it is.
 
 **Compatibility.** [launcher.schema.json](launcher.schema.json) describes the file as a JSON Schema, so a front end can check it and generate its types from it. `schema` is 1, and schema 1 grows only by optional fields: a reader ignores fields it does not know, draws sections it does not know, and a field never changes its meaning. A new `kind` would be schema 2, since a reader cannot draw a kind it does not know. A list written before the field existed has no `schema` and is 1. In `settings.tsv`, the optional fields come from the last column, `meta` (`key=value` pairs separated by `;`); a new key is added in `settings.py`'s `META`, here and in the schema together, and `test_launcher_settings.py` fails when the three disagree.
+
+### Quality presets
+
+A game's profile may carry a `presets.tsv` (Bowshot: Ocarina of Time's, [its header](../dm/games/0400486024DEC000/presets.tsv)). `settings.py` writes its stops into `launcher.json` as `presets`, and the Mac window draws them as one **Quality** slider with a stop for each. Choosing a stop sets its variables, each one a row of the list; a front end does the same by writing those variables. The stop the file calls `@default` is the tested default: its values are the `default` of the rows it sets. A stop with `from_memory_gb` is the one a Mac with at least that much memory starts on (the highest that fits), until the player has pressed Play once (`quality.chosen` in the saved choices). The rows the file lists under `@advanced` lose their `level`, so a front end shows them under its advanced settings. When the values on screen match no stop, the window says **Custom**.
 
 ## Starting a game
 

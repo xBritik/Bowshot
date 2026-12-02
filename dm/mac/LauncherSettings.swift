@@ -49,7 +49,15 @@ struct Setting: Decodable, Identifiable {
                 min: min, max: stop, step: step, on: on, off: off, marks: (marks ?? []) + [[String(format: "%.10f", stop), name]])
     }
 }
-struct SettingsFile: Decodable { let settings: [Setting] }
+// Bowshot: one stop of the Quality slider (launcher.json's "presets", from the game's presets.tsv): the value each variable takes
+struct Preset: Decodable, Identifiable {
+    let name, note: String
+    let values: [String: String]
+    let fromMemoryGB: Double?   // the least memory a Mac has for this to be the stop the window starts on
+    var id: String { name }
+    enum CodingKeys: String, CodingKey { case name, note, values, fromMemoryGB = "from_memory_gb" }
+}
+struct SettingsFile: Decodable { let settings: [Setting]; let presets: [Preset]? }
 
 // The Frame rate row offers 40 and 120 only where the screen shows 120 Hz: on an iPhone or iPad the host's reading of the game's screen (front_ios.m front_screen_max_fps:
 // 60 on a screen below 120 Hz and in Low Power Mode, where the host holds 30 or 60 anyway, hle_nvn.c fps40_refused / high_cap_tick). The value in use stays listed, so a
@@ -66,6 +74,8 @@ func offeredOptions(_ s: Setting, current: String?) -> [[String]] {
 
 final class LauncherModel: ObservableObject {
     let settings: [Setting]
+    let memoryGB: Double        // this Mac's memory, which picks the stop a first start begins on
+    let presets: [Preset]       // Bowshot: the Quality slider's stops, lightest first; empty for a game without them (no slider)
     // Bowshot (Mac window): Dynamic resolution works only from the game's own size, so it is the Render scale slider's last stop, not a row of its own. dynamicFrom is that size (1.0):
     // above it the slider means "Dynamic", and Play sends DM_RENDER_SCALE=1.0 with DM_DYNAMIC_RESOLUTION=1. Nil when the game has no such pair or a launch override fixes one of the two
     let dynamicFrom: Double?
@@ -78,8 +88,10 @@ final class LauncherModel: ObservableObject {
 
     private let defaults: UserDefaults
 
-    init(_ settings: [Setting], defaults: UserDefaults = .standard) {
+    init(_ settings: [Setting], presets: [Preset] = [], memoryGB: Double = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824, defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        self.presets = presets
+        self.memoryGB = memoryGB
         let env = ProcessInfo.processInfo.environment
         fromLaunch = Set((env["DM_ENV_LAUNCH_KEYS"] ?? "").split(separator: " ").map(String.init))
         fromFile = Set((env["DM_ENV_FILE_KEYS"] ?? "").split(separator: " ").map(String.init))
@@ -127,6 +139,17 @@ final class LauncherModel: ObservableObject {
             if values[Self.dynamicEnv] == "1", abs(scale - from) < 0.0005 { values[Self.scaleEnv] = String(format: "%.4f", top) }
             values[Self.dynamicEnv] = (Double(values[Self.scaleEnv] ?? "") ?? 0) > from + 0.0005 ? "1" : "0"
         }
+        // Bowshot: a Mac that has never played with these settings starts on the stop its memory suits (8 GB: Low Memory), not on the game's default stop
+        if !ignoreSaved, !presets.isEmpty, defaults.object(forKey: Self.chosenKey) == nil, let i = recommendedPreset {
+            choosePreset(i)
+            fputs("launcher: quality stop \(presets[i].name) for a Mac with \(Int(memoryGB.rounded())) GB\n", stderr)
+        }
+    }
+
+    static let chosenKey = "quality.chosen"   // set when Play keeps the settings: from then on the slider's stop is the player's, not the Mac's memory's
+    /// Bowshot: the stop a Mac of this memory starts on (the highest `from_memory_gb` it reaches), nil when the game's stops name none
+    var recommendedPreset: Int? {
+        presets.indices.filter { presets[$0].fromMemoryGB.map { $0 <= memoryGB + 0.5 } ?? false }.max { presets[$0].fromMemoryGB! < presets[$1].fromMemoryGB! }
     }
 
     var sections: [String] {
@@ -193,12 +216,33 @@ final class LauncherModel: ObservableObject {
               let label = formattedRangeLabel(s, n) else { return .raw(raw) }
         return .slider(value: n, bounds: spec.bounds, step: spec.step, label: label)
     }
-    var changed: Bool { settings.contains { !fixed.contains($0.env) && !($0.env == Self.dynamicEnv && dynamicFrom != nil) && !$0.isDefault(values[$0.env] ?? $0.def) } }
+    // Bowshot: the Quality slider. A value matches when it is the stop's (a range compared as numbers: the slider writes four decimals)
+    private func matches(_ v: String?, _ want: String) -> Bool {
+        guard let v else { return false }
+        if let a = Double(v), let b = Double(want) { return abs(a - b) < 0.0005 }
+        return v == want
+    }
+    /// The stop the settings are on, nil when they are on none (a custom mix, set under Advanced settings)
+    var presetIndex: Int? { presets.firstIndex { p in p.values.allSatisfy { matches(values[$0.key], $0.value) } } }
+    /// The stop the slider shows: the one the settings are on, else the one most of its values match (the mix is then Custom)
+    var nearestPreset: Int {
+        presetIndex ?? presets.indices.max { a, b in score(presets[a]) < score(presets[b]) } ?? 0
+    }
+    private func score(_ p: Preset) -> Int { p.values.filter { matches(values[$0.key], $0.value) }.count }
+    /// A stop sets its variables, except one an env file or the launch fixed (shown, not changed)
+    func choosePreset(_ i: Int) {
+        guard presets.indices.contains(i) else { return }
+        for (env, v) in presets[i].values where !fixed.contains(env) { values[env] = v }
+    }
+    // The tested default of a row on this Mac: the game's, or the value of the stop this Mac's memory starts on
+    private func tested(_ s: Setting) -> String { recommendedPreset.flatMap { presets[$0].values[s.env] } ?? s.def }
+    private func isTested(_ s: Setting) -> Bool { matches(values[s.env] ?? s.def, tested(s)) }
+    var changed: Bool { settings.contains { !fixed.contains($0.env) && !($0.env == Self.dynamicEnv && dynamicFrom != nil) && !isTested($0) } }
 
     // Reset every launcher choice to the game's defaults on the screen; values fixed by an env file or at launch stay. The saved choices are forgotten when Play applies
     // the defaults (apply() keeps no default), so Quit after Reset keeps them, and a choice a launch override hides is kept
     func reset() {
-        for s in settings where !fixed.contains(s.env) { values[s.env] = s.def }
+        for s in settings where !fixed.contains(s.env) { values[s.env] = tested(s) }
         fputs("launcher: settings reset to the game's defaults\n", stderr)
     }
 
@@ -207,6 +251,7 @@ final class LauncherModel: ObservableObject {
     // With persist=false (no window: DM_LAUNCHER=0, --no-launcher, or "Show this window at launch" off), the same resolved values (saved choices, else launcher.json defaults) go into the
     // environment without writing UserDefaults.
     func apply(persist: Bool = true) {
+        if persist, !presets.isEmpty, !ignoreSaved { defaults.set(true, forKey: Self.chosenKey) }
         for s in settings {
             var v = values[s.env] ?? s.def
             if fixed.contains(s.env) { fputs("launcher: \(s.env) kept at \(v) (\(fromLaunch.contains(s.env) ? "launch environment" : "env file"))\n", stderr); continue }

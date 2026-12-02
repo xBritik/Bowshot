@@ -165,6 +165,7 @@ struct LauncherView: View {
             }
             .padding([.horizontal, .top], 20)
             Form {
+                if !m.presets.isEmpty { QualitySection(m: m) }   // Bowshot: one slider for the settings that trade picture against memory, heat and speed
                 settingSections(basic: true)
                 if m.values["DM_MIC"] == "1" { MicrophoneDevicePicker() }
                 Section("While you play") {   // Bowshot: the game window's View menu (front_mac.m)
@@ -265,6 +266,44 @@ struct LauncherView: View {
                         SettingRow(s: row, m: m)
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Bowshot: the Quality slider, a stop for each of the game's presets (launcher.json's "presets"), the lightest on the left and the best picture on the right. A stop sets the rows
+/// listed under Advanced settings together; changing one of them there leaves the slider on its nearest stop and says Custom. Frame rate stays a row of its own
+private struct QualitySection: View {
+    @ObservedObject var m: LauncherModel
+
+    var body: some View {
+        let count = m.presets.count, shown = m.nearestPreset, custom = m.presetIndex == nil
+        let title = custom ? "Custom" : m.presets[shown].name
+        Section("Quality") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.headline)
+                // The names hang from the slider itself, as the render scale's marks do: each centred under its stop, the first and the last kept inside the track
+                Slider(value: Binding(get: { Double(shown) }, set: { m.choosePreset(Int($0.rounded())) }), in: 0...Double(count - 1), step: 1)
+                    .labelsHidden()
+                    .accessibilityLabel("Quality")
+                    .accessibilityValue(title)
+                    .padding(.bottom, 18)
+                    .overlay(alignment: .bottom) {
+                        GeometryReader { g in
+                            ForEach(Array(m.presets.enumerated()), id: \.element.id) { i, p in
+                                let half = (Double(p.name.count) * 6 + 8) / 2
+                                let x = 10 + Double(i) / Double(max(count - 1, 1)) * (g.size.width - 20)
+                                Text(p.name).font(.caption2).fixedSize()
+                                    .fontWeight(i == shown && !custom ? .semibold : .regular)
+                                    .foregroundStyle(i == shown && !custom ? Color.primary : Color.secondary)
+                                    .position(x: min(max(x, half), g.size.width - half), y: 7)
+                            }
+                        }
+                        .frame(height: 14)
+                        .accessibilityHidden(true)
+                    }
+                Text(custom ? "A mix of your own settings. Move the slider to set them all again." : m.presets[shown].note)
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -528,7 +567,10 @@ public func dmMacMicrophoneConsent() -> Int32 {
 }
 
 private var cachedLauncherSettings: [Setting]?
+private var cachedLauncherPresets: [Preset] = []
 private var loadedLauncherSettings = false
+
+private func launcherPresets() -> [Preset] { _ = launcherSettings(); return cachedLauncherPresets }
 
 private func launcherSettings() -> [Setting]? {
     if loadedLauncherSettings { return cachedLauncherSettings }
@@ -540,6 +582,7 @@ private func launcherSettings() -> [Setting]? {
         return nil
     }
     cachedLauncherSettings = file.settings
+    cachedLauncherPresets = file.presets ?? []
     return file.settings
 }
 
@@ -588,18 +631,18 @@ public func dmMacLauncher(_ showWindow: Int32) -> Int32 {
     guard let settings = launcherSettings(), !settings.isEmpty else { return 1 }
     PerfRun.settingsRows = { perfSettingsRows(settings) }   // the report names the settings as the test applied them
     if showWindow == 0 {
-        LauncherModel(settings).apply(persist: false)
+        LauncherModel(settings, presets: launcherPresets()).apply(persist: false)
         ModStore.applyEnv()
         return 1
     }
     if (UserDefaults.standard.object(forKey: "window.show") as? Bool) == false && !NSEvent.modifierFlags.contains(.option) {
         fputs("launcher: settings window off (hold Option at launch to show it)\n", stderr)
         guard SaveCheck.withoutWindow() else { return 0 }
-        LauncherModel(settings).apply(persist: false)
+        LauncherModel(settings, presets: launcherPresets()).apply(persist: false)
         ModStore.applyEnv()
         return 1
     }
-    let model = LauncherModel(settings)
+    let model = LauncherModel(settings, presets: launcherPresets())
     let app = NSApplication.shared, launcher = Launcher(model)
     app.setActivationPolicy(.regular)
     app.delegate = launcher

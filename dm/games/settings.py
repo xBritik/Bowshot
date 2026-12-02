@@ -68,6 +68,50 @@ def game_modules(folder):   # main and the NROs nro.tsv lists, the modules loade
     return [p for p in (folder / f'{n}.patched.bin' for n in names) if p.is_file()]
 
 
+def quality_presets(g, out):
+    """The game's Quality slider, from its presets.tsv (header there): [{name, note, values}] for the stops, in order, each keeping only the variables this list has.
+    The @default stop's values become the defaults of the rows it sets, @memory marks the stops a Mac starts on by its memory (from_memory_gb); the rows @advanced names lose their basic level, since the slider sets them. [] without the file,
+    or with fewer than two stops left. Mutates `out`"""
+    path = g.dir / 'presets.tsv'
+    if not path.is_file(): return []
+    rows_by_env, stops, default, advanced, memory = {s['env']: s for s in out}, [], None, [], {}
+    for n, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        if not line.strip() or line.startswith('#'): continue
+        c = line.split('\t')
+        if c[0] == '@default':
+            if len(c) != 2 or not c[1]: sys.exit(f'{path.name}:{n}: @default is followed by a stop name')
+            default = c[1]
+        elif c[0] == '@memory':
+            try: memory[c[1]] = float(c[2])
+            except (IndexError, ValueError): sys.exit(f'{path.name}:{n}: @memory is a stop name and the memory in GB')
+        elif c[0] == '@advanced': advanced = [v for v in c[1:] if v]
+        elif len(c) == 3:
+            values = {}
+            for pair in c[2].split(';'):
+                var, eq, v = pair.partition('=')
+                if not eq or not re.fullmatch(r'DM_[A-Z0-9_]+', var) or var in values: sys.exit(f'{path.name}:{n}: values are VAR=value;VAR=value, each variable once: {pair!r}')
+                s = rows_by_env.get(var)
+                if s is None: continue   # a row this game or platform does not have
+                ok = {'choice': lambda: v in [o[0] for o in s['options']], 'range': lambda: s['min'] - 1e-9 <= float(v) <= s['max'] + 1e-9,
+                      'toggle': lambda: v in (s['on'], s['off'])}[s['kind']]()
+                if not ok: sys.exit(f'{path.name}:{n}: {var}={v} is not a value its row offers')
+                values[var] = v
+            if values: stops.append({'name': c[0], 'note': c[1], 'values': values})
+        else: sys.exit(f'{path.name}:{n}: a stop is name, note and values, separated by tabs')
+    if len(stops) < 2: return []
+    names = [x['name'] for x in stops]
+    if len(set(names)) != len(names): sys.exit(f'{path.name}: stop names are unique')
+    if default is not None:
+        if default not in names: sys.exit(f'{path.name}: @default {default} is not a stop')
+        for var, v in next(x for x in stops if x['name'] == default)['values'].items(): rows_by_env[var]['default'] = v
+    for name, gb in memory.items():
+        if name not in names: sys.exit(f'{path.name}: @memory {name} is not a stop')
+        next(x for x in stops if x['name'] == name)['from_memory_gb'] = gb
+    for var in advanced:
+        if var in rows_by_env: rows_by_env[var].pop('level', None)
+    return stops
+
+
 def build(gid, patched, control, other_programs=()):
     platform = os.environ.get('SETTINGS_PLATFORM') or 'ios'
     if platform not in ('ios', 'mac'): sys.exit(f'SETTINGS_PLATFORM must be ios or mac: {platform}')
@@ -166,7 +210,8 @@ def build(gid, patched, control, other_programs=()):
             s.update(on=on_off[0], off=on_off[1], default=on_off[0] if s['default'] == '1' else on_off[1])   # the default as the value the variable takes
         else: sys.exit(f'settings.tsv:{n}: unknown kind {kind}')
         out.append(s)
-    return {'schema': SCHEMA, 'game': g.id, 'settings': out}
+    presets = quality_presets(g, out)
+    return {'schema': SCHEMA, 'game': g.id, 'settings': out, **({'presets': presets} if presets else {})}
 
 
 if __name__ == '__main__':

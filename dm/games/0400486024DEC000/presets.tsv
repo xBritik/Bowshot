@@ -1,0 +1,20 @@
+# The launcher's Quality slider for this game (dm/games/settings.py writes it into launcher.json as "presets"; the Mac window draws it, docs/frontends.md, Quality presets).
+# Five stops, from what a small Mac needs to the best picture, each one a configuration the 2026-12-01 and 2026-12-02 tests measured
+# (docs/perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md): first the memory (file mode, Texture Memory Saver), then what costs nothing (16x filtering and MetalFX on
+# the final image: 0.1 to 0.2 ms, so every stop has them), last what costs GPU time (the 720p and Native render scales, about 1 ms each). Frame rate stays a row of its own (30 fps: battery and heat).
+# Lines:
+#   @default<TAB>name        the stop the tested defaults are: its values become the defaults of the rows it sets
+#   @memory<TAB>name<TAB>GB  the stop the window starts on, until the player has played once, for a Mac with at least that much memory (the highest one that fits)
+#   @advanced<TAB>VAR...     rows that move under Advanced settings because the slider sets them (a row keeps its level otherwise)
+#   name<TAB>note<TAB>VAR=value;VAR=value   a stop: its name, the line under the slider, and the value each variable takes (a value the row offers; a variable no row has here is left out)
+# Measured as they are: stop 1 (g2b: 7.9 GB in the village), stop 2 (finalist c5 in default mode, Potato as lt0 plus the saver), stops 3 and 4 (c5, c1), stop 5 (c2). Not measured: any stop on a Mac
+# with 8 GB itself (a Mac with 18 GB under a memory cap and a ballast stood in for it).
+@default	Balanced
+@memory	Low Memory	0
+@memory	Balanced	12
+@advanced	DM_RENDER_SCALE	DM_DYNAMIC_RESOLUTION	DM_PRESENT_UPSCALE	DM_NVN_ANISO	DM_NVN_TEX_MIP_SKIP
+Low Memory	For a Mac with 8 GB: the game's memory is kept in files so it fits. Frames can be slower now and then.	DM_GUEST_FILE=1;DM_RENDER_SCALE=0.6666667;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
+Balanced	The tested default for a Mac with 16 GB: a sharp picture at 67 %, the smoothest frames.	DM_GUEST_FILE=0;DM_RENDER_SCALE=0.6666667;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
+Sharp	720p: a sharper picture for about 1 ms more GPU time.	DM_GUEST_FILE=0;DM_RENDER_SCALE=0.8888889;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
+Very Sharp	720p with full texture detail: a little sharper close up, about 0.3 GB more memory.	DM_GUEST_FILE=0;DM_RENDER_SCALE=0.8888889;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=0
+Best Picture	Native size and full texture detail: the sharpest picture, the most GPU time and memory (up to 14 GB).	DM_GUEST_FILE=0;DM_RENDER_SCALE=1.0;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=0
