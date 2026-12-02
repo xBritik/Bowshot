@@ -25,7 +25,7 @@ Leave the others at their defaults: Metal 4 pipelines on, game upscaler off, HDR
 |---|---|---|---|---|---|---|---|---|
 | c0 base (720p) | 13.88 / 9.78 / 9.66 | 21.16 / 18.66 / 18.88 | 7 / 1 / 1 | 13408 / 12696 / 13584 | 424 / 21 / 1357 | 22 / 23 / 20 | 70 / 110 / 427 | 0.80 |
 | c3 16x | 13.91 / 9.82 / 9.69 | 21.00 / 18.75 / 19.02 | 6 / 0 / 1 | 13379 / 12983 / 13589 | 364 / 322 / 1416 | 22 / 23 / 20 | -64 / -32 / 404 | 0.95 |
-| **c1 16x + MetalFX final (recommended)** | 13.77 / 9.87 / 9.66 | 21.07 / 18.22 / 18.77 | 7 / 1 / 1 | 13336 / 12765 / 13665 | 369 / 235 / 1143 | 23 / 22 / 20 | 79 / 472 / 490 | 1.82 |
+| **c1 16x + MetalFX final (recommended)** | 13.78 / 9.87 / 9.66 | 21.25 / 18.22 / 18.77 | 7 / 1 / 1 | 13100 / 12765 / 13665 | 296 / 235 / 1143 | 23 / 22 / 20 | 175 / 472 / 490 | 1.82 |
 | c5 c1 + Texture Memory Saver 512 | 13.87 / 9.82 / 9.67 | 20.06 / 18.63 / 18.80 | 6 / 0 / 0 | 12922 / 12613 / 13287 | 421 / 245 / 1268 | 25 / 27 / 21 | -56 / 0 / 191 | 1.61 |
 | c2 c1 at render scale 1.0 | 14.90 / 10.85 / 10.66 | 22.59 / 18.85 / 19.53 | 7 / 1 / 1 | 13187 / 13072 / 14158 | 326 / 311 / 1706 | 22 / 23 / 19 | 81 / -16 / 668 | 1.97 |
 
@@ -49,7 +49,8 @@ Every run ended well (status ok), every configuration held 56.5 to 58.5 fps in t
 - **HDR**: no measured gain; its picture is brighter by design and does not compare.
 - **The game's upscaler against MetalFX final**: slower and less sharp (detail 0.76).
 - **Render scale below 0.8889**: 0.6667 keeps 0.68 of the reference's detail and 0.5 keeps 0.60, for a GPU time 15 to 30 % lower; worth it only on a slower Mac.
-- **Full screen and 16:10**: nothing measurable in full screen on one run; the 16:10 picture costs 10 % less GPU but is not the same window, so it does not compare.
+- **Full screen**: 3 runs of c1 in full screen (`DM_FULLSCREEN=1`, same day as the finalists) give a p99 0.3 to 1.0 ms higher on every route (22.24 / 19.01 / 19.06 ms against 21.25 / 18.22 / 18.77), GPU p50 0.1 to 0.3 ms higher and no memory gain: not better than the window, so not a finalist (the single run that had shown 26.5 ms was not reproduced, the real difference is small).
+- **16:10**: the picture costs 10 % less GPU but is not the same window, so it does not compare.
 
 ## Frame Generation (60 fps, 30 fps, 30 fps with Frame Generation)
 
@@ -58,7 +59,7 @@ After the 30 fps pacing fix (`fd1ba26`; before it a "30 fps" test ran at 60 fps 
 ## Not measured, and limits
 
 - HDR picture quality, Frame Generation latency and artefacts, the real full-screen mode, and the picture-shape options other than 16:10.
-- The finalists' `c1 plain-run` runs were taken on 2026-12-01 and the others on 2026-12-02; `mediaanalysisd` and `trustd` used a core during the first day and were idle on the second. The three passes of c1 on the three routes agree with their neighbours within the noise.
+- The screening (19 configurations, 1 run each) and the Frame Generation runs were taken on 2026-12-01, with `mediaanalysisd` using a core; the finalists, `c1 plain-run` (redone) and the full-screen check on 2026-12-02, when it was idle. The base measured on both days agrees within 1 % on GPU, 4 % on p99 and 3 % on memory, and `c1 plain-run` redone the second day agrees with its first-day values (GPU 13.78 against 13.77 ms, p99 21.25 against 21.07 ms, peak 13.10 against 13.34 GB). Screening-only results (render scales, upscaler, HDR, frame buffering, encode thread, Metal 4, Frame Generation) were not redone because none of them can become a finalist.
 - `village-camera` GPU p50 was bimodal (8.5 or 14 ms) in single-run screening; with 3 runs every finalist sits at 9.7 to 10.7 ms, so that was not a setting effect. The cause of the bimodality is not looked into.
 - One Mac, one scene set (a plain, a gate and a village, in the evening), 3 runs; differences of 3 to 4 % are not significant, and the Mac power numbers vary by 5 W between identical runs, so they are used only for the 30 fps comparison where the difference is 10 W or more.
 - The scripts under `dm/tools/perf_battery/` hold absolute paths of this Mac (`/Users/leo/...`) and the battery's own state folder; they are the record of the procedure, not a general tool.
