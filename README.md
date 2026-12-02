@@ -54,16 +54,31 @@ Bowshot is a Mac app that builds the game **on your Mac, from your own game file
 
 ## What's new in 0.2.0
 
-- **A newer engine.** Bowshot now follows nxnative `1dae211a` and the Ocarina of Time work of kid-with-sword-remake up to L10.4: fewer draws thrown away while the game writes next to its textures, new render targets cleared inside the frame, the shader library mapped once, and the memory of a new area committed a few pools at a time. Ran through the performance test on an M3 Pro with 18 GB, three routes, without a crash or a GPU hang.
-- **Performance test and the best settings.** **Advanced settings, Run performance test...** (also ⇧⌘T) plays three fixed routes and writes a report. It was used to compare the launcher's settings: for the best picture at no cost choose **Render scale 720p, Anisotropic filtering 16x and MetalFX on the final image**; if the game runs short of memory add **Texture Memory Saver 512**. See [the report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md).
-- **Frame Generation** (experimental) shows a 30 fps game at 60 with MetalFX; it uses about 35 % less power than 60 fps. Its input delay and artefacts were not measured.
-- **Mods.** The settings window has a Mods section. Not yet checked in play with a real mod.
+Everything since 0.1.4, the last release.
+
+**Engine and speed**
+
+- **A newer engine.** Bowshot now follows nxnative `1dae211a` and the Ocarina of Time work of kid-with-sword-remake up to L10.4: a page the game writes next to its textures no longer makes every draw throw away its saved arguments, texture views are looked at again only when their own memory is written, and a new render target is cleared inside the frame. Ran through the performance test on an M3 Pro with 18 GB, three routes, without a crash or a GPU hang.
+- **Less memory work at area changes.** The packed shader library is mapped once and Metal gets slices of it; the memory of a new area is committed a few pools at a time, and loads can be read ahead in the background.
+- **Frame Generation** (experimental) shows a 30 fps game at 60 with MetalFX's frame interpolator. In the performance test it takes about 35 % less power than 60 fps. Its input delay and artefacts were not measured.
 - **Ultra Potato.** The Render scale slider goes down to 28 % of the game's own size, for a Mac short of memory or GPU time.
-- **A Mac with 8 GB can build the game.** Playing it needs 12 to 14 GB on an 18 GB Mac, so on 8 to 15 GB it swaps: use the lowest Render scale. Not tried on 8 GB.
+- **A Mac with 8 GB can build the game**, with fewer shader workers below 16 GB. Playing it needs about 12 to 14 GB on an 18 GB Mac, so on 8 to 15 GB it swaps ([which settings to choose](#which-settings-to-choose)). Not tried on 8 GB.
+
+**Tools for you**
+
+- **Performance test.** **Advanced settings, Run performance test...** (also ⇧⌘T) plays three fixed routes by itself from a copy of a reference save and opens a report with the frame rate, frame and GPU time and memory of each part, the settings and the Mac. Your own save is not touched. The routes need their reference saves in the app's support folder (`perf/saves`), which a build does not carry yet.
+- **Which settings to choose.** The test was used to compare the launcher's settings: see [the section below](#which-settings-to-choose) and [the report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md).
+- **Mods.** The settings window has a Mods section: import a `.zip` or a folder with a `romfs` folder, switch each mod on or off, order them and delete them. Not yet checked in play with a real mod.
+- **Mic Sensitivity.** A setting raises quiet humming and whistling to the ocarina's note gate.
+- **The done screen checks the app in Applications** against the one the build made, and a button replaces it when they differ.
+- **Pipeline lists are not sent anywhere.** nxnative's upload of the prewarm lists is not part of Bowshot.
+
+**Controllers, amiibo and cheats**
+
 - **Controller layout.** A new setting picks Nintendo Switch, Xbox or PlayStation face buttons. On the Mac, Automatic reads the connected controller when the game starts. The button icons in the game match the pad.
 - **Ocarina of Time on a PlayStation or Xbox pad.** The controller screens, the callout banners and the ocarina and key prompts are redrawn for the pad. The builder makes them from your own copy of the game. Made on the Mac, not yet checked in play.
 - **Amiibo.** An **Amiibo** menu in the menu bar lists the figures Ocarina of Time accepts. Turn on **System, Options, Use amiibo** in the game once, pick a figure, then scan it as usual; it changes while you play. The daily limit on the drops is lifted: the build makes that from your own copy of the game. Checked in play on the Mac.
-- **Cheats for Ocarina of Time.** A ready cheat set for this game: rupees, Deku Nuts, Bombchus, Bombs and Arrows that do not run out, and **No Damage** or **Refill Hearts** for the hearts. Copy it from [the game's note](dm/games/0400486024DEC000/README.md#cheats) into the cheats folder, then switch each on in the **Cheats** menu. Checked in play on the Mac; Deku Sticks and Deku Seeds were not tried.
+- **Cheats for Ocarina of Time.** A ready cheat set for this game: rupees, Deku Nuts, Bombchus, Bombs and Arrows that do not run out, and **No Damage** or **Refill Hearts** for the hearts. Copy it from [the game's note](dm/games/0400486024DEC000/README.md#cheats) into the cheats folder, then switch each on in the **Cheats** menu. Checked in play on the Mac; Deku Sticks and Deku Seeds were not tried. For cheat authors, `DM_CHEATS_SCAN` searches the running game's memory for a value without stopping it ([developer notes](docs/development.md#cheats)).
 
 Earlier highlights, from 0.1.4:
 
@@ -91,6 +106,7 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 - [What you need](#what-you-need)
 - [Install](#install)
 - [Play](#play)
+- [Which settings to choose](#which-settings-to-choose)
 - [If something goes wrong](#if-something-goes-wrong)
 - [Disk space](#disk-space)
 - [Keep it private](#keep-it-private)
@@ -133,6 +149,27 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 | **⌥ ⌘ I** | Show the memory the game uses |
 
 **For smooth play:** play in a window, keep it visible, close other apps, stay plugged in. Short stutters in a new area are normal. If it stutters, lower the **Render scale**.
+
+## Which settings to choose
+
+Measured with the performance test on an Apple M3 Pro with 18 GB, plugged in, in the game's own window, on Ocarina of Time (update v131072): 19 settings tried once, the best five three times each over three routes ([report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md), [how it was done](dm/tools/perf_battery/README.md)). The game's default Render scale is Potato; the tests started from 720p. Differences under 3 to 4 % are noise. **Nothing was tested on a Mac with less than 18 GB**, so the last column of advice is reasoning from these numbers, not a measurement.
+
+| You want | Choose | What the test showed |
+|---|---|---|
+| **The best picture** (Mac with 16 GB or more, nothing else open) | **Frame rate** 60, **Render scale** Native, **Upscaling** MetalFX, **Texture filtering** 16x | The sharpest picture of all. It costs 1 ms more GPU time and 1.5 ms more on the slowest frames than 720p, and the most memory: up to 14.2 GB, with the most swap. MetalFX on the finished picture over-sharpens a little at high-contrast edges |
+| **The best balance** (what to pick by default) | **Render scale** 720p, **Upscaling** MetalFX, **Texture filtering** 16x | Nearly as sharp (fine detail 1.82 against Native's 1.97, the plain 720p default is 0.80), the same GPU time, frame time and memory as the plain 720p default |
+| **The smoothest** | The balance above, plus **Texture Memory Saver** on | The fewest slow frames (99th percentile 20.1, 18.6 and 18.8 ms on the three routes) and the lowest memory. Every 720p setting held 60 fps; the gap between them is under 1.1 ms. Textures are slightly softer close up |
+| **A small Mac** (8 to 12 GB, MacBook Air) | **Render scale** Ultra Potato or Potato, **Texture Memory Saver** on, **Frame rate** 30, everything below off | See below |
+
+Leave these as they are: **Frame buffering** off (its slowest frames were 25 ms), **Metal 4 pipelines** on (off, the pipelines are rebuilt for 12 minutes at every start), **Encode thread** off (330 to 540 MiB more memory for no gain), **Game's upscaler** off (slower and less sharp than MetalFX), **HDR** off unless you want its brighter picture (it did not change speed). Full screen was no better than the window (a little slower).
+
+**For a small Mac.** The game used 12.6 to 14.2 GB on the 18 GB test Mac, so on 8 to 15 GB it relies on macOS swapping and can stutter or close itself. What the numbers say:
+
+- **Texture Memory Saver** lowers the game's peak by 300 to 500 MiB: the one setting that targets memory.
+- **A lower Render scale** saves GPU time, not much memory: at 50 % the GPU time fell by 16 % and the peak by 4 %. It helps a slow GPU, not a full memory.
+- **30 fps** takes about 17 W instead of 27 to 31 W for the whole Mac, so less heat and less throttling, at the cost of a 99th percentile frame time of 48 ms. **Frame Generation** brings it to 39 ms while showing 60 pictures a second, for about 19 W; its input delay and artefacts were not measured.
+- Close other apps, keep the Mac plugged in and keep free space on the disk (swap lives there).
+- Ultra Potato was not measured. Whether the game plays well on 8 GB was not tested; 16 GB is the lowest that was.
 
 ## If something goes wrong
 
