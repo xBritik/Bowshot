@@ -54,7 +54,7 @@ tex_dirty_upload	on
 # Handheld (1280x720 at the Render scale's 720p step): the mode measured at ~60 fps on a MacBook Air M5; docked outdoors is posterized on some Macs (issue #1653)
 op_mode	handheld
 # Bowshot: the launcher's Render scale, through nxnative's render-scale stub (patches.py render_scale, v131072). The slider is a fraction of the game's own 3D size
-# (1.0 = the game's own: 1440x810 handheld, 1920x1080 docked); eighteenths, so every step is a whole 16:9 size: 0.2778 = 400x225 (Ultra Potato, for a Mac that is short of memory or GPU;
+# (1.0 = the game's own: 1440x810 handheld, 1920x1080 docked); eighteenths, so every step is a whole 16:9 size: 0.2778 = 400x225 (Ultra Potato: not lighter than Potato in the 2026-12-02 tests;
 # kid-with-sword-remake L7.4), 0.6667 = 960x540 (Potato), 0.8889 = 1280x720 (720p), 1.0 = 1440x810. The default is Potato: the game needs 13 to 16 GB of memory at that scale already, and more as it rises
 render_base	1920x1080 1440x810
 render_scale	0.2777778:1.0:0.0555555556

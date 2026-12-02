@@ -2,12 +2,14 @@
 
 Measured on 2026-12-01 and 2026-12-02 with the Mac app's performance test ([the performance test in the Mac app](../development.md#the-performance-test-in-the-mac-app)), on an Apple M3 Pro, 18 GB, macOS 26.6, always on AC power, screen awake, with the build of branch `feature/mac-recovery` that includes the 30 fps pacing fix under the deterministic clock (`fd1ba26`). The question: which launcher configuration gives the best picture while avoiding slowdowns and the memory saturation that crashes the game (the `DM_MEM_CAP_GB` watchdog, 16 in these tests). Tables and crops are in `2026-12-02-ocarina-of-time-best-settings/data/`; the scripts that ran the battery are in `dm/tools/perf/battery/`.
 
+> **Update, 2 December afternoon.** This report is about the default memory mode. The `DM_GUEST_FILE=1` switch (file mode) halves the game's counted memory (13 GB to 6.6 to 8.8 GB), keeps the Mac's memory pressure normal and lets the game run under an 8 GB memory cap, which the default mode does not; the memory ranking below does not apply to it. [The tests and the ladder of settings](2026-12-02-ocarina-of-time-tests-and-settings-ladder.md) measure each step in file mode.
+
 ## Answer
 
 | Use | Configuration | Why |
 |---|---|---|
 | **Default (recommended)** | 60 fps, render scale 0.8889 (720p), Anisotropic filtering 16x, Final image upscaling = MetalFX (`DM_RENDER_SCALE=0.8888889 DM_NVN_ANISO=16 DM_PRESENT_UPSCALE=metalfx`) | Sharper than the base at no measurable cost: same GPU time, same frame time, same memory |
-| Mac with other heavy apps open, or crashes from memory | Same, plus Texture Memory Saver 512 (`DM_NVN_TEX_MIP_SKIP=512`) | 300 to 500 MiB lower peak and the best free-memory floor (21 to 27 %), at a visibly lower texture detail than the default |
+| Mac with other heavy apps open, or crashes from memory | Same, plus Texture Memory Saver 512 (`DM_NVN_TEX_MIP_SKIP=512`) | 150 to 600 MiB lower peak and the best free-memory floor (21 to 27 %), at a visibly lower texture detail than the default |
 | Best picture, Mac otherwise idle | Render scale 1.0 (1440x810) with the same filtering and upscaling | Sharpest picture, but +1.5 ms p99 on running, the highest memory (14.2 GB peak over the village) and the largest swap growth |
 
 Leave the others at their defaults: Metal 4 pipelines on, game upscaler off, HDR off, frame buffering off, encode thread off, window mode.
