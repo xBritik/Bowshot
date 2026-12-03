@@ -36,6 +36,9 @@ int dm_players_reported(void);   // the players the game sees: player 1 and each
 void dm_motion_set(int player, const float acc[3], const float rot[3]);
 void dm_motion_set_switch(int player, const float acc[3], const float rot[3]);   // player 0 only: the phone's own sensors in the Switch frame, kept separate; DM_MOTION_AXES does not apply
 void dm_motion_clear(int player);   // clears GameController motion; another fresh source can take over
+// Player 1's right stick drives the six-axis sensor while enabled. Changing the mode resets its pose to level.
+int dm_stick_motion_enabled(void);
+void dm_stick_motion_set(int enabled);
 // Passive controller HID, already in the Switch frame (G, rad/s). sample_ns is the sample's host now_ns() time, not the packet's arrival; stale / reordered samples are ignored.
 // Kept separate from GameController and the phone; used while GameController supplies no fresh motion for that player. DM_MOTION_AXES / ACC_SIGN apply only to GameController.
 void dm_motion_set_hid(int player, const float acc[3], const float rot[3], uint64_t sample_ns);
@@ -58,6 +61,7 @@ uint32_t dm_player_npad(int player);  // the npad id the game reads player p + 1
 // out of focus does, and presses made meanwhile are dropped when the hold ends. dm_input_peek reads what the applet sees: every path ORed (any controller drives it), each stick
 // axis the most deflected one, plus the presses since the last peek (a tap between two peeks is reported once). Any thread
 void dm_input_hold(int on);
+long dm_input_startup_hold_left(void);   // hle_hid.c: frames of the hold after start left (mods on, the profile's mod_input_hold); 0 when none
 void dm_input_peek(uint64_t *buttons, int32_t axes[4]);
 
 // Optional diagnostic DM_HID_RECEIPT_LOG=<writable JSONL path>: received samples of real GetNpadState returns.

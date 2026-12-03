@@ -144,7 +144,7 @@ int main(void) { @autoreleasepool {
     MTLTextureSwizzleChannels sw = MTLTextureSwizzleChannelsMake(MTLTextureSwizzleBlue, MTLTextureSwizzleGreen, MTLTextureSwizzleRed, MTLTextureSwizzleAlpha);
     id<MTLTexture> view = [root newTextureViewWithPixelFormat:root.pixelFormat textureType:MTLTextureType2DArray levels:NSMakeRange(1, 2) slices:NSMakeRange(2, 2) swizzle:sw];
     os_unfair_lock_lock(&g_rmu);
-    g_treg = calloc(NTID, sizeof *g_treg); g_ntreg = NTID;
+    g_treg = aligned_alloc(_Alignof(treg_t), NTID * sizeof *g_treg); memset(g_treg, 0, NTID * sizeof *g_treg); g_ntreg = NTID;   // treg_t is cache-line aligned (L10.4)
     uint64_t rid = 0, rid2 = 0;
     id<MTLTexture> fit = tex_fit(TID, view, MTLTextureType2D, &rid);   // a shader that declares 2D reads the 2D array's first layer
     id<MTLTexture> again = tex_fit(TID, view, MTLTextureType2D, &rid2);

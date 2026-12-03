@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import AppKit
+import IOKit.ps
 import SwiftUI
 
 // The four screens of the builder, in order: the tools it needs, the game folder, the build, the finished app
@@ -50,13 +51,42 @@ final class BuilderModel: ObservableObject {
     var setupProcess: Process?
 
     // MARK: Game folder
-    @Published var folder = "" { didSet { if folder != oldValue { forecast = []; forecastTime = nil; refreshForecast() } } }
+    @Published var folder = "" { didSet { if folder != oldValue { forecast = []; forecastTime = nil; refreshForecast(); refreshDisk() } } }
     @Published var forecastTime: String?                 // "This build takes about ...", from the forecast
+
+    // MARK: Power and disk (read from the system; none of it asks the player for a permission)
+    static let neededBytes: Int64 = 60_000_000_000       // the free space a build is told to ask for, on the Game screen
+    @Published var onBattery = false                     // the Mac runs on its battery: a build of hours should not
+    @Published var diskFree: Int64?                      // free space on the game folder's disk, counting what macOS can free by itself
+    @Published var diskName = ""
+    var diskLow: Bool { diskFree.map { $0 < Self.neededBytes } ?? false }
+    var diskFreeText: String { diskFree.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "" }
+
+    static func isOnBattery() -> Bool {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let kind = IOPSGetProvidingPowerSourceType(info) else { return false }
+        return (kind.takeUnretainedValue() as NSString).isEqual(to: kIOPSBatteryPowerValue)
+    }
+
+    func refreshPower() { let now = Self.isOnBattery(); if now != onBattery { onBattery = now } }
+
+    func refreshDisk() {
+        guard !folder.isEmpty, let v = try? URL(fileURLWithPath: folder).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeNameKey]) else { diskFree = nil; diskName = ""; return }
+        let free = v.volumeAvailableCapacityForImportantUsage
+        if free != diskFree { diskFree = free }
+        diskName = v.volumeName ?? ""
+    }
     @Published var forecast: [ForecastRow] = []          // what the next build reuses and makes again, read from the folder before it starts
     var forecastFolder = ""                              // the folder the forecast in flight was asked for
 
     // MARK: Updates
     @Published var update: UpdateCheck.Release?          // a Bowshot newer than this one, from the update check (the banner over the screens)
+
+    @Published var updater: UpdaterModel?                // the update window (a sheet) while the player is updating
+    /// Opens the update window for a release; only when no build runs (the new Bowshot would have to wait for it) and the release has a zip to install
+    func beginUpdate(_ release: UpdateCheck.Release) { if !busy, release.zip != nil, release.sums != nil { updater = UpdaterModel(release: release) } }
+    /// After the update: the sheet goes first (a terminate request is not answered while a sheet is open), then this copy quits
+    func quitForUpdate() { updater = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) } }
+    var canUpdate: Bool { !busy && update?.zip != nil && update?.sums != nil }
 
     // The automatic check, at most once a day (UpdateCheck.automaticCheck); the menu's "Check for Updates…" asks at once and answers in an alert
     func checkForUpdates() {
@@ -78,7 +108,11 @@ final class BuilderModel: ObservableObject {
     @Published var stages: [StageRow] = []               // every step the engine ran or reused, in order
     @Published var notices: [String] = []                // why a long step is made again (the engine's shaders_stale event)
     @Published var freed = ""                            // "13.7 GB of files this build did not use", from bowshot_build.sh's FREED: line
+    @Published var stopping = false                      // Stop Build was confirmed and the build's processes are being ended
+    @Published var reportCopied = false                  // the failure report is on the clipboard (the button says so for a few seconds)
     let log = NSTextStorage()                            // shared by the log views of the setup and build screens
+    var stageEta: Double?                                // the running step's own estimate, in seconds (the engine's eta)
+    var awake: NSObjectProtocol?                         // while a build runs, the Mac does not go to sleep on its own
 
     var process: Process?
     var output: URL?
@@ -121,18 +155,18 @@ final class BuilderModel: ObservableObject {
     func row(_ r: Requirement) -> RequirementRow {
         switch r {
         case .memory:
-            return RequirementRow(ok: memoryOK, title: "Memory", detail: memoryOK ? (detail("memory").isEmpty ? "This Mac has enough memory." : detail("memory")) : detail("memory"), button: nil, enabled: false)
+            return RequirementRow(ok: memoryOK, title: "Memory", detail: memoryOK ? (detail("memory").isEmpty ? "Enough to build the game." : detail("memory")) : detail("memory"), button: nil, enabled: false)
         case .xcode:
             let s = state("xcode")
             let button = s == "manual" ? "Open App Store" : s == "select" ? "Select Xcode…" : s == "firstlaunch" ? "Open Xcode" : nil
             return RequirementRow(ok: xcodeOK, title: "Xcode", detail: xcodeOK ? detail("xcode") : detail("xcode"), button: xcodeOK ? nil : button, enabled: setupBusy == nil)
         case .metal:
             let ok = state("metal") == "ok"
-            return RequirementRow(ok: ok, title: "Metal Toolchain", detail: ok ? "Apple's graphics compiler is installed." : "Apple's graphics compiler, a download of a few GB.", button: ok ? nil : "Install", enabled: xcodeOK && setupBusy == nil)
+            return RequirementRow(ok: ok, title: "Metal Toolchain", detail: ok ? "Installed" : "A download of a few GB.", button: ok ? nil : "Install", enabled: xcodeOK && setupBusy == nil)
         case .tools:
             let miss = toolsMissing
-            let failed = setupFailed == "tools" && !miss.isEmpty ? " The last try failed: open the log below for the reason." : ""
-            return RequirementRow(ok: miss.isEmpty, title: "Build tools", detail: miss.isEmpty ? "uv, zstd and glslang are installed." : "To install: \(miss.joined(separator: ", ")). They go in Bowshot's own folder.\(failed)", button: miss.isEmpty ? nil : "Install", enabled: xcodeOK && setupBusy == nil)
+            let failed = setupFailed == "tools" && !miss.isEmpty ? " The last try failed: see the log." : ""
+            return RequirementRow(ok: miss.isEmpty, title: "Build tools", detail: miss.isEmpty ? "Installed" : "Missing: \(miss.joined(separator: ", ")).\(failed)", button: miss.isEmpty ? nil : "Install", enabled: xcodeOK && setupBusy == nil)
         }
     }
 
@@ -316,13 +350,34 @@ final class BuilderModel: ObservableObject {
     }
 
     // About how long is left, from the engine's estimate in seconds
-    func left(_ eta: Double) -> String {
+    func left(_ eta: Double, about: Bool = true) -> String {
         if eta < 60 { return "less than a minute left" }
         let m = Int((eta / 60).rounded())
-        return m < 60 ? "about \(m) min left" : "about \(m / 60) h \(String(format: "%02d", m % 60)) min left"
+        return (about ? "about " : "") + (m < 60 ? "\(m) min left" : "\(m / 60) h \(String(format: "%02d", m % 60)) min left")
     }
 
-    func newStep() { stepStart = Date(); lastBeat = stepStart; curFrac = 0; countText = "" }
+    func newStep() { stepStart = Date(); lastBeat = stepStart; curFrac = 0; countText = ""; stageEta = nil }
+
+    // MARK: Dock: a bar on the app's icon while a build runs, and a badge and one bounce when it ends. None of it needs a permission (a notification would)
+    func updateDock() {
+        let tile = NSApp.dockTile
+        if building {
+            if !(tile.contentView is DockProgress) { tile.contentView = DockProgress(frame: NSRect(x: 0, y: 0, width: 128, height: 128)) }
+            (tile.contentView as? DockProgress)?.fraction = fraction
+            tile.badgeLabel = nil
+        } else {
+            tile.contentView = nil
+        }
+        tile.display()
+    }
+
+    func endDock(_ badge: String) {
+        building = false; updateDock()
+        NSApp.dockTile.badgeLabel = badge
+        if !NSApp.isActive { NSApp.requestUserAttention(.criticalRequest) }   // the icon bounces until the player comes back
+    }
+
+    func clearDockBadge() { if !building { NSApp.dockTile.badgeLabel = nil } }
 
     // The whole build's progress: the stages done, plus the share of the current one (the game app is the last stage, made of the engine's own stages)
     func updateFraction() {
@@ -330,6 +385,7 @@ final class BuilderModel: ObservableObject {
         var sub = curFrac
         if appPart { sub = inner.n > 0 ? (Double(inner.k - 1) + curFrac) / Double(inner.n) : 0 }
         fraction = min((Double(stage.k - 1) + sub) / Double(stage.n), 0.999)
+        updateDock()
     }
 
     func showStage() {
@@ -378,7 +434,7 @@ final class BuilderModel: ObservableObject {
                 parts.append("\(nf.string(from: NSNumber(value: Int(d))) ?? "")/\(nf.string(from: NSNumber(value: Int(t))) ?? "") \(e["unit"] as? String ?? "")")
             }
             if let note = e["note"] as? String, !note.isEmpty { parts.append(note) }
-            if let eta = e["eta"] as? Double { parts.append(left(eta)) }
+            if let eta = e["eta"] as? Double { parts.append(left(eta)); stageEta = eta }
             countText = parts.joined(separator: " · ")
             showStage()
         case "stage_end":
@@ -414,6 +470,7 @@ final class BuilderModel: ObservableObject {
     func tick() {
         guard process != nil else { return }
         elapsed = Date().timeIntervalSince(buildStart)
+        refreshPower()
         if stage.k > 0, Date().timeIntervalSince(lastBeat) >= 60 {
             appendLine("  … \(stage.name) still running, \(clock(Date().timeIntervalSince(stepStart))) in this step" + (countText.isEmpty ? "" : " (\(countText))"))
         }
@@ -428,7 +485,56 @@ final class BuilderModel: ObservableObject {
     // MARK: - Build
 
     var appURL: URL? { readyPath.map { URL(fileURLWithPath: $0) } ?? output?.appendingPathComponent("Ocarina of Time.app") }
-    var inApplications: Bool { appURL?.deletingLastPathComponent().path == "/Applications" }
+    // MARK: Applications
+    // Is the game in Applications the one this build made? Compared by content (the files of Contents/MacOS), so an older build, another title or a half-copied app is "different"
+    enum InstallState { case unknown, current, different, absent }
+    @Published var installState = InstallState.unknown
+    @Published var installNote = ""      // why the last replace did not work: the install script's NOTE line
+    @Published var installing = false
+    static let installedApp = URL(fileURLWithPath: ProcessInfo.processInfo.environment["BOWSHOT_INSTALL_DIR"] ?? "/Applications").appendingPathComponent("Ocarina of Time.app")   // BOWSHOT_INSTALL_DIR is for tests, as in bowshot_install.sh
+    var builtApp: URL? { output?.appendingPathComponent("Ocarina of Time.app") }   // the one this build made: Open Game opens it, whatever Applications holds
+    var builtFolderText: String { (output.map { $0.path } ?? "the Bowshot-build folder" as String).replacingOccurrences(of: NSHomeDirectory(), with: "~") }
+
+    var doneSubtitle: String {
+        switch installState {
+        case .current: return "Ocarina of Time.app is in your Applications folder (and in the Bowshot-build folder, inside your game folder, at no extra space)."
+        case .different: return "The Ocarina of Time.app in your Applications folder is not the one you just built. The one you just built is in \(builtFolderText)."
+        case .absent, .unknown: return "Ocarina of Time.app is in the Bowshot-build folder, inside your game folder."
+        }
+    }
+
+    private func macOSFiles(_ app: URL) -> [String]? {
+        guard FileManager.default.fileExists(atPath: app.appendingPathComponent("Contents/Info.plist").path),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: app.appendingPathComponent("Contents/MacOS").path), !names.isEmpty else { return nil }
+        return names.sorted()
+    }
+
+    func checkInstall() {
+        guard let built = builtApp, let files = macOSFiles(built) else { installState = .unknown; return }
+        let inst = Self.installedApp
+        guard FileManager.default.fileExists(atPath: inst.path) else { installState = .absent; return }
+        let same = macOSFiles(inst) == files && files.allSatisfy {
+            FileManager.default.contentsEqual(atPath: built.appendingPathComponent("Contents/MacOS/\($0)").path, andPath: inst.appendingPathComponent("Contents/MacOS/\($0)").path)
+        }
+        installState = same ? .current : .different
+    }
+
+    // Put the built app into Applications again (scripts/bowshot_install.sh replaces an app of the same title that is not running); when it cannot, the note says why
+    func replaceInApplications() {
+        guard !installing, let built = builtApp, let script = Bundle.main.resourceURL?.appendingPathComponent("engine/scripts/bowshot_install.sh"), FileManager.default.fileExists(atPath: script.path) else { return }
+        installing = true; installNote = ""
+        DispatchQueue.global().async {
+            let task = Process(); task.executableURL = URL(fileURLWithPath: "/bin/bash"); task.arguments = [script.path, built.path]
+            let pipe = Pipe(); task.standardOutput = pipe; task.standardError = pipe
+            var text = ""
+            do { try task.run(); text = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""; task.waitUntilExit() } catch { text = "NOTE: The install could not start." }
+            let note = text.components(separatedBy: "\n").last { $0.hasPrefix("NOTE: ") }.map { String($0.dropFirst(6)) } ?? ""
+            DispatchQueue.main.async {
+                self.installing = false; self.checkInstall()
+                self.installNote = self.installState == .current ? "" : (note.isEmpty ? "The app in Applications is still not the one you just built." : note)
+            }
+        }
+    }
 
     func startBuild() {
         guard process == nil, setupProcess == nil, setupReady, folderProblem == nil else { return }
@@ -459,7 +565,9 @@ final class BuilderModel: ObservableObject {
         stageTitle = "Starting…"; stageIndex = ""; stageDetail = ""; fraction = 0; elapsed = 0; failed = false; failure = ""
         buildStart = Date(); lastBeat = buildStart; stepStart = buildStart
         do {
-            try task.run(); process = task; building = true; step = .build
+            try task.run(); process = task; building = true; stopping = false; step = .build
+            awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Building the game")   // no idle sleep (the screen can still turn off), no App Nap
+            refreshPower(); updateDock()
             ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
         } catch { fail("Could not start the builder: \(error.localizedDescription)") }
     }
@@ -489,7 +597,19 @@ final class BuilderModel: ObservableObject {
     func stopBuild() {
         guard let task = process else { return }
         cancelled = true
-        let pids = descendants(of: task.processIdentifier) + [task.processIdentifier]
+        terminateTree(of: task.processIdentifier)
+    }
+
+    /// The Stop Build button: the same, off the main thread so the window keeps answering during the wait; buildEnded runs when the script exits
+    func stopBuildFromButton() {
+        guard let task = process, !stopping else { return }
+        cancelled = true; stopping = true
+        let pid = task.processIdentifier
+        DispatchQueue.global().async { [weak self] in self?.terminateTree(of: pid) }
+    }
+
+    private func terminateTree(of root: pid_t) {
+        let pids = descendants(of: root) + [root]
         for pid in pids.reversed() { kill(pid, SIGTERM) }
         let deadline = Date().addingTimeInterval(8)
         while Date() < deadline && pids.contains(where: { kill($0, 0) == 0 }) { usleep(100_000) }
@@ -497,7 +617,9 @@ final class BuilderModel: ObservableObject {
     }
 
     func buildEnded(status: Int32) {
-        process = nil; building = false
+        process = nil; building = false; stopping = false
+        if let a = awake { ProcessInfo.processInfo.endActivity(a); awake = nil }
+        updateDock()
         ticker?.invalidate(); ticker = nil
         append("", flush: true)
         elapsed = Date().timeIntervalSince(buildStart)
@@ -515,8 +637,10 @@ final class BuilderModel: ObservableObject {
             fraction = 1; finishedIn = elapsed
             step = .done
             playDone()
+            endDock("Done")
         } else {
             failed = true
+            endDock("!")
             if let i = stages.indices.last, stages[i].state == .running { stages[i].state = .failed }
             if let r = lastWarning, NSMaxRange(r) <= log.length {   // the engine's reason, shown in red
                 log.addAttribute(.foregroundColor, value: NSColor.systemRed, range: r)
@@ -528,8 +652,82 @@ final class BuilderModel: ObservableObject {
         }
     }
 
+    // MARK: - After a failure
+
+    /// A way forward for the failures that have one, read from the engine's message: nil for the others (the log and the report are then the way)
+    var advice: (text: String, button: String, go: () -> Void)? {
+        let t = failure.lowercased()
+        if t.contains("xcode") || t.contains("metal toolchain") || t.contains("xcrun") {
+            return ("The message names a build tool. Check that Xcode and the Metal Toolchain are installed and selected.", "Check Your Mac", { [weak self] in self?.failed = false; self?.failure = ""; self?.step = .setup; self?.refreshSetup() })
+        }
+        if t.contains("no space left") || t.contains("disk full") || t.contains("not enough space") || t.contains("free space") {
+            return ("The message is about disk space. Free some space, or choose a game folder on a disk with more.", "Choose Another Folder", { [weak self] in self?.buildAgain(); self?.refreshDisk() })
+        }
+        return nil
+    }
+
+    private static func machineModel() -> String {
+        var size = 0; sysctlbyname("hw.model", nil, &size, nil, 0)
+        guard size > 0 else { return "unknown Mac" }
+        var buf = [CChar](repeating: 0, count: size); sysctlbyname("hw.model", &buf, &size, nil, 0)
+        return String(cString: buf)
+    }
+
+    /// What a bug report needs and nothing private: the versions, the Mac, the step, the message and the end of the log, with the home folder and the game folder named by a placeholder
+    var report: String {
+        func clean(_ s: String) -> String {
+            var out = s
+            if !folder.isEmpty { out = out.replacingOccurrences(of: folder, with: "<game folder>") }
+            return out.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+        }
+        let version = (Bundle.main.object(forInfoDictionaryKey: "BowshotVersion") as? String) ?? "unknown"
+        let gb = Int((Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824).rounded())
+        let tail = log.string.split(separator: "\n", omittingEmptySubsequences: true).suffix(30).map { clean(String($0)) }.joined(separator: "\n")
+        return """
+        Bowshot \(version)
+        macOS \(ProcessInfo.processInfo.operatingSystemVersionString)
+        Mac: \(Self.machineModel()), \(gb) GB memory, \(diskFreeText.isEmpty ? "free space unknown" : diskFreeText + " free")
+        Step: \(stageIndex.isEmpty ? "before the first step" : stageIndex + ", " + stageTitle)
+        Problem: \(clean(failure))
+
+        Last lines of the log:
+        \(tail)
+        """
+    }
+
+    func copyReport() {
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(report, forType: .string)
+        reportCopied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.reportCopied = false }
+    }
+
+    /// Opens a new issue and leaves the report on the clipboard. Nothing is put in the address: the player reads the report and pastes it
+    func reportOnGitHub() {
+        copyReport()
+        if let url = URL(string: "https://github.com/xBritik/Bowshot/issues/new") { NSWorkspace.shared.open(url) }
+    }
+
+    /// The pane where "Open Anyway" is, for the first time the game is opened
+    func openPrivacySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension") { NSWorkspace.shared.open(url) }
+    }
+
     func showOutput() { if let url = output { NSWorkspace.shared.open(url) } }
-    func showApp() { if let url = appURL, FileManager.default.fileExists(atPath: url.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) } else { showOutput() } }
-    func openGame() { if let url = appURL { NSWorkspace.shared.open(url) } }
+    func showApp() { if let url = builtApp ?? appURL, FileManager.default.fileExists(atPath: url.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) } else { showOutput() } }
+    func openGame() { if let url = builtApp.flatMap({ FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }) ?? appURL { NSWorkspace.shared.open(url) } }   // the app this build made, even when Applications holds another
     func buildAgain() { failed = false; failure = ""; step = .game }
+}
+
+// The app's icon with a progress bar over its foot, drawn in the Dock tile while a build runs
+final class DockProgress: NSView {
+    var fraction: Double = 0 { didSet { needsDisplay = true } }
+    override func draw(_ dirtyRect: NSRect) {
+        NSApp.applicationIconImage.draw(in: bounds)
+        let bar = NSRect(x: bounds.width * 0.1, y: bounds.height * 0.06, width: bounds.width * 0.8, height: bounds.height * 0.09)
+        NSColor.black.withAlphaComponent(0.55).setFill()
+        NSBezierPath(roundedRect: bar, xRadius: bar.height / 2, yRadius: bar.height / 2).fill()
+        var done = bar; done.size.width = max(bar.height, bar.width * CGFloat(min(max(fraction, 0), 1)))
+        NSColor.controlAccentColor.setFill()
+        NSBezierPath(roundedRect: done, xRadius: done.height / 2, yRadius: done.height / 2).fill()
+    }
 }

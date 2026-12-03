@@ -78,21 +78,23 @@ int main(void) { @autoreleasepool {
         printf("t_rt_recycle (off): %d checks, %d failed\n", checks, failed); return failed != 0;
     }
     __weak id<MTLHeap> first_heap;
+    __weak id<MTLTexture> first_tex;
     {
         tex_t a = target(&pool, 95001, 0, 640, 360); mtl_tex_init(&a);
         id<MTLTexture> ta = tex_mtl(&a);
         CHECK(ta && ta.heap && ta.width == 640 && ta.height == 360, "a GPU-only pool's target is placed in a heap of its own, at its own size");
-        CHECK(resident(ta.heap) && !resident(ta), "its heap is what the residency set holds");
+        CHECK(resident(ta.heap) && resident(ta), "both the placed texture and its heap are resident");
         CHECK(g_rh_made == 1 && g_rh_reused == 0, "a new heap is counted as made");
         MTLSizeAndAlign need = [g_dev heapTextureSizeAndAlignWithDescriptor:tex_desc(&a, 0)];
         CHECK(ta.heap.size >= need.size + need.size / 8, "the heap is made an eighth larger than its first target");
         fill(ta, 0x5a);
-        first_heap = ta.heap;
+        first_heap = ta.heap; first_tex = ta;
         ta = nil; mtl_tex_release(&a); mtl_alias_drop_pool(&pool);   // the pool goes: the sharing table lets its texture go (deferred)
         settle();
     }
     CHECK(first_heap && waiting() == 1, "once its texture is freed the heap waits");
-    CHECK(first_heap && resident(first_heap), "and stays resident while it waits");
+    CHECK(!first_tex || !resident(first_tex), "the retired placed texture leaves the residency set");
+    CHECK(first_heap && resident(first_heap), "and its heap stays resident while it waits");
     {
         tex_t b = target(&pool, 95002, 8 << 20, 632, 356); mtl_tex_init(&b);   // another place, a slightly smaller size
         id<MTLTexture> tb = tex_mtl(&b);
@@ -122,11 +124,37 @@ int main(void) { @autoreleasepool {
         CHECK(tex_mtl(&g) && !tex_mtl(&g).heap, "a block-compressed texture (an asset, never rendered to) keeps its own allocation");
         mtl_tex_release(&e); mtl_tex_release(&f); mtl_tex_release(&g); mtl_alias_drop_pool(&cpu); mtl_alias_drop_pool(&pool); settle();
     }
-    unsigned before = waiting();
+    {   // memory pressure (mem_pressure_event, mem_trim): a warn does nothing on the Mac, a critical frees every waiting heap at the next submission's start, however fresh,
+        // and the idle upload slots' staging blocks
+        tex_t g = target(&pool, 95007, 0, 640, 360); mtl_tex_init(&g); id<MTLTexture> tg = tex_mtl(&g);
+        __weak id<MTLHeap> gh = tg.heap; tg = nil; mtl_tex_release(&g); mtl_alias_drop_pool(&pool); settle();
+        unsigned w0 = waiting(); uint64_t t0 = g_rh_trimmed;
+        CHECK(w0 == 3, "three heaps wait, one of them just freed (its target took a waiting heap and gave it back)");
+        size_t off; up_begin(); (void)up_alloc(1 << 20, &off); up_flush(); mtl_sub_commit(); mtl_drain(); dispatch_sync(g_feedback_q, ^{});   // a slot's staging block, its batch done
+        int slot_blocks = 0; for (int i = 0; i < 3; i++) slot_blocks += g_up_slot_blk[i] != nil;
+        CHECK(slot_blocks >= 1, "an upload slot keeps its staging block");
+        mem_pressure_event(1); mtl_sub_begin();
+        CHECK(TARGET_OS_IPHONE || waiting() == w0, "a warn leaves the Mac's waiting heaps alone");
+        mtl_sub_commit(); mtl_drain(); mem_pressure_event(2); mtl_sub_begin();
+        slot_blocks = 0; for (int i = 0; i < 3; i++) slot_blocks += g_up_slot_blk[i] != nil;
+        CHECK(waiting() == 0 && g_rh_trimmed == t0 + w0 && g_rh_bytes == 0, "a critical frees every waiting heap at the next submission's start");
+        CHECK(!gh || !resident(gh), "the fresh heap leaves the residency set too");
+        CHECK(slot_blocks == 0, "the idle upload slots give back their staging blocks");
+        CHECK(atomic_load(&g_mp_trims) == 1 && atomic_load(&g_mp_n[2]) == 1, "the trim is counted");
+        mtl_sub_commit(); mtl_drain(); mtl_sub_begin();
+    }
+    {   // the heaps of the checks below again
+        tex_t h[3]; unsigned hw[3] = {640, 1280, 160}, hh[3] = {360, 720, 90};
+        for (int i = 0; i < 3; i++) { h[i] = target(&pool, 95020 + i, (uint64_t)i << 23, hw[i], hh[i]); mtl_tex_init(&h[i]); (void)tex_mtl(&h[i]); }
+        for (int i = 0; i < 3; i++) mtl_tex_release(&h[i]);
+        mtl_alias_drop_pool(&pool); settle();
+        first_heap = nil;
+    }
+    unsigned before = waiting(); uint64_t trimmed0 = g_rh_trimmed;
     CHECK(before == 3, "three heaps wait");
     os_unfair_lock_lock(&g_rh_lk); for (unsigned i = 0; i < g_rh_n; i++) g_rh[i].t -= RH_IDLE_NS; os_unfair_lock_unlock(&g_rh_lk);
     mtl_sub_commit(); mtl_drain(); mtl_sub_begin();   // rh_trim
-    CHECK(waiting() == 0 && g_rh_trimmed == before && g_rh_bytes == 0, "heaps that waited too long are freed when a submission begins");
+    CHECK(waiting() == 0 && g_rh_trimmed == trimmed0 + before && g_rh_bytes == 0, "heaps that waited too long are freed when a submission begins");
     CHECK(!first_heap || !resident(first_heap), "and leave the residency set");
     {   // a same-pass feedback snapshot is placed in recycled memory, and its heap waits once the snapshot goes
         int fresh = 0; uint64_t made = g_rh_made; fb_cache_t *e = fb_snap(95007, 0, 0, MTLPixelFormatRGBA16Float, 640, 360, 1, &fresh);
@@ -171,6 +199,42 @@ int main(void) { @autoreleasepool {
         id<MTLTexture> tbig = tex_mtl(&big); MTLSizeAndAlign nb = [g_dev heapTextureSizeAndAlignWithDescriptor:tex_desc(&big, 0)];
         CHECK(tbig && tbig.heap && tbig.heap.size >= nb.size && tbig.heap.size <= nb.size + RH_SLACK + 65536, "a large target's new heap is at most RH_SLACK larger than it");
         tbig = nil; mtl_tex_release(&big); mtl_alias_drop_pool(&pool); settle();
+    }
+    {   // the [rtnew] census (rtn_note): counts, keys made before, pools, offsets and sizes, and a new window after 300 frames
+        memset(&g_rtn, 0, sizeof g_rtn); memset(g_rtn_seen, 0, sizeof g_rtn_seen); g_rtn_seen_n = 0;
+        tex_t a = target(&pool, 95030, 0, 256, 128), b = target(&pool, 95031, 1 << 20, 256, 128);
+        id<MTLTexture> m = [g_dev newTextureWithDescriptor:tex_desc(&a, 0)];
+        atomic_store(&g_cur_frame, 1000);
+        rtn_time tm = {.desc = 1000, .make = 2000, .res = 300, .fill = 4000, .pub = 50, .all = 7350, .from_rh = 1, .fill_k = 3};
+        rtn_note(&a, m, tm); rtn_note(&b, m, tm); rtn_note(&a, m, tm);
+        CHECK(g_rtn.n == 3 && g_rtn.again == 1, "rtnew: three made, one a key made before");
+        CHECK(g_rtn.npool == 1 && g_rtn.p[0].n == 3 && g_rtn.p[0].lo == 0 && g_rtn.p[0].hi == (1 << 20), "rtnew: one pool, the offsets' range");
+        CHECK(g_rtn.noff == 2 && g_rtn.nsize == 1 && g_rtn.s[0].n == 3, "rtnew: two offsets, one size");
+        CHECK(g_rtn.ns_all == 3 * 7350 && g_rtn.ns_fill == 3 * 4000 && g_rtn.from_rh == 3 && g_rtn.fill_k[3] == 3, "rtnew: the parts' times, recycled heaps and fills add up");
+        atomic_store(&g_cur_frame, 1300); rtn_note(&b, m, tm);
+        CHECK(g_rtn.n == 0 && g_rtn.frame0 == 1300, "rtnew: after 300 frames the window starts again");
+        rtn_note(&b, m, tm);
+        CHECK(g_rtn.n == 1 && g_rtn.again == 1, "rtnew: a key from the window before still counts as made before");
+        m = nil; memset(&g_rtn, 0, sizeof g_rtn);
+    }
+    {   // L9.7: a new target made while a pass opens waits for that pass's clear (tex_zero_fill_rt); one no attachment takes is zeroed by the copy at zp_close
+        MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA16Float width:64 height:32 mipmapped:NO];
+        d.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead | MTLTextureUsagePixelFormatView; d.storageMode = MTLStorageModePrivate;
+        id<MTLTexture> a = [g_dev newTextureWithDescriptor:d], b = [g_dev newTextureWithDescriptor:d];
+        d.mipmapLevelCount = 2; id<MTLTexture> mips = [g_dev newTextureWithDescriptor:d];
+        uint64_t copied = g_zp_copied;
+        g_zp_open = 1; g_zp_n = 0;
+        tex_zero_fill_rt(NULL, a); tex_zero_fill_rt(NULL, b);
+        CHECK(g_zp_n == 2, "zero by clear: two new single-level targets wait for their pass");
+        CHECK(zp_eligible(a) && !zp_eligible(mips), "zero by clear: a target with mip levels is zeroed by the copy");
+        id<MTLTexture> v = [a newTextureViewWithPixelFormat:MTLPixelFormatRGBA16Float];
+        CHECK(zp_take(v) == a && g_zp_n == 1, "zero by clear: an attachment through a view takes its texture's zeros");
+        CHECK(zp_take(a) == nil, "zero by clear: taken once");
+        zp_close();
+        CHECK(!g_zp_open && g_zp_n == 0 && g_zp_copied == copied + 1, "zero by clear: the one no attachment took is zeroed by the copy");
+        tex_zero_fill_rt(NULL, a);
+        CHECK(g_zp_n == 0, "zero by clear: outside a pass's opening the copy runs at once");
+        a = b = mips = v = nil;
     }
     mtl_sub_commit(); mtl_drain(); free(mem);
     printf("t_rt_recycle: %d checks, %d failed\n", checks, failed); return failed != 0;

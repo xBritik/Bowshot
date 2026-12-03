@@ -1,0 +1,26 @@
+# The launcher's Quality slider for this game (dm/games/settings.py writes it into launcher.json as "presets"; the Mac window draws it, docs/frontends.md, Quality presets).
+# Five stops, from the lightest to the best picture, built from the 2026-12-01 and 2026-12-02 tests (docs/perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md): first the memory
+# and power (file mode, 30 fps, Texture Memory Saver), then what costs nothing (16x filtering and MetalFX on the final image: 0.1 to 0.2 ms, so every stop has them), last what costs GPU time
+# (the 720p and Native render scales, about 1 ms each). Frame rate is also a row of its own, shown among the basic rows.
+# Lines:
+#   @default<TAB>name        the stop the tested defaults are: its values become the defaults of the rows it sets
+#   @defaults<TAB>VAR=value...  rows whose default is this game's, outside the stops (a stop that set one would make the slider say Custom as soon as the player chose otherwise)
+#   @memory<TAB>name<TAB>GB  the stop the window starts on, until the player has played once, for a Mac with at least that much memory (the highest one that fits)
+#   @advanced<TAB>VAR...     rows that move under Advanced settings because the slider sets them (a row keeps its level otherwise)
+#   name<TAB>note<TAB>VAR=value;VAR=value   a stop: its name, the line under the slider, and the value each variable takes (a value the row offers; a variable no row has here is left out)
+# Measured as they are: stop 3 (Potato with the saver, as lt0 plus it), stop 4 (c1), stop 5 (c2). The two lowest stops were measured as the stops under a memory ballast of 8 GB on an 18 GB Mac
+# (2026-12-02, one run each, `redo-ballast8-stops*` in the best-settings data): Lightest held 28 fps with 80 to 113 ms slowest frames, half size at 60 fps held 45 to 55 fps, and the 67 % size at
+# 60 fps 45 to 49 fps with 75 to 92 ms slowest frames, so the 8 GB Mac stop is at half size. The game's memory in file mode peaks at 7.6 to 7.9 GB in the village whatever the size or the saver's
+# strength, so no stop gets a real 8 GB Mac out of stalls. No stop was measured on a Mac with 8 GB itself.
+# The screen each stop suits (the last sentence of its note) is a judgment from the render size against the screen's size: the lower the render, the smaller the screen has to be for the picture to
+# stay sharp once the Mac scales it up. It was not measured per screen: the tests ran on one MacBook Pro screen in its 2560x1600 mode (Sharp was the pick there), none on a monitor or a TV.
+@default	Balanced
+@defaults	DM_FULLSCREEN=1
+@memory	8 GB Mac	0
+@memory	Balanced	12
+@advanced	DM_RENDER_SCALE	DM_DYNAMIC_RESOLUTION	DM_PRESENT_UPSCALE	DM_NVN_ANISO	DM_NVN_TEX_MIP_SKIP	DM_GUEST_FILE
+Lightest	30 fps at half size, memory kept in files: the least heat, battery and memory, for a weak Mac. On a Mac with 8 GB it holds about 28 fps with stalls. Suits a small laptop screen or a window.	DM_GUEST_FILE=1;DM_FPS_TARGET=30;DM_RENDER_SCALE=0.5;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
+8 GB Mac	For a Mac with 8 GB: 60 fps at half size, the game's memory kept in files so it fits. Frames drop to 45 to 55 fps and stall now and then. Suits a small laptop screen or a window.	DM_GUEST_FILE=1;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.5;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
+Balanced	The tested default for a Mac with 16 GB: a sharp picture at 67 %, the smoothest frames. Suits a laptop screen.	DM_GUEST_FILE=0;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.6666667;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
+Sharp	720p with full texture detail: a sharper picture for about 1 ms more GPU time and 0.3 GB more memory. Suits a laptop screen or a monitor up to 1440p.	DM_GUEST_FILE=0;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.8888889;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=0
+Best Picture	Native size and full texture detail: the sharpest picture, the most GPU time and memory (up to 14 GB). Suits a large monitor, a 4K screen or a TV.	DM_GUEST_FILE=0;DM_FPS_TARGET=60;DM_RENDER_SCALE=1.0;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=0

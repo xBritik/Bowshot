@@ -1,4 +1,5 @@
 #include "audio_input.h"
+#include "mic_level.h"
 #include <math.h>
 #include <pthread.h>
 #include <sched.h>
@@ -38,6 +39,15 @@ typedef struct {
     uint64_t samples, pre_squares, post_squares;
     uint32_t pre_peak, post_peak;
 } input_level_window;
+
+// The voice leveler (mic_level.h, from kid-with-sword-remake L8): quiet humming and whistling are raised to the level Ocarina of Time's note gate waits for (-32 dBFS over a 512-frame
+// block), anything else passes at unity and nothing is turned down. It runs on the 48 kHz mono the streams read, before each stream's own gain, in blocks of up to INPUT_CHUNK samples.
+// DM_MIC_BOOST (the launcher's Mic Sensitivity): a number from 0 to 1 (0 = off, 0.6 = the default), or off / normal / high. Producer thread only; a capture start learns the background anew.
+enum { INPUT_CHUNK = 256 };
+static mic_level input_level;
+static _Atomic int input_level_reset = 1;
+static float input_chunk[INPUT_CHUNK]; static int input_chunk_n;
+static uint64_t input_level_log_ns;
 
 static uint32_t float_bits(float f) { uint32_t u; memcpy(&u, &f, sizeof u); return u; }
 static float bits_float(uint32_t u) { float f; memcpy(&f, &u, sizeof f); return f; }
@@ -192,7 +202,7 @@ int dm_audio_input_start(dm_audio_input_stream *s) {
         result = input_start_capture_locked();
     if (!was_started) {
         if (result) atomic_store_explicit(&s->state, INPUT_STOPPED, memory_order_release);
-        else input_started_count++;
+        else { input_started_count++; atomic_store_explicit(&input_level_reset, 1, memory_order_relaxed); }
     }
     pthread_mutex_unlock(&input_lock);
     return result;
@@ -298,6 +308,15 @@ void dm_audio_input_set_gain(dm_audio_input_stream *s, float gain) {
     atomic_store_explicit(&s->gain_bits, float_bits(gain), memory_order_relaxed);
 }
 
+static uint64_t monotonic_ns(void);
+static void input_level_setup(void) {
+    float boost, margin; const char *v = getenv("DM_MIC_BOOST"), *preset = mic_level_preset(v, &boost, &margin);
+    if (!preset) { fprintf(stderr, "[dm] [RED] DM_MIC_BOOST=%s: not a number from 0 to 1, off, normal or high; normal\n", v); preset = "normal"; }
+    mic_level_init(&input_level, boost, margin);   // the background is learnt anew at each start
+    input_level_log_ns = monotonic_ns();
+    fprintf(stderr, "[dm] audio input: sensitivity %s (up to +%.0f dB, %.0f dB over the background)\n", preset, boost, margin);
+}
+
 static void input_push_sample(float value, dm_audio_input_stream *const *streams, input_level_window *levels) {
     if (!(value == value)) value = 0.0f;
     for (int i = 0; i < INPUT_MAX; i++) {
@@ -319,6 +338,29 @@ static void input_push_sample(float value, dm_audio_input_stream *const *streams
     }
 }
 
+// What the leveler did, every 10 s in which it boosted something: the evidence for tuning it
+static void input_level_log(void) {
+    uint64_t now = monotonic_ns();
+    if (now - input_level_log_ns < 10000000000ull) return;
+    input_level_log_ns = now;
+    uint32_t blocks, boosted; float loudest, floor_db; mic_level_take_stats(&input_level, &blocks, &boosted, &loudest, &floor_db);
+    if (boosted) fprintf(stderr, "[dm] audio input: background %.0f dBFS, loudest %.0f dBFS, boosted %.1f s of the last %.0f s\n", floor_db, loudest,
+                         boosted * (double)MIC_LEVEL_BLOCK / DM_AUDIO_INPUT_RATE, blocks * (double)MIC_LEVEL_BLOCK / DM_AUDIO_INPUT_RATE);
+}
+
+static void input_flush_chunk(dm_audio_input_stream *const *streams, input_level_window *levels) {
+    if (!input_chunk_n) return;
+    mic_level_run(&input_level, input_chunk, input_chunk_n);
+    for (int k = 0; k < input_chunk_n; k++) input_push_sample(input_chunk[k], streams, levels);
+    input_chunk_n = 0;
+    input_level_log();
+}
+
+static void input_emit(float value, dm_audio_input_stream *const *streams, input_level_window *levels) {
+    input_chunk[input_chunk_n++] = value;
+    if (input_chunk_n == INPUT_CHUNK) input_flush_chunk(streams, levels);
+}
+
 void dm_audio_input_process(const float *const *channels, int channel_count, uint32_t frames, double sample_rate) {
     if (!frames || !channels || channel_count < 1 || channel_count > 8 || !(sample_rate >= 8000.0 && sample_rate <= 192000.0)) return;
     for (int c = 0; c < channel_count; c++) if (!channels[c]) return;
@@ -329,24 +371,26 @@ void dm_audio_input_process(const float *const *channels, int channel_count, uin
     if (input_rate != sample_rate) {
         input_rate = sample_rate; input_next_output = 0; input_frame_index = 0; input_previous = 0; input_have_previous = 0;
     }
+    if (atomic_exchange_explicit(&input_level_reset, 0, memory_order_relaxed)) { input_level_setup(); input_chunk_n = 0; }
     double step = sample_rate / DM_AUDIO_INPUT_RATE;
     for (uint32_t i = 0; i < frames; i++) {
         float mono = 0.0f;
         for (int c = 0; c < channel_count; c++) mono += channels[c][i];
         mono /= (float)channel_count;
         if (!input_have_previous) {
-            input_push_sample(mono, streams, levels);
+            input_emit(mono, streams, levels);
             input_previous = mono; input_have_previous = 1; input_frame_index = 1; input_next_output = step;
             continue;
         }
         uint64_t t = input_frame_index++;
         while (input_next_output <= (double)t) {
             double fraction = input_next_output - (double)(t - 1);
-            if (fraction >= 0.0) input_push_sample(input_previous + (mono - input_previous) * (float)fraction, streams, levels);
+            if (fraction >= 0.0) input_emit(input_previous + (mono - input_previous) * (float)fraction, streams, levels);
             input_next_output += step;
         }
         input_previous = mono;
     }
+    input_flush_chunk(streams, levels);
     for (int i = 0; i < INPUT_MAX; i++) {
         dm_audio_input_stream *s = streams[i];
         if (!s || !levels[i].samples) continue;

@@ -93,7 +93,7 @@ def main(argv):
         redo = chain not in have
         low = EXTRACT_S + (SHADERS_S if redo else 0) + (PIPELINES_S if redo else PIPELINES_KEPT_S) + APP_S
         if redo: line('total', 'time', 'Time', f'This build takes {about(low)}.')
-        else: line('total', 'time', 'Time', f'This build takes {about(low)}, up to {about(EXTRACT_S + SHADERS_S + PIPELINES_S + APP_S)} if the shaders or the pipelines have to be made again.')
+        else: line('total', 'time', 'Time', f'This build takes {about(low)}, or up to {about(EXTRACT_S + SHADERS_S + PIPELINES_S + APP_S)} if the shaders or pipelines are made again.')
     return 0
 
 

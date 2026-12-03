@@ -1,0 +1,211 @@
+{
+  "app" : "The Legend of Zelda: Ocarina of Time",
+  "bowshot" : "0.2.0-beta-3",
+  "date" : "2026-12-02_193214",
+  "machine" : {
+    "cores" : "11",
+    "cpu" : "Apple M3 Pro",
+    "lowPowerMode" : "off",
+    "macOS" : "Version 26.6 (Build 25G72)",
+    "memoryGB" : "18",
+    "model" : "Mac15,6",
+    "power" : "AC power",
+    "thermalState" : "nominal"
+  },
+  "routes" : [
+    {
+      "about" : "Adult Link runs across Hyrule Field at dusk, then turns the camera",
+      "fingerprint" : "f23c867eba7e",
+      "name" : "plain-run",
+      "notes" : [
+
+      ],
+      "redLines" : 1,
+      "save" : "field-plain",
+      "segments" : [
+        {
+          "fps" : 55.9,
+          "frameMax" : 328.44,
+          "frameP50" : 16.8,
+          "frameP95" : 17.63,
+          "frameP99" : 34.96,
+          "frames" : 300,
+          "gpuMax" : 23.71,
+          "gpuP50" : 12.71,
+          "gpuP95" : 13.11,
+          "memMedianMiB" : 6125,
+          "memPeakMiB" : 6132,
+          "memStartMiB" : 6125,
+          "name" : "stand",
+          "overBudget" : 5,
+          "warmup" : true
+        },
+        {
+          "fps" : 44.1,
+          "frameMax" : 604.87,
+          "frameP50" : 16.94,
+          "frameP95" : 38.07,
+          "frameP99" : 91.69,
+          "frames" : 700,
+          "gpuMax" : 560.57,
+          "gpuP50" : 12.52,
+          "gpuP95" : 13.2,
+          "memMedianMiB" : 6166,
+          "memPeakMiB" : 6183,
+          "memStartMiB" : 6164,
+          "name" : "run",
+          "overBudget" : 68,
+          "warmup" : false
+        },
+        {
+          "fps" : 46.7,
+          "frameMax" : 923.06,
+          "frameP50" : 16.9,
+          "frameP95" : 25.19,
+          "frameP99" : 81.89,
+          "frames" : 500,
+          "gpuMax" : 24.03,
+          "gpuP50" : 12.44,
+          "gpuP95" : 13.39,
+          "memMedianMiB" : 6306,
+          "memPeakMiB" : 6357,
+          "memStartMiB" : 6225,
+          "name" : "camera",
+          "overBudget" : 26,
+          "warmup" : false
+        }
+      ],
+      "status" : "ok"
+    }
+  ],
+  "schema" : 1,
+  "settings" : [
+    {
+      "isDefault" : true,
+      "label" : "Frame rate",
+      "value" : "60 fps"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Render scale",
+      "value" : "0.6666667"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Dynamic resolution",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Console mode",
+      "value" : "Handheld"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Upscaling",
+      "value" : "MetalFX"
+    },
+    {
+      "isDefault" : true,
+      "label" : "HDR",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Texture filtering",
+      "value" : "16x"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Game language",
+      "value" : "American English"
+    },
+    {
+      "isDefault" : false,
+      "label" : "Display mode",
+      "value" : "Window"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Game rumble",
+      "value" : "On"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Rumble strength",
+      "value" : "1.0"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Rumble cutoff",
+      "value" : "0"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Press a button to join",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Controller layout",
+      "value" : "Nintendo Switch"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Switch 2 controllers",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Microphone",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Picture shape",
+      "value" : "16:9 (Switch)"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Frame buffering",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Metal 4 pipelines",
+      "value" : "On"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Pipeline prebuild",
+      "value" : "On"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Encode thread",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Texture Memory Saver",
+      "value" : "On"
+    },
+    {
+      "isDefault" : false,
+      "label" : "Low-memory mode",
+      "value" : "On"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Hold frames when late",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Performance HUD",
+      "value" : "Off"
+    }
+  ],
+  "settingsFingerprint" : "4f815ed7c99e",
+  "version" : "1.1.1"
+}

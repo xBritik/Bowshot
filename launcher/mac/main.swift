@@ -41,6 +41,8 @@ final class BuilderDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         for (title, sel, key) in [("Choose Game Folder…", #selector(menuChoose), "o"), ("Check Tools Again", #selector(menuCheck), "r"), ("Show in Finder", #selector(menuShow), "f"), ("Open Game", #selector(menuOpen), "g")] {
             let it = NSMenuItem(title: title, action: sel, keyEquivalent: key); it.target = self; gameMenu.addItem(it)
         }
+        gameMenu.addItem(.separator())
+        let stopItem = NSMenuItem(title: "Stop Build…", action: #selector(menuStop), keyEquivalent: "."); stopItem.target = self; gameMenu.addItem(stopItem)
         gameItem.submenu = gameMenu
         menu.addItem(gameItem)
         let windowItem = NSMenuItem(); let windowMenu = NSMenu(title: "Window")
@@ -68,12 +70,16 @@ final class BuilderDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         model.checkForUpdates()
     }
 
-    func applicationDidBecomeActive(_ notification: Notification) { model.refreshSetup() }   // back from the App Store or Xcode: check again
+    func applicationDidBecomeActive(_ notification: Notification) { model.refreshSetup(); model.refreshPower(); model.clearDockBadge() }   // back from the App Store or Xcode: check again
 
     @objc func menuChoose() { if model.step == .game || model.step == .done { model.step = .game; model.chooseFolder() } }
     @objc func menuCheck() { model.refreshSetup() }
     @objc func menuShow() { model.showApp() }
     @objc func menuOpen() { model.openGame() }
+    @objc func menuStop() {
+        guard model.process != nil, !model.stopping else { return }
+        if confirmStopBuild(closing: false) { model.stopBuildFromButton() }
+    }
     @objc func menuAutoUpdates() { UpdateCheck.automatic.toggle() }
     // "Check for Updates…": asks GitHub now and says what it found, newer or not
     @objc func menuUpdates() {
@@ -84,10 +90,18 @@ final class BuilderDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             let alert = NSAlert()
             switch outcome {
             case .newer(let release):
-                alert.messageText = "Bowshot \(release.version) is available"; alert.informativeText = "You have Bowshot \(current). The release page has the download; nothing is downloaded from here."
+                alert.messageText = "Bowshot \(release.version) is available"; alert.informativeText = "You have Bowshot \(current)."
+                let installable = release.zip != nil && release.sums != nil
+                let canInstall = installable && self?.model.busy == false
+                if canInstall { alert.informativeText += " Bowshot can download and install it for you." }
+                else if installable { alert.informativeText += " Update once the build has finished; the release page has the download." }
+                else { alert.informativeText += " The release page has the download." }
+                if canInstall { alert.addButton(withTitle: "Update…") }
                 alert.addButton(withTitle: "View the Release"); alert.addButton(withTitle: "Later")
-                if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(release.url) }
+                let answer = alert.runModal()
                 self?.model.update = release
+                if canInstall, answer == .alertFirstButtonReturn { self?.model.beginUpdate(release) }
+                else if answer == (canInstall ? .alertSecondButtonReturn : .alertFirstButtonReturn) { NSWorkspace.shared.open(release.url) }
                 return
             case .current: alert.messageText = "Bowshot is up to date"; alert.informativeText = "You have Bowshot \(current), the latest release."
             case .ahead(let release): alert.messageText = "This Bowshot is newer than the latest release"; alert.informativeText = "You have Bowshot \(current); the latest release is \(release.version)."
@@ -102,6 +116,7 @@ final class BuilderDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         case #selector(menuChoose): return !model.busy && (model.step == .game || model.step == .done)
         case #selector(menuCheck): return !model.busy && model.step != .build
         case #selector(menuShow), #selector(menuOpen): return model.step == .done
+        case #selector(menuStop): return model.step == .build && model.process != nil && !model.stopping
         case #selector(menuAutoUpdates): item.state = UpdateCheck.automatic ? .on : .off; return true
         default: return true
         }
@@ -110,16 +125,16 @@ final class BuilderDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         if let url = Bundle.main.resourceURL?.appendingPathComponent("Documentation/CREDITS.md") { NSWorkspace.shared.open(url) }
     }
     /// A running build is stopped only after the player confirms; true when there is none or it was stopped
-    private func confirmStopBuild() -> Bool {
+    private func confirmStopBuild(closing: Bool = true) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Stop the build and close Bowshot?"
-        alert.informativeText = "Closing Bowshot stops the build. The steps that are finished are kept, and your next build resumes from there."
+        alert.messageText = closing ? "Stop the build and close Bowshot?" : "Stop the build?"
+        alert.informativeText = closing ? "Closing Bowshot stops the build. The steps that are finished are kept, and your next build resumes from there."
+                                        : "The steps that are finished are kept, and your next build starts from there."
         alert.addButton(withTitle: "Keep Building")
-        alert.addButton(withTitle: "Stop Build and Close")
+        alert.addButton(withTitle: closing ? "Stop Build and Close" : "Stop Build")
         guard alert.runModal() == .alertSecondButtonReturn else { return false }
-        model.stopBuild()
-        model.process = nil
+        if closing { model.stopBuild(); model.process = nil }
         return true
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool {

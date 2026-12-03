@@ -1,0 +1,20 @@
+# Performance test routes (dm/mac/PerfTest.swift, the launcher's Advanced settings > Run performance test, or `nxnative --perf-test`)
+# route	<name>	<reference save folder>	<about>; then, for that route: prelude	<menu steps in absolute frames>	<frame of the first segment>; settle	<frames>; segment	<name>	<frames>	<steps from the segment's start>	<about>[	warmup]
+# The save is copied from perf/saves/<folder> (Resources/dm/perf/saves in the app, or the app's support folder) and every step is in frames under DM_DETCLOCK, so the inputs reach the game in the same frames on every run.
+# The prelude presses A on Continue, on the slot and on Load, and is over once the scene is loaded. A route stays where nothing random attacks: see the game's note, Performance test.
+route	plain-run	field-plain	Adult Link runs across Hyrule Field at dusk, then turns the camera
+prelude	f1500:A~f12,f1800:A~f12,f2100:A~f12	2900
+settle	60
+segment	stand	300		standing still while the caches warm	warmup
+segment	run	700	f0:LUp~f700	running forward along the road, dusk turning to night
+segment	camera	500	f0:RRight~f120,f200:RLeft~f240	standing in the field, the camera turning right and back
+route	gate-camera	field-gate	Adult Link at the gate of Hyrule Field at sunset, the camera turning
+prelude	f1500:A~f12,f1800:A~f12,f2100:A~f12	2900
+settle	60
+segment	stand	300		standing still while the caches warm	warmup
+segment	camera	800	f0:RRight~f120,f250:RLeft~f240,f600:RRight~f90	standing at the gate, the camera turning to the field and back
+route	village-camera	village-gate	Adult Link at the gate of Kakariko Village in daylight, the camera turning over the village
+prelude	f1500:A~f12,f1800:A~f12,f2100:A~f12	2900
+settle	60
+segment	stand	300		standing still while the caches warm	warmup
+segment	camera	800	f0:RRight~f120,f250:RLeft~f240,f600:RRight~f90	standing under the gate, the camera turning over the village and back
