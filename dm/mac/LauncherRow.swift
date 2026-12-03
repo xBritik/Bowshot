@@ -18,9 +18,19 @@ struct SettingRow: View {
     // Bowshot: a short note (a cost, the reason a row is greyed out or fixed) stays under the label; a long one is the row's tooltip, so the page stays short
     private static let longNote = 110
     private var inlineNote: String { note.count <= Self.longNote || locked || !m.isEnabled(s) ? note : "" }
+    private var changed: Bool { m.isChanged(s) && m.isEnabled(s) }
+    private var resetHelp: String { "Reset to \(m.valueText(s, m.baseline(s)))" }
     private var settingLabel: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(s.label)
+            HStack(spacing: 6) {
+                Text(s.label)
+                if changed {   // Bowshot: a row that is not at its default carries a small button that puts it back
+                    Button { m.resetRow(s) } label: { Image(systemName: "arrow.counterclockwise").font(.system(size: 11, weight: .bold)).frame(width: 20, height: 20).contentShape(Rectangle()) }
+                        .buttonStyle(.borderless).foregroundStyle(Color.accentColor)
+                        .help(resetHelp)
+                        .accessibilityLabel(resetHelp)
+                }
+            }
             if !inlineNote.isEmpty { Text(inlineNote).font(.footnote).foregroundStyle(.secondary) }
         }
     }
@@ -68,6 +78,7 @@ struct SettingRow: View {
             }
         }
         .help(inlineNote.isEmpty ? note : "")
+        .contextMenu { if changed { Button(resetHelp) { m.resetRow(s) } } }
         .accessibilityHint(inlineNote.isEmpty ? note : "")   // a long note is a tooltip for the pointer: VoiceOver reads it as the hint
         .disabled(locked || !m.isEnabled(s))
         .opacity(m.isEnabled(s) ? 1 : 0.45)   // greyed out until the setting it depends on has the value its label names

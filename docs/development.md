@@ -647,7 +647,7 @@ The bundle holds what the IPA holds, with the Mac's shader libraries:
 ```
 <game name>.app/Contents/
   Info.plist                 name, version, bundle ID, the profile's app_category, LSSupportsGameMode false (reference/frame-rate.md); NSBluetoothAlwaysUsageDescription for Switch 2 controllers (reference/services.md); DMTitleID, DMRomfsMarker, DMLanguage and DMModuleFiles for the launcher
-  MacOS/nxnative             the launcher (dm/mac/launcher.c, linked by pack_app.py with swiftc and its settings window: dm/mac/Launcher.swift, LauncherSettings.swift and LauncherRow.swift)
+  MacOS/nxnative             the launcher (dm/mac/launcher.c, linked by pack_app.py with swiftc and its settings window: dm/mac/Launcher.swift, LauncherSettings.swift, LauncherRow.swift and LauncherExtras.swift)
   MacOS/dmhost               the Mac host built for the profile
   Resources/romfs.img        the packed version's RomFS image (a link into PlugIns/GameData.bundle, below)
   Resources/msl/b-<chain>.img   the Mac shader libraries, reflection JSON and runtime TSV tables, as one file (vk/ or gl/ for a Vulkan or GL game; Resources/msl links into ShaderLibraries.bundle)
