@@ -28,8 +28,6 @@ dm/games/*/cb_extent.tsv
 *.nro
 *.keys
 *.sav
-# The reference saves of a game's performance test routes (dm/games/<id>/perf_saves; packed into the app by pack_app.py --perf-saves)
-!dm/games/*/perf_saves/**/*.sav
 *.metallib
 *.mtl4a
 *.spv

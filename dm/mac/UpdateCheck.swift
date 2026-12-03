@@ -3,9 +3,14 @@ import Foundation
 
 // Bowshot's update check, shared by the builder (launcher/mac) and the game app's settings window (dm/mac).
 // It asks GitHub for the latest release of xBritik/Bowshot and says whether it is newer than the version that is running. The request is a plain GET with a fixed User-Agent: it sends nothing
-// about the Mac, the game, the player or the version in use. It never downloads or installs anything; the answer is a version number and the address of the release page.
+// about the Mac, the game, the player or the version in use. The check itself downloads nothing: the answer is a version number, the address of the release page and, when the release has them,
+// the addresses of its zip and checksum file. Only the builder's updater (launcher/mac/Updater.swift), and only after the player presses Update, downloads the zip.
 enum UpdateCheck {
-    struct Release: Equatable { let version: String; let url: URL }
+    struct Release: Equatable {
+        let version: String; let url: URL
+        var zip: URL? = nil; var sums: URL? = nil   // the release's Bowshot-<version>-macOS-arm64.zip and SHA256SUMS.txt, nil when the release has none
+        var zipSize: Int64? = nil
+    }
     enum Outcome: Equatable {
         case newer(Release)    // a release newer than the running version
         case current           // the running version is the latest
@@ -14,6 +19,17 @@ enum UpdateCheck {
     }
 
     static let endpoint = URL(string: "https://api.github.com/repos/xBritik/Bowshot/releases/latest")!   // the latest published release: drafts and pre-releases are not in it
+    /// Interface test only: BOWSHOT_TEST_RELEASE_URL, an http://127.0.0.1:<port> address, replaces GitHub as the source of the release (its latest.json and files), so the updater can be tried without publishing a release.
+    /// Any other address is ignored.
+    static var testServer: URL? {
+        guard let text = ProcessInfo.processInfo.environment["BOWSHOT_TEST_RELEASE_URL"], let url = URL(string: text), url.scheme == "http", url.host == "127.0.0.1" else { return nil }
+        return url
+    }
+    static var source: URL { testServer.map { $0.appendingPathComponent("latest.json") } ?? endpoint }
+    private static func trusted(_ url: URL, path prefix: String = "/") -> Bool {
+        if let test = testServer, url.scheme == "http", url.host == "127.0.0.1", url.port == test.port { return true }
+        return url.scheme == "https" && url.host == "github.com" && url.path.hasPrefix(prefix)
+    }
     static let automaticKey = "bowshot.updateCheck.automatic"
     static let lastCheckKey = "bowshot.updateCheck.last"
     static let interval: TimeInterval = 24 * 3600
@@ -54,8 +70,16 @@ enum UpdateCheck {
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               object["draft"] as? Bool != true, object["prerelease"] as? Bool != true,
               let tag = object["tag_name"] as? String, components(tag) != nil,
-              let page = object["html_url"] as? String, let url = URL(string: page), url.scheme == "https", url.host == "github.com" else { return nil }
-        return Release(version: tag.hasPrefix("v") || tag.hasPrefix("V") ? String(tag.dropFirst()) : tag, url: url)
+              let page = object["html_url"] as? String, let url = URL(string: page), trusted(url) else { return nil }
+        let version = tag.hasPrefix("v") || tag.hasPrefix("V") ? String(tag.dropFirst()) : tag
+        var release = Release(version: version, url: url)
+        for asset in (object["assets"] as? [[String: Any]]) ?? [] {   // only a file of this repository's own releases is taken
+            guard let name = asset["name"] as? String, let text = asset["browser_download_url"] as? String, let file = URL(string: text),
+                  trusted(file, path: "/xBritik/Bowshot/releases/download/") else { continue }
+            if name == "Bowshot-\(version)-macOS-arm64.zip" { release.zip = file; release.zipSize = (asset["size"] as? NSNumber)?.int64Value }
+            if name == "SHA256SUMS.txt" { release.sums = file }
+        }
+        return release
     }
 
     static func outcome(current: String, data: Data) -> Outcome {
@@ -69,7 +93,7 @@ enum UpdateCheck {
         configuration.timeoutIntervalForRequest = 8
         configuration.httpCookieAcceptPolicy = .never
         configuration.urlCredentialStorage = nil
-        var request = URLRequest(url: endpoint)
+        var request = URLRequest(url: source)
         request.setValue("Bowshot", forHTTPHeaderField: "User-Agent")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         URLSession(configuration: configuration).dataTask(with: request) { data, response, _ in

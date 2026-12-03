@@ -94,7 +94,7 @@ def min_os(host):   # the host's deployment target (LC_BUILD_VERSION minos): the
 
 
 def swift_sources():   # the settings window, with its model, rows and cloud-save report
-    return [HERE / 'Launcher.swift', HERE / 'LauncherSettings.swift', HERE / 'LauncherRow.swift', HERE / 'SaveSyncReport.swift', HERE / 'UpdateCheck.swift', HERE / 'Mods.swift', HERE / 'PerfTest.swift']
+    return [HERE / 'Launcher.swift', HERE / 'LauncherSettings.swift', HERE / 'LauncherRow.swift', HERE / 'LauncherExtras.swift', HERE / 'SaveSyncReport.swift', HERE / 'UpdateCheck.swift', HERE / 'Mods.swift', HERE / 'PerfTest.swift']
 
 
 def build_launcher(out, minos, clang, swiftc, sdk):   # launcher.c's main and the host's cloud-save / session-event code, linked by swiftc with the settings window (no Swift main: -parse-as-library)
@@ -104,7 +104,7 @@ def build_launcher(out, minos, clang, swiftc, sdk):   # launcher.c's main and th
             extra = ['-fobjc-arc'] if src.suffix == '.m' else []
             run([clang, '-isysroot', sdk, '-arch', 'arm64', f'-mmacosx-version-min={minos}', '-O2', '-Wall', *extra, '-I', HERE.parent / 'host', '-c', '-o', obj, src])
         run([swiftc, '-sdk', sdk, '-target', f'arm64-apple-macos{minos}', '-O', '-swift-version', '5', '-parse-as-library', '-module-cache-path', Path(t) / 'module-cache',
-             '-o', out, *swift_sources(), *objs, '-framework', 'CoreFoundation', '-framework', 'Foundation', '-framework', 'AppKit', '-framework', 'SwiftUI', '-framework', 'AVFAudio', '-framework', 'CoreAudio'])
+             '-o', out, *swift_sources(), *objs, '-framework', 'CoreFoundation', '-framework', 'Foundation', '-framework', 'AppKit', '-framework', 'SwiftUI', '-framework', 'AVFAudio', '-framework', 'CoreAudio', '-framework', 'GameController'])
 
 
 def make_icns(jpg, out):   # the game's icon (256x256 JPEG) at every size an .icns holds
@@ -542,8 +542,7 @@ def pack(a):
     for ov in overlays: copy([ov], dm / ov.name, False)   # the controller layouts' RomFS overlays (main.c pad_layout_env)
     if a.env_file: shutil.copyfile(a.env_file, dm / 'env.txt')
     if a.settings: shutil.copyfile(a.settings, dm / 'launcher.json')
-    if a.perf: shutil.copyfile(a.perf, dm / 'perf.tsv')   # the game's performance test routes (PerfTest.swift)
-    if a.perf_saves: shutil.copytree(a.perf_saves, dm / 'perf/saves', dirs_exist_ok=True)   # the routes' reference saves (PerfTest.swift looks here first, then in the player's support folder)
+    if a.perf: shutil.copyfile(a.perf, dm / 'perf.tsv')   # the game's performance test routes (PerfTest.swift); the reference saves are the player's, in the app's support folder
     if a.control_nacp: shutil.copyfile(a.control_nacp, res / 'control.nacp')
     msl_dst = res / 'msl' / (a.msl_name or shader_lib.name_of(msl))
     old_app = out if out.is_dir() else None
@@ -645,7 +644,6 @@ def parse(argv):
     ap.add_argument('--env-file', help='environment switches baked in (Resources/dm/env.txt)')
     ap.add_argument('--settings', help='the game\'s launcher settings (dm/games/settings.py output; Resources/dm/launcher.json, which the Mac front end reads)')
     ap.add_argument('--perf', help='the game\'s performance test routes (dm/games/<id>/perf.tsv; Resources/dm/perf.tsv, which the launcher\'s Advanced settings offer)')
-    ap.add_argument('--perf-saves', help='the reference saves of the performance test routes (dm/games/<id>/perf_saves/<name>/; Resources/dm/perf/saves/<name>/)')
     ap.add_argument('--title-id', required=True); ap.add_argument('--name', required=True)
     ap.add_argument('--version'); ap.add_argument('--bundle-id'); ap.add_argument('--category'); ap.add_argument('--lang'); ap.add_argument('--marker', help='the profile\'s romfs_marker')
     ap.add_argument('--icon', help='the game icon (icon.jpg from the control data)')

@@ -140,7 +140,7 @@ class PackReuse(unittest.TestCase):
             'pso/gpu-prewarm-00.mtl4a': b'bases', 'pso/gpu-prewarm-00.keys': b'DMPSOIX1', 'pso/prewarm.tsv': b'stamp',   # --prebake's files and their index
             'env.txt': b'DM_TEST=1', 'split.tsv': b'split', 'icon.jpg': b'jpeg', 'source/launcher.c': b'launcher',
             'host/romfs_image.h': b'validator', 'host/save_sync.c': b'sync', 'host/save_sync.h': b'sync api', 'host/save_sync_apple.m': b'apple sync', 'host/session_events.c': b'events', 'host/session_events.h': b'events api', 'tools/romfs.py': b'reader', 'tools/nso_syms.py': b'symbols',
-            'source/Launcher.swift': b'window', 'source/LauncherSettings.swift': b'model', 'source/LauncherRow.swift': b'rows', 'source/SaveSyncReport.swift': b'report', 'source/UpdateCheck.swift': b'update', 'source/Mods.swift': b'mods', 'source/PerfTest.swift': b'perf',
+            'source/Launcher.swift': b'window', 'source/LauncherSettings.swift': b'model', 'source/LauncherRow.swift': b'rows', 'source/LauncherExtras.swift': b'extras', 'source/SaveSyncReport.swift': b'report', 'source/UpdateCheck.swift': b'update', 'source/Mods.swift': b'mods', 'source/PerfTest.swift': b'perf',
         }
         for n in pack_app.TABLES: files['profile/' + n] = n.encode()
         for n, content in files.items(): (t / n).write_bytes(content)
@@ -202,18 +202,6 @@ class PackReuse(unittest.TestCase):
         info = pack_app.info_plist(self.args, '26.6', False)
         self.assertIs(type(info['DMSaveSyncChoice']), int)
         self.assertEqual(info['DMSaveSyncChoice'], 1)   # the host follows DM_SAVE_SYNC_CHOICE (docs/frontends.md, The cloud saves folder)
-
-    def test_perf_saves_are_packed(self):   # --perf-saves: the routes' reference saves in Resources/dm/perf/saves, where PerfTest.swift looks first
-        saves = self.tmp / 'perf_saves'
-        (saves / 'field-plain/slot_03').mkdir(parents=True); (saves / 'field-plain/option.sav').write_bytes(b'option'); (saves / 'field-plain/slot_03/progress.sav').write_bytes(b'progress')
-        self.args.perf_saves = str(saves)
-        try:
-            self.pack()
-            packed = Path(self.args.out) / 'Contents/Resources/dm/perf/saves/field-plain'
-            self.assertEqual((packed / 'option.sav').read_bytes(), b'option')
-            self.assertEqual((packed / 'slot_03/progress.sav').read_bytes(), b'progress')
-        finally:
-            self.args.perf_saves = None
 
     def test_retargeted_input_symlink_repacks(self):
         msl = self.tmp / 'msl'
@@ -281,7 +269,7 @@ class PackReuse(unittest.TestCase):
         names = ['dmhost', 'patched/main.patched.bin', 'patched/main.fixups.tsv', 'patched/main.gates.tsv', 'patched/main.cuts.tsv',
                  'patched/main.obs.tsv', 'patched/nro.tsv', 'msl/k.metallib', 'msl/k.json', 'msl/inputs.tsv', 'font/nintendo_ext.ttf',
                  'pso/gpu.mtl4a', 'pso/prebuilt.tsv', 'pso/rest_pairs.tsv', 'pso/archive.tsv', 'pso/gpu-prewarm-00.mtl4a', 'pso/gpu-prewarm-00.keys', 'pso/prewarm.tsv', 'env.txt', 'icon.jpg', 'source/launcher.c',
-                 'tools/nso_syms.py', 'source/Launcher.swift', 'source/LauncherSettings.swift', 'source/LauncherRow.swift', 'source/SaveSyncReport.swift', 'source/UpdateCheck.swift',   # the settings window's sources
+                 'tools/nso_syms.py', 'source/Launcher.swift', 'source/LauncherSettings.swift', 'source/LauncherRow.swift', 'source/LauncherExtras.swift', 'source/SaveSyncReport.swift', 'source/UpdateCheck.swift',   # the settings window's sources
                  'host/save_sync.c', 'host/save_sync.h', 'host/save_sync_apple.m']   # the cloud-save code the launcher links (its send after the host exits)
         names += ['profile/' + n for n in pack_app.TABLES]
         for name in names:
@@ -347,7 +335,7 @@ class PackReuse(unittest.TestCase):
         self.assertIn(sync_apple[sync_apple.index('-o') + 1], s)   # save_sync_apple.m's object: the NSFileCoordinator wrapper the launcher links
         events = next(c for c in self.commands if Path(c[0]).name == 'clang' and '-o' in c and c[-1].endswith('session_events.c'))
         self.assertIn(events[events.index('-o') + 1], s)   # session_events.c's object: pre-spawn boot_failed events under DM_EVENTS
-        self.assertEqual([Path(x).name for x in s if x.endswith('.swift')], ['Launcher.swift', 'LauncherSettings.swift', 'LauncherRow.swift', 'SaveSyncReport.swift', 'UpdateCheck.swift', 'Mods.swift', 'PerfTest.swift'])
+        self.assertEqual([Path(x).name for x in s if x.endswith('.swift')], ['Launcher.swift', 'LauncherSettings.swift', 'LauncherRow.swift', 'LauncherExtras.swift', 'SaveSyncReport.swift', 'UpdateCheck.swift', 'Mods.swift', 'PerfTest.swift'])
 
     def test_selected_file_modes_and_file_additions_and_removals_invalidate(self):
         self.pack()
@@ -612,7 +600,7 @@ class PackReuse(unittest.TestCase):
     def test_missing_selected_inputs_fail_before_reuse_or_partial_creation(self):
         self.pack()
         for name in ('dmhost', 'patched/main.fixups.tsv', 'msl/k.metallib', 'romfs/marker', 'pso/prebuilt.tsv', 'env.txt', 'icon.jpg',
-                     'font', 'aoc', 'profile', 'bin/clang', 'bin/swiftc', 'sdk', 'bin/codesign', 'source/launcher.c', 'source/Launcher.swift', 'source/LauncherRow.swift', 'source/SaveSyncReport.swift', 'source/UpdateCheck.swift'):
+                     'font', 'aoc', 'profile', 'bin/clang', 'bin/swiftc', 'sdk', 'bin/codesign', 'source/launcher.c', 'source/Launcher.swift', 'source/LauncherRow.swift', 'source/LauncherExtras.swift', 'source/SaveSyncReport.swift', 'source/UpdateCheck.swift'):
             with self.subTest(name=name):
                 p = self.tmp / name; hidden = p.with_name(p.name + '.hidden'); p.rename(hidden)
                 try:

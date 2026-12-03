@@ -12,6 +12,9 @@ import SwiftUI
 
 private func info(_ key: String) -> String? { Bundle.main.object(forInfoDictionaryKey: key) as? String }
 
+/// The author's Ko-fi page (the README's): the link at the foot of the window and the support message
+let supportPageURL = URL(string: "https://ko-fi.com/G8M72B0DPM")!
+
 /// The host's comparison of the two saves (dm/host/save_sync.c). This launcher links save_sync.o but imports no C header (pack_app.py builds it with swiftc and no bridging
 /// header), so the symbol is declared here.
 @_silgen_name("save_sync_report")
@@ -160,6 +163,8 @@ struct LauncherView: View {
     @State private var checking = false
     @State private var lastContent: CGFloat = 0   // the Form's content height at the last measure
     @State private var lastWidth: CGFloat = 0
+    @State private var query = ""   // Bowshot: the search field; with a query, the results replace the page's groups
+    @FocusState private var searchFocused: Bool
     @State private var check = 0   // which Play the running check is for: one the player went on from without it is dropped
     @State private var update: UpdateCheck.Release?   // Bowshot: a newer Bowshot than the one that built this app (UpdateCheck, once a day; DM_UPDATE_CHECK=0 in env.txt turns it off)
 
@@ -174,11 +179,15 @@ struct LauncherView: View {
                 Spacer()
             }
             .padding([.horizontal, .top], 20)
+            SettingsSearchField(text: $query, focused: $searchFocused).padding(.horizontal, 20).padding(.top, 12)
             Form {
+                if !query.trimmingCharacters(in: .whitespaces).isEmpty { searchResults }
+                else {
                 if !m.presets.isEmpty { QualitySection(m: m) }   // Bowshot: one slider for the settings that trade picture against memory, heat and speed
                 settingSections(basic: true)
                 if m.values["DM_MIC"] == "1" { MicrophoneDevicePicker() }
                 CloudSavesSection()
+                SaveBackupsSection()
                 Section {
                     Button { advanced.toggle() } label: {   // the whole line opens it, not only the arrow of a DisclosureGroup
                         HStack(spacing: 10) {
@@ -220,21 +229,9 @@ struct LauncherView: View {
                             Text("Plays a fixed route in the game window with the settings above, from a copy of a reference save, then shows a report of frame rate, GPU time and memory. Your own save is not used.")
                         }
                     }
-                    Section {
-                        Button("Reset to tested defaults") { m.reset() }
-                            .disabled(!m.changed)
-                    } footer: {
-                        Text("Brings back all settings this game was tested with.")
-                    }
+                    whilePlayingSection   // Bowshot: the game window's key shortcuts, an Advanced group
+                    resetSection
                 }
-                Section {   // Bowshot: the game window's View menu (front_mac.m)
-                    if m.settings.contains(where: { $0.env == "DM_RENDER_SCALE" }) {
-                        LabeledContent("Render scale up / down") { HStack(spacing: 6) { KeyCombo("⌘="); KeyCombo("⌘−") } }
-                    }
-                    LabeledContent("Performance HUD") { KeyCombo("⌥⌘P") }
-                    LabeledContent("Memory use") { KeyCombo("⌥⌘I") }
-                } header: {
-                    GroupLabel("While you play")
                 }
             }
             .formStyle(.grouped)
@@ -253,7 +250,9 @@ struct LauncherView: View {
                 if let v = Bundle.main.object(forInfoDictionaryKey: "BowshotVersion") as? String, !v.isEmpty {   // Bowshot: the builder this app was made with
                     Text("Built with Bowshot \(v)").font(.footnote).foregroundStyle(.secondary)
                 }
-                if let release = update { Link("Bowshot \(release.version) is available", destination: release.url).font(.footnote) }
+                Link("Buy me a coffee <3", destination: supportPageURL).font(.footnote).lineLimit(1).pointerCursor()   // the same Ko-fi page as the README's
+                    .help("Open the Ko-fi page of Bowshot's author in your browser")
+                if let release = update { Link("Bowshot \(release.version) is available", destination: release.url).font(.footnote).lineLimit(1) }
                 Spacer()
                 if checking {
                     ProgressView().controlSize(.small)
@@ -267,8 +266,71 @@ struct LauncherView: View {
         }
         .frame(minWidth: 520, idealWidth: 560)
         .background(Color(nsColor: launcherPageColor))   // the page is darker than the grouped cards in both looks, so each group stands out; the header and the buttons share it
+        .onReceive(NotificationCenter.default.publisher(for: .launcherFindSetting)) { _ in searchFocused = true }
         .onAppear {
             UpdateCheck.automaticCheck(current: UpdateCheck.runningVersion) { outcome in if case .newer(let release) = outcome { update = release } }
+        }
+    }
+
+    private var resetSection: some View {
+        Section {
+            Button("Reset to tested defaults") { m.reset() }
+                .disabled(!m.changed)
+        } footer: {
+            Text(m.changedCount == 0 ? "Every setting is at the value this game was tested with." : "\(m.changedCount) setting\(m.changedCount == 1 ? "" : "s") differ from the tested values. Reset brings them all back.")
+        }
+    }
+
+    private var whilePlayingSection: some View {
+        Section {   // Bowshot: the game window's View menu (front_mac.m)
+            if m.settings.contains(where: { $0.env == "DM_RENDER_SCALE" }) {
+                LabeledContent("Render scale up / down") { HStack(spacing: 6) { KeyCombo("⌘="); KeyCombo("⌘−") } }
+            }
+            LabeledContent("Performance HUD") { KeyCombo("⌥⌘P") }
+            LabeledContent("Memory use") { KeyCombo("⌥⌘I") }
+        } header: {
+            GroupLabel("While you play", tint: GroupStyle.advanced, suffix: "Advanced")
+        }
+    }
+
+    /// The search's results: the settings that match, in their groups (Advanced ones say so), then the parts of the page that are not settings rows when their words match
+    @ViewBuilder private var searchResults: some View {
+        let rows = m.searchRows(query)
+        let groups = m.sections.filter { name in rows.contains { $0.sectionTitle == name } }
+        let quality = !m.presets.isEmpty && SearchMatch.matches(query, in: ["quality slider stop"] + m.presets.map(\.name))
+        let mic = m.values["DM_MIC"] == "1" && SearchMatch.matches(query, in: ["microphone input device"])
+        let cloud = SearchMatch.matches(query, in: ["cloud saves icloud drive folder sync"])
+        let backups = SearchMatch.matches(query, in: ["save backups restore"])
+        let mods = SearchMatch.matches(query, in: ["mods import replacement game files romfs"])
+        let perf = runPerf != nil && SearchMatch.matches(query, in: ["performance test route report frame rate benchmark"])
+        let keys = SearchMatch.matches(query, in: ["while you play keyboard shortcuts performance hud memory use render scale"])
+        let reset = m.changed && SearchMatch.matches(query, in: ["reset tested defaults"])
+        if quality { QualitySection(m: m) }
+        ForEach(groups, id: \.self) { name in
+            let inGroup = rows.filter { $0.sectionTitle == name }
+            Section {
+                ForEach(inGroup) { row in
+                    SettingRow(s: row, m: m)
+                }
+            } header: {
+                let advanced = inGroup.allSatisfy { !$0.basic }
+                HStack(spacing: 14) {
+                    GroupLabel(name, tint: advanced ? GroupStyle.advanced : nil, suffix: advanced ? "Advanced" : nil)
+                    if inGroup.contains(where: { $0.env == "DM_PAD_LAYOUT" }) { ControllerBadge(m: m) }   // Bowshot: the controller the Mac sees, beside the group's title
+                }
+            }
+        }
+        Group {
+            if mic { MicrophoneDevicePicker() }
+            if cloud { CloudSavesSection() }
+            if backups { SaveBackupsSection() }
+            if mods { ModsSection() }
+            if perf, let runPerf { Section { Button("Run performance test…", action: runPerf) } header: { GroupLabel("Performance test") } }
+            if keys { whilePlayingSection }
+            if reset { resetSection }
+            if !quality && groups.isEmpty && !mic && !cloud && !backups && !mods && !perf && !keys && !reset {
+                Section { Text("No setting matches \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}.").foregroundStyle(.secondary) }
+            }
         }
     }
 
@@ -301,7 +363,10 @@ struct LauncherView: View {
                         SettingRow(s: row, m: m)
                     }
                 } header: {
-                    GroupLabel(section, tint: basic ? nil : GroupStyle.advanced, suffix: basic ? nil : "Advanced")
+                    HStack(spacing: 14) {
+                        GroupLabel(section, tint: basic ? nil : GroupStyle.advanced, suffix: basic ? nil : "Advanced")
+                        if rows.contains(where: { $0.env == "DM_PAD_LAYOUT" }) { ControllerBadge(m: m) }   // Bowshot: the controller the Mac sees, beside the group's title
+                    }
                 }
             }
         }
@@ -311,7 +376,7 @@ struct LauncherView: View {
 /// Bowshot: the Quality slider, a stop for each of the game's presets (launcher.json's "presets"), the lightest on the left and the best picture on the right. A stop sets the rows
 /// under "Quality details" (Advanced settings) together, and the Frame rate row under the slider; changing one of them leaves the slider on its nearest stop and says Custom.
 /// The stop's name is written once, in the row of names that are buttons; the stop a Mac's memory suits says so
-private struct QualitySection: View {
+struct QualitySection: View {
     @ObservedObject var m: LauncherModel
     @State private var dragging: Double?   // the thumb while it is held: the stop under it is applied at once and again when it is let go, so a click on the stop a Custom mix rests on still sets it
 
@@ -364,7 +429,7 @@ private struct QualitySection: View {
 }
 
 /// A key combination drawn as a key: the text in the primary colour on a filled, outlined plate, so it reads against the grouped form's background
-private struct KeyCombo: View {
+struct KeyCombo: View {
     let keys: String
     init(_ keys: String) { self.keys = keys }
     var body: some View {
@@ -376,7 +441,7 @@ private struct KeyCombo: View {
     }
 }
 
-private struct MicrophoneDevicePicker: View {
+struct MicrophoneDevicePicker: View {
     @AppStorage("launcher.DM_MIC_DEVICE") private var savedDevice = "default"
     @State private var devices = MicrophoneInputDevices.list()
 
@@ -525,7 +590,8 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
     var play = false
     var perf = false   // "Run performance test": dm_mac_launcher answers 2 and launcher.c plays the route instead of the game
 
-    init(_ model: LauncherModel) { self.model = model }
+    let showSupport: Bool   // every third time the window opens: the support message, a sheet the player can close
+    init(_ model: LauncherModel, support: Bool = false) { self.model = model; showSupport = support }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let name = info("CFBundleName") ?? "Game"
@@ -534,6 +600,8 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
             let t = NSMenuItem(title: "Run Performance Test…", action: #selector(menuPerf), keyEquivalent: "t"); t.target = self; t.keyEquivalentModifierMask = [.command, .shift]
             app.addItem(t); app.addItem(.separator())
         }
+        let find = NSMenuItem(title: "Find", action: #selector(menuFind), keyEquivalent: "f"); find.target = self
+        app.addItem(find); app.addItem(.separator())
         app.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         app.addItem(withTitle: "Quit \(name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.submenu = app; menu.addItem(item); NSApp.mainMenu = menu
@@ -559,8 +627,54 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
         host.layoutSubtreeIfNeeded()
         // no activation and no ordering in front of another app's windows: LaunchServices activates an app opened from Finder or the Dock (applicationDidBecomeActive), open -g does not
         if NSApp.isActive { w.makeKeyAndOrderFront(nil) } else { w.orderBack(nil) }
+        calm()
+        if showSupport { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.askSupport() } }   // after the window has shown, so it is a sheet on the window and not a surprise at the first frame
     }
-    func applicationDidBecomeActive(_ n: Notification) { window?.makeKeyAndOrderFront(nil) }
+
+    /// A coffee cup on a rounded tile in Ko-fi's coral, drawn like the icon tiles of the settings groups, for the support message
+    private static let supportIcon: NSImage = {
+        let size = NSSize(width: 64, height: 64)
+        return NSImage(size: size, flipped: false) { rect in
+            let tile = NSBezierPath(roundedRect: rect.insetBy(dx: 2, dy: 2), xRadius: 15, yRadius: 15)
+            NSGradient(starting: NSColor(srgbRed: 0.96, green: 0.50, blue: 0.46, alpha: 1), ending: NSColor(srgbRed: 0.90, green: 0.38, blue: 0.36, alpha: 1))?.draw(in: tile, angle: -90)
+            let config = NSImage.SymbolConfiguration(pointSize: 30, weight: .semibold).applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
+            if let cup = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Coffee cup")?.withSymbolConfiguration(config) {
+                cup.draw(in: NSRect(x: (rect.width - cup.size.width) / 2, y: (rect.height - cup.size.height) / 2, width: cup.size.width, height: cup.size.height))
+            }
+            return true
+        }
+    }()
+
+    /// Support Bowshot: one sheet, over the settings. Open Ko-fi opens the page in the browser; Not Now (Escape) closes it and the settings are as they were
+    private func askSupport() {
+        guard let w = window else { return }
+        let a = NSAlert()
+        a.icon = Self.supportIcon
+        a.messageText = "Help keep Bowshot going"
+        a.informativeText = "I'm dedicating my time to Bowshot right now, and I add new features every week.\n\nIf it lets you play your game on your Mac, a donation on Ko-fi would help me a lot. Thank you."
+        a.addButton(withTitle: "Buy Me a Coffee")
+        a.addButton(withTitle: "Not Now")
+        a.buttons[1].keyEquivalent = "\u{1b}"
+        a.beginSheetModal(for: w) { answer in
+            fputs("launcher: support message: \(answer == .alertFirstButtonReturn ? "Ko-fi opened" : "closed")\n", stderr)
+            if answer == .alertFirstButtonReturn { NSWorkspace.shared.open(supportPageURL) }
+        }
+    }
+    func applicationDidBecomeActive(_ n: Notification) { window?.makeKeyAndOrderFront(nil); calm() }
+
+    /// The window opens with nothing focused: the search field would otherwise take the first keys typed before the player has clicked anywhere (once, when the window first shows)
+    private var openedCalm = false
+    private func calm() {
+        guard !openedCalm, let w = window else { return }
+        w.makeFirstResponder(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in   // SwiftUI hands the field its focus after the first layout
+            guard let self, !self.openedCalm, let w = self.window else { return }
+            w.makeFirstResponder(nil)
+            self.openedCalm = true
+        }
+    }
+
+    @objc func menuFind() { NotificationCenter.default.post(name: .launcherFindSetting, object: nil) }
 
     /// Run Performance Test (the menu, and the button under Advanced settings): asks once, then the window closes like Play and the route runs in the game window
     @objc func menuPerf() {
@@ -707,7 +821,9 @@ public func dmMacLauncher(_ showWindow: Int32) -> Int32 {
         return 1
     }
     let model = LauncherModel(settings, presets: launcherPresets())
-    let app = NSApplication.shared, launcher = Launcher(model)
+    let launches = UserDefaults.standard.integer(forKey: "support.launches") + 1   // the times this window has opened: the support message comes every third
+    UserDefaults.standard.set(launches, forKey: "support.launches")
+    let app = NSApplication.shared, launcher = Launcher(model, support: launches % 3 == 0)
     app.setActivationPolicy(.regular)
     app.delegate = launcher
     fputs("launcher: \(settings.count) settings shown\n", stderr)
