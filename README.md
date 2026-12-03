@@ -29,9 +29,14 @@
 
 Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple's Metal, with MetalFX upscaling, controller support and a settings window, and you build it once with a few clicks. **No game files are included**: you can only play the copy you build yourself.
 
-> **Experimental preview.** Tested only with Ocarina of Time **update v131072**, on Apple silicon Macs.
-
 **[Download the latest Bowshot](https://github.com/xBritik/Bowshot/releases/latest)** (currently 0.2.0) · [Changelog](CHANGELOG.md)
+
+<p align="center">
+  <img src="docs/images/builder.png" alt="The Bowshot builder: choose the folder with your game" width="420">
+  &nbsp;
+  <img src="docs/images/launcher.png" alt="The game's settings window: Quality slider, language, display mode, controls" width="250">
+</p>
+<p align="center"><em>The builder (left) turns your game file into an app. The game's settings window (right) opens before each play.</em></p>
 
 ## Features
 
