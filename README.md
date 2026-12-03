@@ -81,7 +81,7 @@ Everything since 0.1.4, the last release.
 
 - **Performance test.** **Advanced settings, Run performance test...** (also ⇧⌘T) plays three fixed routes by itself from a copy of a reference save and opens a report with the frame rate, frame and GPU time and memory of each part, the settings and the Mac. Your own save is not touched. The three routes' reference saves (about 700 KB, from the repository's `dm/games/0400486024DEC000/perf_saves`) are packed into the app.
 - **Which settings to choose.** The test was used to compare the launcher's settings: see [the section below](#which-settings-to-choose) and [the report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md).
-- **Mods.** The settings window has a Mods section: import a `.zip` or a folder with a `romfs` folder, switch each mod on or off, order them and delete them. Not yet checked in play with a real mod.
+- **Mods.** The settings window has a Mods section: import a `.zip` or a folder with a `romfs` folder, switch each mod on or off, order them and delete them. Checked in play with real mods.
 - **Mic Sensitivity.** A setting raises quiet humming and whistling to the ocarina's note gate.
 - **The done screen checks the app in Applications** against the one the build made, and a button replaces it when they differ.
 - **Pipeline lists are not sent anywhere.** nxnative's upload of the prewarm lists is not part of Bowshot.
