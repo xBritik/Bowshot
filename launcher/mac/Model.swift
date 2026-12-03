@@ -155,18 +155,18 @@ final class BuilderModel: ObservableObject {
     func row(_ r: Requirement) -> RequirementRow {
         switch r {
         case .memory:
-            return RequirementRow(ok: memoryOK, title: "Memory", detail: memoryOK ? (detail("memory").isEmpty ? "This Mac has enough memory." : detail("memory")) : detail("memory"), button: nil, enabled: false)
+            return RequirementRow(ok: memoryOK, title: "Memory", detail: memoryOK ? (detail("memory").isEmpty ? "Enough to build the game." : detail("memory")) : detail("memory"), button: nil, enabled: false)
         case .xcode:
             let s = state("xcode")
             let button = s == "manual" ? "Open App Store" : s == "select" ? "Select Xcode…" : s == "firstlaunch" ? "Open Xcode" : nil
             return RequirementRow(ok: xcodeOK, title: "Xcode", detail: xcodeOK ? detail("xcode") : detail("xcode"), button: xcodeOK ? nil : button, enabled: setupBusy == nil)
         case .metal:
             let ok = state("metal") == "ok"
-            return RequirementRow(ok: ok, title: "Metal Toolchain", detail: ok ? "Apple's graphics compiler is installed." : "Apple's graphics compiler, a download of a few GB.", button: ok ? nil : "Install", enabled: xcodeOK && setupBusy == nil)
+            return RequirementRow(ok: ok, title: "Metal Toolchain", detail: ok ? "Installed" : "A download of a few GB.", button: ok ? nil : "Install", enabled: xcodeOK && setupBusy == nil)
         case .tools:
             let miss = toolsMissing
-            let failed = setupFailed == "tools" && !miss.isEmpty ? " The last try failed: open the log below for the reason." : ""
-            return RequirementRow(ok: miss.isEmpty, title: "Build tools", detail: miss.isEmpty ? "uv, zstd and glslang are installed." : "To install: \(miss.joined(separator: ", ")). They go in Bowshot's own folder.\(failed)", button: miss.isEmpty ? nil : "Install", enabled: xcodeOK && setupBusy == nil)
+            let failed = setupFailed == "tools" && !miss.isEmpty ? " The last try failed: see the log." : ""
+            return RequirementRow(ok: miss.isEmpty, title: "Build tools", detail: miss.isEmpty ? "Installed" : "Missing: \(miss.joined(separator: ", ")).\(failed)", button: miss.isEmpty ? nil : "Install", enabled: xcodeOK && setupBusy == nil)
         }
     }
 

@@ -61,9 +61,9 @@ tool_state() {   # id, executable, label
 MIN_RAM_GB=8   # to build: the shader build and the pipeline archive fit in 8 GB with fewer workers (bowshot_build.sh build_workers); to play, the game needs 13 to 16 GB (below that it swaps)
 memory_state() {
   local gb=$(( $(sysctl -n hw.memsize) / 1073741824 ))
-  if (( gb >= 16 )); then echo "memory|ok|$gb GB of memory"
-  elif (( gb >= MIN_RAM_GB )); then echo "memory|ok|$gb GB of memory: enough to build the game, with fewer builds running at once, so slower. The game needs 13 to 16 GB while it runs, so on this Mac it will swap: use the lowest Render scale (Ultra Potato), which uses the least."
-  else echo "memory|low|This Mac has $gb GB of memory. Bowshot needs a Mac with at least $MIN_RAM_GB GB to build the game."; fi
+  if (( gb >= 16 )); then echo "memory|ok|$gb GB"
+  elif (( gb >= MIN_RAM_GB )); then echo "memory|ok|$gb GB: the build is slower. The game needs 13 to 16 GB, so it will swap: use Ultra Potato."
+  else echo "memory|low|$gb GB. Bowshot needs at least $MIN_RAM_GB GB to build the game."; fi
 }
 
 status() {

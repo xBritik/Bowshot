@@ -38,14 +38,14 @@ class BuilderMemory(unittest.TestCase):
             with self.subTest(gb=gb):
                 self.mac(gb)
                 self.assertEqual(self.run_script(BUILD, '--memory-check').returncode, 0)
-                self.assertTrue(self.run_script(SETUP, '--status').stdout.splitlines()[0].startswith(f'memory|ok|{gb} GB of memory'))
+                self.assertTrue(self.run_script(SETUP, '--status').stdout.splitlines()[0].startswith(f'memory|ok|{gb} GB'))
 
     def test_the_status_line_warns_below_16_gb_only(self):
         self.mac(8)
         warn = self.run_script(SETUP, '--status').stdout.splitlines()[0]
         self.assertIn('13 to 16 GB', warn); self.assertIn('Ultra Potato', warn)   # it builds, but the game swaps: the row says so
         self.mac(16)
-        self.assertEqual(self.run_script(SETUP, '--status').stdout.splitlines()[0], 'memory|ok|16 GB of memory')
+        self.assertEqual(self.run_script(SETUP, '--status').stdout.splitlines()[0], 'memory|ok|16 GB')
 
     def test_fewer_shader_workers_below_16_gb(self):
         for gb, workers in ((8, '3'), (10, '4'), (12, '5'), (15, '6')):

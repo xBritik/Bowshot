@@ -202,7 +202,7 @@ struct SetupScreen: View {
             ScrollView {
                 VStack(spacing: margin) {
                     ScreenHeader(image: "wrench.and.screwdriver", tint: .accentColor, title: "Set up your Mac",
-                                 subtitle: "Bowshot needs a few tools, once. Each one installs with a single click. No Terminal needed.")
+                                 subtitle: "A few tools are needed, once.")
                     if !m.checked {
                         HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Checking your Mac…").foregroundStyle(.secondary) }
                     } else {
@@ -266,25 +266,25 @@ struct GameScreen: View {
             ScrollView {
                 VStack(spacing: margin) {
                     ScreenHeader(image: "shippingbox", tint: .accentColor, title: "Choose your game",
-                                 subtitle: "Pick the folder with your own copy of Ocarina of Time (Switch 2, update v131072): one .nup file, or the .nsp files.")
+                                 subtitle: "Pick the folder with your copy of Ocarina of Time (.nup or .nsp files).")
                     if m.folder.isEmpty { DropZone(m: m, targeted: targeted) } else { ChosenFolder(m: m) }
-                    if !m.forecast.isEmpty && m.folderProblem == nil { ForecastCard(rows: m.forecast) }
+                    if !m.forecast.isEmpty && m.folderProblem == nil { ForecastCard(all: m.forecast) }
                     Card {
-                        Fact(symbol: "clock", text: m.forecastTime ?? "The first build takes 1.5 hours or more. Later builds are much faster.")
+                        Fact(symbol: "clock", text: m.forecastTime ?? "The first build takes 1.5 hours or more. Later builds are faster.")
                         Divider().padding(.leading, 44)
                         if m.onBattery {
-                            Fact(symbol: "battery.25percent", text: "Your Mac is running on its battery. Plug it in before you start: the build runs for hours and uses a lot of power.", tint: .orange)
+                            Fact(symbol: "battery.25percent", text: "Your Mac is on its battery. Plug it in before you start.", tint: .orange)
                         } else {
-                            Fact(symbol: "bolt.fill", text: "Keep your Mac plugged in and this window open. The Mac will not go to sleep on its own during the build. You can use other apps.")
+                            Fact(symbol: "bolt.fill", text: "Keep your Mac plugged in and this window open.")
                         }
                         Divider().padding(.leading, 44)
                         if m.diskLow {
-                            Fact(symbol: "exclamationmark.triangle.fill", text: "\(m.diskName.isEmpty ? "This disk" : "\"\(m.diskName)\"") has \(m.diskFreeText) free, and the build needs about 60 GB. Free some space, or choose a folder on another disk.", tint: .orange,
+                            Fact(symbol: "exclamationmark.triangle.fill", text: "\(m.diskName.isEmpty ? "This disk" : "\"\(m.diskName)\"") has \(m.diskFreeText) free, and the build needs 60 GB. Free some space or choose another disk.", tint: .orange,
                                  button: ("Choose Folder…", { m.chooseFolder() }))
                         } else if m.diskFree != nil {
-                            Fact(symbol: "internaldrive", text: "About 60 GB of free space is needed, and \(m.diskName.isEmpty ? "this disk" : "\"\(m.diskName)\"") has \(m.diskFreeText) free. Everything stays on your Mac, in this folder.")
+                            Fact(symbol: "internaldrive", text: "The build needs 60 GB. \(m.diskName.isEmpty ? "This disk" : "\"\(m.diskName)\"") has \(m.diskFreeText) free.")
                         } else {
-                            Fact(symbol: "internaldrive", text: "About 60 GB of free space is needed. Everything stays on your Mac, in this folder.")
+                            Fact(symbol: "internaldrive", text: "The build needs 60 GB of free space.")
                         }
                     }
                     .frame(maxWidth: 560)
@@ -313,40 +313,40 @@ struct GameScreen: View {
 
 // What the next build will reuse and what it will make again, from the earlier build's files (scripts/bowshot_forecast.py). A forecast: the build itself says what it did
 struct ForecastCard: View {
-    let rows: [ForecastRow]
+    let all: [ForecastRow]
+    private var rows: [ForecastRow] { all.filter { ["reuse", "redo", "new"].contains($0.state) } }   // a row the build decides later says nothing yet
 
     private func symbol(_ state: String) -> (name: String, color: Color, label: String) {
         switch state {
-        case "reuse": return ("checkmark.circle.fill", .green, "Already built, kept")
-        case "redo": return ("arrow.triangle.2.circlepath.circle.fill", .orange, "Will be built again")
-        case "new": return ("plus.circle.fill", .blue, "Will be built")
-        default: return ("questionmark.circle", .secondary, "Decided during the build")
+        case "reuse": return ("checkmark.circle.fill", .green, "Kept")
+        case "redo": return ("arrow.triangle.2.circlepath.circle.fill", .orange, "Built again")
+        case "new": return ("plus.circle.fill", .blue, "Built")
+        default: return ("questionmark.circle", .secondary, "Decided later")
         }
     }
 
     var body: some View {
+        if !rows.isEmpty { content }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(rows.contains { $0.id == "first" } ? "Your first build" : "Compared with your last build").font(.headline)
+            Text("Since your last build").font(.headline)
             Card {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
                     let s = symbol(r.state)
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(spacing: 12) {
                         Image(systemName: s.name).font(.system(size: 18)).foregroundStyle(s.color).frame(width: 32).accessibilityLabel(s.label)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 8) {
-                                Text(r.title).font(.callout.weight(.semibold))
-                                Text(s.label).font(.caption.weight(.semibold)).foregroundStyle(s.color)
-                            }
-                            Text(r.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
+                        Text(r.title).font(.callout)
+                        Spacer(minLength: 8)
+                        Text(s.label).font(.callout).foregroundStyle(s.color)
                     }
-                    .padding(12)
+                    .help(r.detail)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
                     .accessibilityElement(children: .combine)
                     if i < rows.count - 1 { Divider().padding(.leading, 56) }
                 }
             }
-            Text(rows.contains { $0.id == "first" } ? "Nothing to compare yet. The build lists what it really did." : "A forecast read from the files of your last build. The build lists what it really did.").font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: 560, alignment: .leading)
     }
