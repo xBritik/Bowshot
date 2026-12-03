@@ -143,7 +143,7 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 4. **Follow the screens.**
    - **Your Mac.** Bowshot checks Xcode 27.2, the Metal Toolchain and the build tools. Click the button next to each missing item. Xcode comes from the App Store.
    - **Game.** Put your game file in a folder of its own, outside Desktop, Documents and iCloud Drive. Choose that folder, then click **Build My Local Game**. The screen warns you when the Mac runs on its battery or the disk has less than 60 GB free.
-   - **Build.** Wait. Bowshot keeps the Mac from going to sleep while it builds (the screen can still turn off), shows the time left and a progress bar on its Dock icon, and bounces the icon when the build ends or stops. **Stop Build…** (⌘.) ends it; the steps already finished are kept. If a build fails, **Copy Report** puts the versions, your Mac's model and the end of the log on the clipboard, with your home folder hidden, and **Report on GitHub…** opens a new issue to paste it into.
+   - **Build.** Wait. Bowshot keeps the Mac from going to sleep while it builds (the screen can still turn off), shows a progress bar on its Dock icon, and bounces the icon when the build ends or stops. **Stop Build…** (⌘.) ends it; the steps already finished are kept. If a build fails, **Copy Report** puts the versions, your Mac's model and the end of the log on the clipboard, with your home folder hidden, and **Report on GitHub…** opens a new issue to paste it into.
    - **Done.** Click **Open Game**. The screen has a button to **Privacy & Security** for the first time your Mac blocks the game.
 
 ## Play

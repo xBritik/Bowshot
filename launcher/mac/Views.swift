@@ -479,7 +479,7 @@ struct BuildScreen: View {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(m.stageDetail.isEmpty ? " " : m.stageDetail).font(.callout).foregroundStyle(.secondary).lineLimit(2)
                                 Spacer()
-                                Text("\(Int(m.fraction * 100)) % · \(m.clock(m.elapsed)) elapsed" + (m.timeLeft.map { " · \($0)" } ?? "")).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                                Text("\(Int(m.fraction * 100)) % · \(m.clock(m.elapsed)) elapsed").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                             }
                         }
                         .frame(maxWidth: 560)
