@@ -51,9 +51,8 @@ final class BuilderModel: ObservableObject {
     var setupProcess: Process?
 
     // MARK: Game folder
-    @Published var folder = "" { didSet { if folder != oldValue { forecast = []; forecastTime = nil; forecastSeconds = nil; refreshForecast(); refreshDisk() } } }
+    @Published var folder = "" { didSet { if folder != oldValue { forecast = []; forecastTime = nil; refreshForecast(); refreshDisk() } } }
     @Published var forecastTime: String?                 // "This build takes about ...", from the forecast
-    var forecastSeconds: Double?                         // the low end of that estimate in seconds, for the time left on the Build screen
 
     // MARK: Power and disk (read from the system; none of it asks the player for a permission)
     static let neededBytes: Int64 = 60_000_000_000       // the free space a build is told to ask for, on the Game screen
@@ -112,7 +111,6 @@ final class BuilderModel: ObservableObject {
     @Published var stopping = false                      // Stop Build was confirmed and the build's processes are being ended
     @Published var reportCopied = false                  // the failure report is on the clipboard (the button says so for a few seconds)
     let log = NSTextStorage()                            // shared by the log views of the setup and build screens
-    var firstBuild = false                               // the forecast found no earlier build in the folder
     var stageEta: Double?                                // the running step's own estimate, in seconds (the engine's eta)
     var awake: NSObjectProtocol?                         // while a build runs, the Mac does not go to sleep on its own
 
@@ -313,10 +311,6 @@ final class BuilderModel: ObservableObject {
             return p.count == 4 ? ForecastRow(id: p[0], state: p[1], title: p[2], detail: p[3]) : nil
         }
         forecastTime = rows.first { $0.id == "total" }?.detail   // the estimate of the whole build, shown beside the clock (not a row)
-        forecastSeconds = forecastTime.flatMap { text in   // "about 40 minutes": the low end the line gives
-            text.range(of: "about [0-9]+ minute", options: .regularExpression).flatMap { Double(text[$0].filter(\.isNumber)) }
-        }.map { $0 * 60 }
-        firstBuild = rows.contains { $0.id == "first" }
         forecast = rows.filter { $0.id != "total" }
     }
 
@@ -363,17 +357,6 @@ final class BuilderModel: ObservableObject {
     }
 
     func newStep() { stepStart = Date(); lastBeat = stepStart; curFrac = 0; countText = ""; stageEta = nil }
-
-    // The whole build's time left. The forecast's low estimate gives the total (a first build has none, only "1.5 hours or more": 90 minutes is that floor); the running
-    // step's own estimate (the engine's eta) wins when it is longer, and when the build has outrun the estimate it says so instead of showing a number that is gone
-    var timeLeft: String? {
-        guard building, !failed, !stopping, stage.n > 0 else { return nil }
-        guard let total = forecastSeconds ?? (firstBuild ? 5400 : nil) else { return stageEta.map { left($0) } }
-        let rest = total - elapsed
-        if let eta = stageEta, eta > max(rest, 0) { return left(eta) }
-        if rest <= 0 { return "taking longer than estimated" }
-        return firstBuild ? "at least " + left(rest, about: false) : left(rest)
-    }
 
     // MARK: Dock: a bar on the app's icon while a build runs, and a badge and one bounce when it ends. None of it needs a permission (a notification would)
     func updateDock() {
