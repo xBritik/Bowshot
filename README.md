@@ -31,6 +31,8 @@ Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple'
 
 **[Download the latest Bowshot](https://github.com/xBritik/Bowshot/releases/latest)** (currently 0.2.0) · [Changelog](CHANGELOG.md)
 
+<br>
+
 <p align="center">
   <img src="docs/images/builder.png" alt="The Bowshot builder: choose the folder with your game" height="420" align="middle">
   &nbsp;&nbsp;<img src="docs/images/chevron.svg" alt="then" height="160" align="middle">&nbsp;&nbsp;
