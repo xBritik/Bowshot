@@ -50,6 +50,7 @@ static void mii_default(mii_charinfo *c, int gender, int index) {
     c->glass_color = 8; c->glass_scale = 4; c->glass_y = 10;
     c->mole_scale = 4; c->mole_x = 2; c->mole_y = 20;
 }
+void dm_mii_default_charinfo(void *out) { mii_default(out, 0, 0); }   // an amiibo's owner (hle_sdk16.c)
 
 // The console's Mii database, from the player's own console: <DM_SYSTEM_DIR>/save/8000000000000030/MiiDatabase.dat, the mii service's system save as the Switch and the Switch 2 keep it
 // (Switch 2 program 0400000000000039 mounts that save as "mii" and reads mii:/MiiDatabase.dat). The file is 0x1a98 bytes: "NFDB", 100 StoreData of 0x44 bytes, the version (1) at +0x1a94,
@@ -151,8 +152,6 @@ HLE_FORCE("_ZN2nn3mii8Database9IsUpdatedEi", "mii:u service; true once after App
 HLE_FORCE("_ZNK2nn3mii8Database14IsFullDatabaseEv", "mii:u service; full at 100 Miis", int, h_mii_Full, const void *self) { (void)self; return g_mii_n >= MII_DB_MAX; }
 // Source flags: 1 the console's database, 2 the six default Miis every console has; the database's come first, as the mii service lists them. Mario Kart 8 Deluxe asks for the defaults with room for 6 and never reads the count
 // (main+0x81e954): its boot-time list of Mii icons (main+0x419dc8) builds a head for each of the six, and zeroed entries failed the model's CharInfo check
-// The owner of the host's virtual amiibo (hle_sdk16.c GetRegisterInfo, DM_AMIIBO): the first default Mii, valid for CharInfoAccessor::IsValid as the others
-void dm_mii_default_charinfo(void *out) { mii_default((mii_charinfo *)out, 0, 0); }
 enum { MII_SRC_DATABASE = 1, MII_SRC_DEFAULT = 2, MII_DEFAULTS = 6 };
 static int mii_get(void *buf, int n, int src, size_t stride) {
     int k = 0; pthread_mutex_lock(&g_mii_mu);
@@ -291,3 +290,10 @@ HLE_FORCE("_ZN2nn3mii9AppendMiiEPi", "MiiEdit applet; the default Mii is made an
     return RES_OK;
 }
 HLE_FORCE("_ZN2nn3mii11ShowMiiEditEv", "MiiEdit applet; closed at once", Result, h_mii_Edit, void) { DM_APPLET("Mii editor"); LOG("mii: ShowMiiEdit (the host has no Mii editor)"); return RES_OK; }
+// EditAndUpdateMii opens the editor on a Mii and writes the edited one to *out. Unhooked, the SDK's StartImpl reached nn::applet::CreateLibraryApplet with no applet service and crashed
+// (sig 11, addr 0, sdk+0x1e3684; Nintendo Switch Sports Resort v65536 right after AppendMii). The host answers as the editor closed with no change: *out is the Mii as given
+HLE_FORCE("_ZN2nn3mii16EditAndUpdateMiiEPNS0_8CharInfoERKS1_", "MiiEdit applet; closed with no change", Result, h_mii_EditUpdate, mii_charinfo *out, const mii_charinfo *in) {
+    DM_APPLET("Mii editor");
+    if (out && in && out != in) memcpy(out, in, sizeof *out);
+    LOG("mii: EditAndUpdateMii (the host has no Mii editor: the Mii is kept as it was)"); return RES_OK;
+}

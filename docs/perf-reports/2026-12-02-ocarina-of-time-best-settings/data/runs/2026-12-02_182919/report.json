@@ -1,0 +1,199 @@
+{
+  "app" : "The Legend of Zelda: Ocarina of Time",
+  "bowshot" : "0.2.0-beta-3",
+  "date" : "2026-12-02_182919",
+  "machine" : {
+    "cores" : "11",
+    "cpu" : "Apple M3 Pro",
+    "lowPowerMode" : "off",
+    "macOS" : "Version 26.6 (Build 25G72)",
+    "memoryGB" : "18",
+    "model" : "Mac15,6",
+    "power" : "AC power",
+    "thermalState" : "nominal"
+  },
+  "routes" : [
+    {
+      "about" : "Adult Link at the gate of Kakariko Village in daylight, the camera turning over the village",
+      "fingerprint" : "cf431fc2e3a2",
+      "name" : "village-camera",
+      "notes" : [
+
+      ],
+      "redLines" : 0,
+      "save" : "village-gate",
+      "segments" : [
+        {
+          "fps" : 29,
+          "frameMax" : 36.18,
+          "frameP50" : 34.46,
+          "frameP95" : 35.8,
+          "frameP99" : 36.08,
+          "frames" : 300,
+          "gpuMax" : 12.41,
+          "gpuP50" : 8.44,
+          "gpuP95" : 9.46,
+          "memMedianMiB" : 11825,
+          "memPeakMiB" : 11828,
+          "memStartMiB" : 11823,
+          "name" : "stand",
+          "overBudget" : 300,
+          "warmup" : true
+        },
+        {
+          "fps" : 29.1,
+          "frameMax" : 36.39,
+          "frameP50" : 34.31,
+          "frameP95" : 35.72,
+          "frameP99" : 36.09,
+          "frames" : 800,
+          "gpuMax" : 34.03,
+          "gpuP50" : 9.34,
+          "gpuP95" : 27.78,
+          "memMedianMiB" : 12568,
+          "memPeakMiB" : 12753,
+          "memStartMiB" : 11829,
+          "name" : "camera",
+          "overBudget" : 800,
+          "warmup" : false
+        }
+      ],
+      "status" : "ok"
+    }
+  ],
+  "schema" : 1,
+  "settings" : [
+    {
+      "isDefault" : false,
+      "label" : "Frame rate",
+      "value" : "30 fps"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Frame Generation",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : false,
+      "label" : "Render scale",
+      "value" : "0.2777778"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Dynamic resolution",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Console mode",
+      "value" : "Handheld"
+    },
+    {
+      "isDefault" : false,
+      "label" : "Upscaling",
+      "value" : "Standard"
+    },
+    {
+      "isDefault" : true,
+      "label" : "HDR",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : false,
+      "label" : "Texture filtering",
+      "value" : "Game default"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Game language",
+      "value" : "American English"
+    },
+    {
+      "isDefault" : false,
+      "label" : "Display mode",
+      "value" : "Window"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Game rumble",
+      "value" : "On"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Rumble strength",
+      "value" : "1.0"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Rumble cutoff",
+      "value" : "0"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Press a button to join",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Controller layout",
+      "value" : "Nintendo Switch"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Switch 2 controllers",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Microphone",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Picture shape",
+      "value" : "16:9 (Switch)"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Frame buffering",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Metal 4 pipelines",
+      "value" : "On"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Pipeline prebuild",
+      "value" : "On"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Encode thread",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Texture Memory Saver",
+      "value" : "On"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Low-memory mode",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Hold frames when late",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Performance HUD",
+      "value" : "Off"
+    }
+  ],
+  "settingsFingerprint" : "04a7c1b5a1b8",
+  "version" : "1.1.1"
+}

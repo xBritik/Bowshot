@@ -9,9 +9,23 @@ SUPPORT_DIR="${BOWSHOT_SUPPORT_DIR:-$HOME/Library/Application Support/Bowshot}"
 # The tools the builder's setup screen installs (scripts/bowshot_setup.sh) come first, then Homebrew's for a Mac that has them already
 export PATH="$SUPPORT_DIR/tools/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}"
 
+MIN_RAM_GB=8   # to build; the game itself needs 13 to 16 GB while it runs (below that it swaps), which is the player's choice to make: see the memory row of bowshot_setup.sh
+memory_check() {
+  (( $(sysctl -n hw.memsize) / 1073741824 >= MIN_RAM_GB )) || { echo "ERROR: This Mac has less than $MIN_RAM_GB GB of memory. Bowshot needs a Mac with at least $MIN_RAM_GB GB to build the game."; return 1; }
+}
+# A Mac with 16 GB or more keeps the engine's defaults. Below that the build runs fewer shader workers at once (the engine's J and DMSH_PROCS, docs/development.md: about J Metal compilers run
+# together by default, so a lower count lowers the build's peak memory for some of the speed). The count is half the memory in GB minus one, at least 2 and at most the cores: 3 on 8 GB, 5 on 12 GB.
+# Not measured on an 8 GB Mac. If the build says a shader worker stopped (out of memory), run it again with DMSH_PROCS (and J) lower; values already set in the environment win.
+build_workers() {
+  local gb=$(( $(sysctl -n hw.memsize) / 1073741824 )) cores; cores=$(sysctl -n hw.ncpu)
+  (( gb >= 16 )) && return 0
+  local w=$(( gb / 2 - 1 )); (( w < 2 )) && w=2; (( w > cores )) && w=$cores
+  echo "$w"
+}
+
 doctor() {
   [[ "$(uname -m)" == arm64 ]] || { echo 'ERROR: Apple silicon is required.'; return 1; }
-  (( $(sysctl -n hw.memsize) / 1073741824 >= 16 )) || { echo 'ERROR: This Mac has less than 16 GB of memory. The game needs 13 to 16 GB while it runs, so Bowshot cannot build it here.'; return 1; }
+  memory_check || return 1
   uv --version >/dev/null 2>&1 || { echo 'ERROR: A build tool is missing or does not start (uv). Open the builder window and use its setup steps (Install build tools).'; return 1; }
   xcrun --find metal >/dev/null 2>&1 || { echo 'ERROR: Install Xcode 27.2 and its Metal Toolchain: the builder window has the setup steps.'; return 1; }
   for tool in zstd glslangValidator; do   # xcodegen is only for iOS builds: the builder makes a Mac app
@@ -23,6 +37,8 @@ case "${1:-}" in
   --doctor) doctor; echo 'Prerequisite executables found. Engine build performs the exact compiler-version check.'; exit 0 ;;
   --forecast) shift; exec /usr/bin/python3 "$SOURCE_ROOT/scripts/bowshot_forecast.py" "${1:?Choose a game folder}" ;;   # read-only: what the next build reuses (the Game screen)
   --build) shift ;;
+  --memory-check) memory_check; exit $? ;;   # for the tests: the memory requirement alone
+  --workers) build_workers; exit 0 ;;        # for the tests: how many shader workers this Mac's memory allows (nothing: the engine's defaults)
   *) echo 'Usage: bowshot_build.sh --doctor | --forecast <game-folder> | --build <game-folder>'; exit 2 ;;
 esac
 GAME_DIR="${1:?Choose a folder containing your own game dump}"
@@ -34,6 +50,11 @@ if git -C "$GAME_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
 fi
 case "$GAME_DIR/" in "$SOURCE_ROOT/"*) echo 'ERROR: Keep game files outside the builder source.'; exit 2;; esac
 doctor
+WORKERS="$(build_workers)"
+if [[ -n "$WORKERS" ]]; then
+  export J="${J:-$WORKERS}" DMSH_PROCS="${DMSH_PROCS:-$WORKERS}"
+  echo "This Mac has less than 16 GB of memory: the build runs $DMSH_PROCS shader workers at once (slower, and it fits). The game needs 13 to 16 GB while it runs: use the lowest Render scale."
+fi
 mkdir -p "$SUPPORT_DIR"
 REVISION="$(tr -d '\r\n' < "$SOURCE_ROOT/UPSTREAM-REVISION")"
 # One writable copy per revision and version: a test build (0.1.2-beta-2) with changed engine files must not run the copy of the one before
@@ -109,15 +130,13 @@ printf '# Local settings for the app built from your dump\n' > "$ENV_FILE"
 if grep -q 'game profile: 0400486024DEC000' "$BUILD_LOG"; then
   IMAGE="$WORK_DIR/extract/v131072/RomFS.img"
   [[ -f "$IMAGE" ]] || { echo 'ERROR: The supported Ocarina of Time v131072 RomFS image was not found.'; exit 1; }
-  # Fixed for every run (the settings window does not draw a row its env file fixes). Frame rate, Display mode, Game's upscaler, Dynamic resolution and Hold frames when late
-  # stay the player's: their defaults are the profile's (60 fps, a window, MetalFX, both off)
+  # Fixed for every run (the settings window does not draw a row its env file fixes). Frame rate, Display mode, Game's upscaler, Dynamic resolution, Hold frames when late, Upscaling,
+  # Low-memory mode (DM_GUEST_FILE) and the rest of the Quality slider's settings stay the player's: their defaults are the profile's (60 fps, a window, MetalFX, both off, Balanced)
   cat >> "$ENV_FILE" <<'SETTINGS'
 DM_OPMODE=0
 DM_TEX_RELEASE=0
-DM_GUEST_FILE=0
 DM_FOCUS_KEEP=1
 DM_PRESENT_INTERVAL=display
-DM_PRESENT_UPSCALE=off
 SETTINGS
   # The game's memory watchdog closes it when its resident memory passes this many GB (a guard against a runaway taking the whole Mac down).
   # The game itself needs 13 to 16 GB, with load peaks of about 1 GB: 2 GB are left to macOS, between 8 and 48 GB (a fixed 13 closed the game early on a Mac with more memory)
@@ -125,7 +144,7 @@ SETTINGS
   echo "DM_MEM_CAP_GB=$MEM_CAP" >> "$ENV_FILE"
   echo "Memory limit for the game: $MEM_CAP GB (this Mac has $RAM_GB GB)."
 fi
-"$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" --platform mac-app --work-dir "$WORK_DIR" --keep-extracted --env-file "$ENV_FILE" --fallback-icon "$ENGINE_DIR/launcher/mac/AppIcon.png" -o "$OUTPUT_APP" --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee -a "$BUILD_LOG"
+"$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" --platform mac-app --work-dir "$WORK_DIR" --keep-extracted --env-file "$ENV_FILE" --fallback-icon "$ENGINE_DIR/launcher/mac/GameAppIcon.png" -o "$OUTPUT_APP" --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee -a "$BUILD_LOG"
 # The game app goes into Applications too (a clone on the same volume: no extra space; scripts/bowshot_install.sh says why when it cannot). The one in Bowshot-build stays, so the next build reuses it
 INSTALL_OUT="$(bash "$SOURCE_ROOT/scripts/bowshot_install.sh" "$OUTPUT_APP" 2>&1)" || INSTALL_OUT="NOTE: The install in Applications failed, so the app stays in $PRIVATE_DIR."
 printf '%s\n' "$INSTALL_OUT" | tee -a "$BUILD_LOG"

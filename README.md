@@ -45,17 +45,43 @@ Bowshot is a Mac app that builds the game **on your Mac, from your own game file
 | 🔎 **In-game resolution change** | **⌘=** and **⌘-** change the Render scale from 50 % to 100 % while you play |
 | 📐 **Dynamic resolution** | Works at 100 % Render scale |
 | ✨ **MetalFX upscaling** | Apple's MetalFX upscaler sharpens edges and text when the game renders below the screen's resolution |
+| 📈 **Performance test** | **Run performance test...** in the settings window plays a fixed route by itself and reports frame rate, GPU time and memory |
+| 🧩 **Mods** | Import a mod's `romfs` folder or `.zip`, order it and switch it on or off in the settings window |
 | 🎮 **Controller layout** | Nintendo Switch, Xbox or PlayStation face buttons, with matching button icons in the game |
 | 📊 **Performance HUD** | **⌥⌘P** shows or hides it; **⌥⌘I** shows the memory the game uses |
-| 🔄 **Update check** | The builder and the game's settings window ask GitHub once a day at most; nothing about you is sent |
+| 🔄 **Update check** | The builder and the game's settings window ask GitHub once a day at most; nothing about you is sent. In the builder, **Update…** installs the new Bowshot for you, and a failed install links to the release page |
 | 💾 **Light on disk** | Each build frees what it will not use; the builder is about 60 MB |
 
 ## What's new in 0.2.0
 
-- **Controller layout.** A new setting picks Nintendo Switch, Xbox or PlayStation face buttons. On the Mac, Automatic reads the connected controller when the game starts. The button icons in the game match the pad.
-- **Ocarina of Time on a PlayStation or Xbox pad.** The controller screens, the callout banners and the ocarina and key prompts are redrawn for the pad. The builder makes them from your own copy of the game. Made on the Mac, not yet checked in play.
-- **Amiibo.** An **Amiibo** menu in the menu bar lists the figures Ocarina of Time accepts. Turn on **System, Options, Use amiibo** in the game once, pick a figure, then scan it as usual; it changes while you play. The daily limit on the drops is lifted: the build makes that from your own copy of the game. Checked in play on the Mac.
-- **Cheats for Ocarina of Time.** A ready cheat set for this game: rupees, Deku Nuts, Bombchus, Bombs and Arrows that do not run out, and **No Damage** or **Refill Hearts** for the hearts. Copy it from [the game's note](dm/games/0400486024DEC000/README.md#cheats) into the cheats folder, then switch each on in the **Cheats** menu. Checked in play on the Mac; Deku Sticks and Deku Seeds were not tried.
+Everything since 0.1.4, the last release.
+
+**Quality slider.** Five stops, from Lightest to Best Picture, set the frame rate, memory mode, render scale, filtering and upscaling together. A Mac with less than 12 GB starts on the 8 GB Mac stop, any other on Balanced. The settings behind a stop stay in Advanced settings, and a setting you changed says so and can be reset. Details are in [which settings to choose](#which-settings-to-choose).
+
+**A newer engine, faster in Hyrule Field.** Bowshot now follows nxnative `1dae211a` and the Ocarina of Time work of kid-with-sword-remake up to L10.4. Measured against 0.1.4 on an Apple M3 Pro with 18 GB, plugged in, 1280x720, 60 fps and MetalFX, three runs each:
+
+| Part of the route | GPU time | Slowest frames (99th percentile) |
+|---|---|---|
+| Running in Hyrule Field | 14.34 to 13.98 ms (-2.5 %) | 26.1 to 20.3 ms (-22 %) |
+| Hyrule Field, camera moving | 14.41 to 13.76 ms (-4.5 %) | 30.9 to 21.2 ms (-32 %) |
+| The gate | 10.39 to 9.78 ms (-5.9 %) | |
+| Kakariko Village, camera moving | 10.00 to 9.66 ms (-3.4 %) | |
+
+The test's noise is 3 to 4 %. Area changes also do less memory work. Frame Generation (experimental) shows a 30 fps game at 60 and takes about 35 % less power than 60 fps. The Render scale slider goes down to Ultra Potato (400x225), much blurrier and only slightly lighter than half size. See [the reports](docs/perf-reports/).
+
+**Xbox and PlayStation pads.** A Controller layout setting picks Nintendo Switch, Xbox or PlayStation face buttons, and on the Mac Automatic reads the connected controller. In Ocarina of Time the controller screens, banners and prompts are redrawn for the pad, made by the builder from your own copy of the game. Seen in play with the PlayStation layout; the Xbox layout was not tried yet.
+
+**Amiibo.** An Amiibo menu lists the figures Ocarina of Time accepts. Turn on Use amiibo in the game once, pick a figure, scan as usual. The daily limit on the drops is lifted.
+
+**Cheats for Ocarina of Time.** A ready set: rupees, Deku Nuts, Bombchus, Bombs and Arrows that do not run out, plus No Damage or Refill Hearts. Copy it from [the game's note](dm/games/0400486024DEC000/README.md#cheats) and switch each on in the Cheats menu.
+
+**Mods.** The settings window imports a `.zip` or a folder with a `romfs` folder, and lets you switch mods on or off, order them and delete them. Bowshot ships none.
+
+**Updates from the builder.** When a newer Bowshot exists, Update... downloads it, checks it against the release's checksums and replaces the app, then guides you to build the game again. If anything fails, the window links to the release page.
+
+**A steadier build.** The builder keeps the Mac awake while it builds, can stop a build and keep the finished steps, reports a failure in a form you can copy to GitHub, and warns about battery and disk space beforehand. A Mac with 8 GB can build the game, though playing it needs more (see [which settings to choose](#which-settings-to-choose)).
+
+**Launcher.** Search settings (⌘F), restore a backup of your save, and see which controller is connected.
 
 Earlier highlights, from 0.1.4:
 
@@ -83,6 +109,7 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 - [What you need](#what-you-need)
 - [Install](#install)
 - [Play](#play)
+- [Which settings to choose](#which-settings-to-choose)
 - [If something goes wrong](#if-something-goes-wrong)
 - [Disk space](#disk-space)
 - [Keep it private](#keep-it-private)
@@ -92,9 +119,9 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 
 ## What you need
 
-- A Mac with an **Apple chip** (M1 or newer) and **16 GB of memory or more**.
+- A Mac with an **Apple chip** (M1 or newer) and **8 GB of memory or more** to build the game. The game itself needs 13 to 16 GB while it runs, so it plays well on **16 GB or more**; on 8 to 15 GB it builds (with fewer builds running at once, so slower), and then swaps while it runs: see [which settings to choose](#which-settings-to-choose) for Texture Memory Saver and the `DM_GUEST_FILE=1` switch. A Mac with 8 GB was not tested.
 - **macOS 26.6 or later.**
-- **About 100 GB of free disk space.**
+- **About 60 GB of free disk space.**
 - **Your own copy of Ocarina of Time (Switch 2), update v131072.** One `.nup` file, or the `.nsp` files (game and update). Bowshot does not provide it.
 - A Mac **plugged in**, and an internet connection. Allow a few hours.
 
@@ -105,9 +132,9 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 3. **Open it.** Apple has not signed the app, so your Mac blocks it once. Open **Bowshot**, close the pop-up, then go to **System Settings → Privacy & Security**. Click **Open Anyway** next to Bowshot.
 4. **Follow the screens.**
    - **Your Mac.** Bowshot checks Xcode 27.2, the Metal Toolchain and the build tools. Click the button next to each missing item. Xcode comes from the App Store.
-   - **Game.** Put your game file in a folder of its own, outside Desktop, Documents and iCloud Drive. Choose that folder, then click **Build My Local Game**.
-   - **Build.** Wait. Keep the Mac plugged in and awake.
-   - **Done.** Click **Open Game**.
+   - **Game.** Put your game file in a folder of its own, outside Desktop, Documents and iCloud Drive. Choose that folder, then click **Build My Local Game**. The screen warns you when the Mac runs on its battery or the disk has less than 60 GB free.
+   - **Build.** Wait. Bowshot keeps the Mac from going to sleep while it builds (the screen can still turn off), shows a progress bar on its Dock icon, and bounces the icon when the build ends or stops. **Stop Build…** (⌘.) ends it; the steps already finished are kept. If a build fails, **Copy Report** puts the versions, your Mac's model and the end of the log on the clipboard, with your home folder hidden, and **Report on GitHub…** opens a new issue to paste it into.
+   - **Done.** Click **Open Game**. The screen has a button to **Privacy & Security** for the first time your Mac blocks the game.
 
 ## Play
 
@@ -125,6 +152,46 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 | **⌥ ⌘ I** | Show the memory the game uses |
 
 **For smooth play:** play in a window, keep it visible, close other apps, stay plugged in. Short stutters in a new area are normal. If it stutters, lower the **Render scale**.
+
+## Which settings to choose
+
+**The launcher's Quality slider does this for you.** Its five stops, from **Lightest** (30 fps, half size, memory in files) and **8 GB Mac** (a Mac with 8 GB) to **Best Picture**, are built from the measurements below; a Mac with less than 12 GB starts on **8 GB Mac**, any other on **Balanced**. [Settings, Quality](docs/settings.md#quality) lists each stop. The rest of this section is what the tests showed.
+
+Measured with the performance test on an Apple M3 Pro with 18 GB, plugged in, in the game's own window, on Ocarina of Time (update v131072): 19 settings tried once, the best five three times each over three routes, then the ladder below in file mode ([report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md), [every test and the ladder in detail](docs/perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md), [how it was done](dm/tools/perf/battery/README.md)). The game's default Render scale is Potato. Differences under 3 to 4 % are noise. **Nothing was tested on a Mac with less than 18 GB**: what is said for 8 GB below comes from tests on the 18 GB Mac, with and without memory held back, and is not a measurement on an 8 GB Mac.
+
+| You want | Choose | What the test showed |
+|---|---|---|
+| **The best picture** (Mac with 16 GB or more, nothing else open) | **Frame rate** 60, **Render scale** Native, **Upscaling** MetalFX, **Texture filtering** 16x | The sharpest picture of all. It costs 1 ms more GPU time and 1.5 ms more on the slowest frames than 720p, and the most memory: up to 14.2 GB, with the most swap. MetalFX on the finished picture over-sharpens a little at high-contrast edges |
+| **The best balance** (what to pick by default) | **Render scale** 720p, **Upscaling** MetalFX, **Texture filtering** 16x | Nearly as sharp (fine detail 1.82 against Native's 1.97, the plain 720p default is 0.80), the same GPU time, frame time and memory as the plain 720p default |
+| **The smoothest and lightest on memory** | The balance above, plus **Texture Memory Saver** on | The fewest slow frames (99th percentile 20.1, 18.6 and 18.8 ms on the three routes) and the lowest memory. Every 720p setting held 60 fps; the gap between them is under 1.1 ms. Textures are slightly softer close up |
+| **A Mac with 8 GB of RAM** | **Low-memory mode** on (Advanced settings), **Render scale** Potato, **Texture Memory Saver** on, **Texture filtering** 16x, **Upscaling** MetalFX | The only combination that stayed under 8 GB in every route (7.9 GB in the village). See below |
+
+**The ladder: add settings one at a time, performance and memory first.** The order is what saves performance or memory first, what costs nothing next, and what costs GPU time last. Each cost is against the step before it, in file mode on the 18 GB Mac (the slowest frames are the 99th percentile in the plain):
+
+| Step | Add | GPU time | Game's memory | Picture |
+|---|---|---|---|---|
+| 0 | **Low-memory mode** (Advanced settings), at Potato | none | 13.0 to 7.1 GB in the plain | |
+| 1 | **Texture Memory Saver** | none | -350 to -450 MiB | a little softer close up |
+| 2 | **Render scale Potato**, the default | | | |
+| 3 | **Texture filtering 16x** | +0.1 to +0.2 ms | none | sharper textures |
+| 4 | **Upscaling MetalFX** | none | +0.1 GB at most | much sharper, a little over-sharpened |
+| 5 | **Render scale 720p** | +1.1 to +1.3 ms | +0.1 to +0.5 GB | sharper |
+| 6 | **Render scale Native** | +1.0 ms; the slowest frames in the plain +3 ms | up to +0.25 GB | the sharpest |
+
+Steps 0 to 4 are the picture and memory you can have for almost nothing; steps 5 and 6 are the ones that cost GPU time, and in the village they take the game over 8 GB.
+
+Leave these as they are: **Frame buffering** off (its slowest frames were 25 ms), **Metal 4 pipelines** on (off, the pipelines are rebuilt for 12 minutes at every start), **Encode thread** off (215 to 540 MiB more memory for no gain), **Game's upscaler** off (slower and less sharp than MetalFX), **HDR** off unless you want its brighter picture (it did not change speed). Full screen was no better than the window (a little slower).
+
+**For a Mac with less than 16 GB.**
+
+- **Without the switch, the game does not fit in 8 GB.** It used 12.6 to 14.2 GB on the 18 GB test Mac. With the memory cap an 8 GB Mac gets, 8 GB, it was closed during loading (frame 300 of the route).
+- **Low-memory mode** (Advanced settings, in Performance; `DM_GUEST_FILE=1` in an `env.txt`) puts the game's memory in files macOS can drop and reload. The game's counted memory fell from 13 GB to 6.6 to 7.2 GB in the plain and the gate and 7.8 to 8.8 GB in the village, and the Mac's memory pressure stayed normal. It costs slower frames in the plain (a 99th percentile of 23 to 28 ms against 19 ms). On an 8 GB Mac the pages given to files would be dropped and read again from the disk, which was not tested.
+- **Texture Memory Saver** lowers the peak by 350 to 450 MiB in file mode (150 to 600 MiB in the default mode); it is what brings the village under 8 GB at Potato. 16x and MetalFX added to it still fit (7.9 GB); 720p and Native do not (8.3 and 8.6 GB).
+- **A lower Render scale** saves GPU time, not much memory, and below half size the GPU time stops falling: Ultra Potato (28 %) takes 11.3 ms in the plain against 11.7 at half size and 12.6 at Potato.
+- **Memory held back on the test Mac** (about 13 GB left for everything, then about 10 GB): the Potato floor with Texture Memory Saver in file mode held at 13 GB (55.7 fps, 20 ms) and stuttered at 10 GB (49 fps, 68 ms), while the default mode at 13 GB already suffered (52 ms, critical memory pressure). A real 8 GB Mac has less than that.
+- **30 fps** takes about 17 W instead of 31 W for the whole Mac, so less heat, at the cost of a 99th percentile frame time of 48 ms. **Frame Generation** brings it to 39 ms while showing 60 pictures a second, for about 19 W; its input delay and artefacts were not measured.
+- Close other apps, keep the Mac plugged in and keep free space on the disk (swap lives there).
+- **Whether the game plays well on a Mac with 8 GB is not known.** 16 GB is the lowest that is expected to.
 
 ## If something goes wrong
 
@@ -210,7 +277,7 @@ Run `python3 tools/check_content.py --staged` before staging changes. Ignore rul
 - Performance and visual issues can come from the underlying engine. There is no guarantee of 60 FPS or glitch-free lighting.
 - A fresh machine needs Xcode and the build tools of the first screen. The .NET SDK is not needed.
 - The first local build is lengthy. Don't run a compiler-heavy build while judging gameplay performance.
-- The game's memory limit is your Mac's memory minus 2 GB (minus 1 GB on a 16 GB Mac), between 8 and 48 GB. The game itself needs 13 to 16 GB while it runs, with short peaks when an area loads, so on a 16 GB Mac it can still close itself. Bowshot refuses to build on a Mac with less than 16 GB.
+- The game's memory limit is your Mac's memory minus 2 GB (minus 1 GB on a 16 GB Mac), between 8 and 48 GB. The game itself needs 13 to 16 GB while it runs, with short peaks when an area loads, so on a 16 GB Mac it can still close itself. Bowshot refuses to build on a Mac with less than 8 GB.
 - Upstream gameplay screenshots are omitted from this snapshot; some historical documentation still refers to that gallery.
 - Apple silicon Macs only.
 

@@ -1,0 +1,284 @@
+{
+  "app" : "The Legend of Zelda: Ocarina of Time",
+  "date" : "2026-11-30_171113",
+  "machine" : {
+    "cores" : "11",
+    "cpu" : "Apple M3 Pro",
+    "lowPowerMode" : "off",
+    "macOS" : "Version 26.6 (Build 25G72)",
+    "memoryGB" : "18",
+    "model" : "Mac15,6",
+    "power" : "AC power",
+    "thermalState" : "nominal"
+  },
+  "routes" : [
+    {
+      "about" : "Adult Link runs across Hyrule Field at dusk, then turns the camera",
+      "fingerprint" : "115998e1ebfb",
+      "name" : "plain-run",
+      "notes" : [
+
+      ],
+      "redLines" : 0,
+      "save" : "field-plain",
+      "segments" : [
+        {
+          "fps" : 55,
+          "frameMax" : 338.24,
+          "frameP50" : 16.66,
+          "frameP95" : 17.49,
+          "frameP99" : 18,
+          "frames" : 300,
+          "gpuMax" : 31.45,
+          "gpuP50" : 14.47,
+          "gpuP95" : 15.41,
+          "memMedianMiB" : 10845,
+          "memPeakMiB" : 10848,
+          "memStartMiB" : 10839,
+          "name" : "stand",
+          "overBudget" : 2,
+          "warmup" : true
+        },
+        {
+          "fps" : 58.6,
+          "frameMax" : 166.48,
+          "frameP50" : 16.65,
+          "frameP95" : 18.17,
+          "frameP99" : 26.11,
+          "frames" : 700,
+          "gpuMax" : 23.23,
+          "gpuP50" : 14.31,
+          "gpuP95" : 15.34,
+          "memMedianMiB" : 11166,
+          "memPeakMiB" : 11282,
+          "memStartMiB" : 10848,
+          "name" : "run",
+          "overBudget" : 9,
+          "warmup" : false
+        },
+        {
+          "fps" : 57.4,
+          "frameMax" : 156.7,
+          "frameP50" : 16.7,
+          "frameP95" : 18.6,
+          "frameP99" : 30.92,
+          "frames" : 500,
+          "gpuMax" : 29.14,
+          "gpuP50" : 14.41,
+          "gpuP95" : 16.28,
+          "memMedianMiB" : 11506,
+          "memPeakMiB" : 11525,
+          "memStartMiB" : 11367,
+          "name" : "camera",
+          "overBudget" : 8,
+          "warmup" : false
+        }
+      ],
+      "status" : "ok"
+    },
+    {
+      "about" : "Adult Link at the gate of Hyrule Field at sunset, the camera turning",
+      "fingerprint" : "fd386125d653",
+      "name" : "gate-camera",
+      "notes" : [
+
+      ],
+      "redLines" : 0,
+      "save" : "field-gate",
+      "segments" : [
+        {
+          "fps" : 58.2,
+          "frameMax" : 177.8,
+          "frameP50" : 16.65,
+          "frameP95" : 17.43,
+          "frameP99" : 17.71,
+          "frames" : 300,
+          "gpuMax" : 17.05,
+          "gpuP50" : 14.51,
+          "gpuP95" : 15.46,
+          "memMedianMiB" : 10899,
+          "memPeakMiB" : 10900,
+          "memStartMiB" : 10897,
+          "name" : "stand",
+          "overBudget" : 1,
+          "warmup" : true
+        },
+        {
+          "fps" : 59.4,
+          "frameMax" : 152.66,
+          "frameP50" : 16.67,
+          "frameP95" : 17.22,
+          "frameP99" : 17.66,
+          "frames" : 800,
+          "gpuMax" : 17.88,
+          "gpuP50" : 10.44,
+          "gpuP95" : 14,
+          "memMedianMiB" : 11117,
+          "memPeakMiB" : 11163,
+          "memStartMiB" : 10900,
+          "name" : "camera",
+          "overBudget" : 1,
+          "warmup" : false
+        }
+      ],
+      "status" : "ok"
+    },
+    {
+      "about" : "Adult Link at the gate of Kakariko Village in daylight, the camera turning over the village",
+      "fingerprint" : "c2b3c487ba75",
+      "name" : "village-camera",
+      "notes" : [
+
+      ],
+      "redLines" : 0,
+      "save" : "village-gate",
+      "segments" : [
+        {
+          "fps" : 58.5,
+          "frameMax" : 150.87,
+          "frameP50" : 16.67,
+          "frameP95" : 16.95,
+          "frameP99" : 17.52,
+          "frames" : 300,
+          "gpuMax" : 12.86,
+          "gpuP50" : 11.57,
+          "gpuP95" : 12.27,
+          "memMedianMiB" : 10590,
+          "memPeakMiB" : 10625,
+          "memStartMiB" : 10625,
+          "name" : "stand",
+          "overBudget" : 1,
+          "warmup" : true
+        },
+        {
+          "fps" : 58.9,
+          "frameMax" : 161.66,
+          "frameP50" : 16.67,
+          "frameP95" : 17.04,
+          "frameP99" : 18.74,
+          "frames" : 800,
+          "gpuMax" : 17.63,
+          "gpuP50" : 10,
+          "gpuP95" : 12.65,
+          "memMedianMiB" : 11917,
+          "memPeakMiB" : 12052,
+          "memStartMiB" : 11244,
+          "name" : "camera",
+          "overBudget" : 5,
+          "warmup" : false
+        }
+      ],
+      "status" : "ok"
+    }
+  ],
+  "schema" : 1,
+  "settings" : [
+    {
+      "isDefault" : true,
+      "label" : "Frame rate",
+      "value" : "60 fps"
+    },
+    {
+      "isDefault" : false,
+      "label" : "Render scale",
+      "value" : "0.6666667"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Dynamic resolution (100 % render scale only)",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Console mode",
+      "value" : "Handheld"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Upscaling",
+      "value" : "Standard"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Game's upscaler",
+      "value" : "MetalFX"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Game language",
+      "value" : "American English"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Display mode",
+      "value" : "Window"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Game rumble",
+      "value" : "On"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Rumble strength",
+      "value" : "1.0"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Rumble cutoff",
+      "value" : "0"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Press a button to join",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Switch 2 controllers",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Microphone",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Frame buffering",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Metal 4 pipelines",
+      "value" : "On"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Pipeline prebuild",
+      "value" : "On"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Encode thread",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Texture Memory Saver",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Hold frames when late",
+      "value" : "Off"
+    },
+    {
+      "isDefault" : true,
+      "label" : "Performance HUD",
+      "value" : "Off"
+    }
+  ],
+  "settingsFingerprint" : "573797b29c4e",
+  "version" : "1.0"
+}

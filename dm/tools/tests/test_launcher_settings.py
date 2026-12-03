@@ -1,9 +1,10 @@
-"""The launcher's settings (dm/games/settings.tsv through dm/games/settings.py): rows by graphics API and profile, single-screen sections, toggle values and the strict format;
+"""The launcher's settings (dm/games/settings.tsv through dm/games/settings.py) for Ocarina of Time, the game this fork is brought up on: rows by graphics API and platform, single-screen sections, toggle values and the strict format;
 the meta column's optional fields, and the written list against docs/launcher.schema.json, the contract front ends read."""
 import importlib.util
 import json
 import os
 import re
+import struct
 from pathlib import Path
 import tempfile
 import unittest
@@ -14,7 +15,7 @@ spec = importlib.util.spec_from_file_location('launcher_settings', ROOT / 'dm/ga
 settings = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(settings)
 
-BOTW, WONDER = '01007EF00011E000', '010015100B514000'
+OOT = '0400486024DEC000'   # the only game these tests build; its profile is in the repository, no other game's is needed
 PERFORMANCE_NVN = ['DM_PRESENT_SNAP', 'DM_PSO_MTL4', 'DM_PSO_PREBUILD', 'DM_NVN_ENC_THREAD', 'DM_NVN_TEX_MIP_SKIP', 'DM_FPS_HOLD', 'DM_METAL_HUD']
 
 
@@ -27,7 +28,7 @@ def build(gid, api, platform=None):
 
 def rows_with_languages(listed):   # the settings rows, by variable, of a game whose control data lists these languages
     with tempfile.TemporaryDirectory() as tmp, patch.object(settings.nacp, 'languages', return_value=listed), patch.dict(os.environ, {'GFXAPI': 'nvn', 'DM_LANG': 'en-US'}):
-        return {s['env']: s for s in settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')['settings']}
+        return {s['env']: s for s in settings.build(OOT, tmp, Path(tmp) / 'control.nacp')['settings']}
 
 
 class LauncherSettingsTests(unittest.TestCase):
@@ -39,59 +40,122 @@ class LauncherSettingsTests(unittest.TestCase):
         self.assertEqual(s['options'], [list(l) for l in settings.nacp.LANGUAGES])
         self.assertEqual((s['default'], s['note']), ('en-US', settings.UNKNOWN_LANGUAGES))
 
-    def test_upscaling_is_opt_in_for_every_graphics_api(self):
-        for api, gid in [('nvn', BOTW), ('vulkan', '0100535012974000'), ('gl', '010014E00DB56000')]:
-            with self.subTest(api=api):
-                s = build(gid, api)['DM_PRESENT_UPSCALE']
-                self.assertEqual((s['kind'], s['section'], s['default']), ('choice', 'Game', 'off'))
-                self.assertEqual(s['options'], [['off', 'Standard'], ['metalfx', 'MetalFX']])
+    def test_upscaling_offers_standard_and_metalfx_with_metalfx_by_default(self):   # Ocarina's profile: MetalFX on the final image is the tested default
+        s = build(OOT, 'nvn')['DM_PRESENT_UPSCALE']
+        self.assertEqual((s['kind'], s['section'], s['default']), ('choice', 'Game', 'metalfx'))
+        self.assertEqual(s['options'], [['off', 'Standard'], ['metalfx', 'MetalFX']])
 
-    def test_frame_buffering_by_graphics_api(self):
-        for api, gid in [('nvn', BOTW), ('vulkan', '0100535012974000'), ('gl', '010014E00DB56000'), ('', BOTW)]:
+    def test_hdr_is_opt_in_on_both_platforms(self):   # the host reads DM_HDR 1 and 2 (nvn_mtl.m hdr_mode, hle_vi.c); every graphics API presents through the same path
+        for platform in ('ios', 'mac'):
+            with self.subTest(platform=platform):
+                s = build(OOT, 'nvn', platform)['DM_HDR']   # no modules: no HDR query, so no Game's HDR
+                self.assertEqual((s['kind'], s['section'], s['default']), ('choice', 'Game', '0'))
+                self.assertEqual(s['options'], [['0', 'Off'], ['1', 'BT.2446']])
+
+    def test_games_hdr_is_listed_only_when_main_or_an_nro_imports_the_hdr_query(self):
+        """vi-hdr: main or an NRO nro.tsv lists imports nn::vi::QueryDisplayHdrStatus, as the host's dm_game_imports reads them (nvn_mtl.m mtl_hdr_game_native)"""
+        schema = json.loads((ROOT / 'docs/launcher.schema.json').read_text(encoding='utf-8'))
+        sdr, hdr = [['0', 'Off'], ['1', 'BT.2446']], [['0', 'Off'], ['1', 'BT.2446'], ['2', "Game's HDR"]]
+        nro_rows = '# name\tsha256\tsize\tnrr\twhere\nrefused\t' + '0' * 64 + '\t0\nloop\t' + '1' * 64 + '\t4096\n'
+        for case, files, options in [
+                ('no modules', {}, sdr),
+                ('main imports it', {'main.patched.bin': module(HDR_QUERY)}, hdr),
+                ('main imports another vi call', {'main.patched.bin': module('_ZN2nn2vi11OpenDisplayEPPNS0_7DisplayEPKc')}, sdr),
+                ('main defines it', {'main.patched.bin': module(HDR_QUERY, defined=True)}, sdr),
+                ('an NRO imports it', {'main.patched.bin': module('x'), 'nro.tsv': nro_rows, 'loop.patched.bin': module(HDR_QUERY)}, hdr),
+                ('an unlisted module imports it', {'main.patched.bin': module('x'), 'subsdk0.patched.bin': module(HDR_QUERY)}, sdr)]:
+            for platform in ('ios', 'mac'):
+                with self.subTest(case=case, platform=platform), tempfile.TemporaryDirectory() as tmp, \
+                        patch.object(settings.nacp, 'languages', return_value=['en-US']), patch.dict(os.environ, {'GFXAPI': 'nvn', 'SETTINGS_PLATFORM': platform}):
+                    for name, data in files.items(): (Path(tmp) / name).write_bytes(data.encode() if isinstance(data, str) else data)
+                    listed = settings.build(OOT, tmp, Path(tmp) / 'control.nacp')
+                    s = {r['env']: r for r in listed['settings']}['DM_HDR']
+                    self.assertEqual(s['options'], options)
+                    self.assertEqual(conforms(listed, schema, schema), [])
+
+    def test_games_hdr_counts_the_other_programs_modules(self):   # build_ipa.sh and the NSP script's Mac app pass every program's rewritten modules
+        hdr = [['0', 'Off'], ['1', 'BT.2446'], ['2', "Game's HDR"]]
+        for case, other, options in [('its main imports it', 'main.patched.bin', hdr), ('an unlisted module of it imports it', 'subsdk0.patched.bin', hdr[:2])]:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(settings.nacp, 'languages', return_value=['en-US']), patch.dict(os.environ, {'GFXAPI': 'nvn'}):
+                first, second = Path(tmp) / 'p0', Path(tmp) / 'p1'
+                first.mkdir(); second.mkdir()
+                (first / 'main.patched.bin').write_bytes(module('x')); (second / other).write_bytes(module(HDR_QUERY))
+                listed = settings.build(OOT, first, first / 'control.nacp', other_programs=[second])
+                self.assertEqual({r['env']: r for r in listed['settings']}['DM_HDR']['options'], options)
+
+    def test_launcher_and_host_ask_for_the_same_hdr_query(self):   # settings.py's vi-hdr and nvn_mtl.m mtl_hdr_game_native
+        prefix = '_ZN2nn2vi21QueryDisplayHdrStatus'
+        self.assertTrue(HDR_QUERY.startswith(prefix))
+        for path in ('dm/games/settings.py', 'dm/gfx/nvn/nvn_mtl.m'):
+            with self.subTest(path=path):
+                names = set(re.findall(r"""['"](_ZN2nn2vi\d+QueryDisplayHdr\w*)['"]""", (ROOT / path).read_text(encoding='utf-8')))
+                self.assertEqual(names, {prefix})
+
+    def test_a_hidden_default_falls_back_to_the_first_value_offered(self):
+        rows = 'DM_X\tchoice\ta=A?vi-hdr,b=B,c=C?vi-hdr\ta\talways\tGame\tX\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'settings.tsv').write_text(rows, encoding='utf-8')
+            with patch.object(settings, 'HERE', Path(tmp)), patch.object(settings.nacp, 'languages', return_value=['en-US']):
+                s = settings.build(OOT, tmp, Path(tmp) / 'control.nacp')['settings'][0]
+        self.assertEqual((s['default'], s['options']), ('b', [['b', 'B']]))
+
+    def test_frame_buffering_is_an_nvn_row(self):   # the packer's graphics API picks the rows: Ocarina is NVN
+        for api in ('nvn', 'vulkan', 'gl', ''):
             with self.subTest(api=api):
-                rows = build(gid, api)
+                rows = build(OOT, api)
                 self.assertEqual('DM_PRESENT_SNAP' in rows, api == 'nvn')
                 if api == 'nvn':
                     s = rows['DM_PRESENT_SNAP']
-                    self.assertEqual((s['kind'], s['section'], s['default']), ('toggle', 'Performance', '1'))   # Breath of the Wild's profile: present_snap on
+                    self.assertEqual((s['kind'], s['section'], s['default']), ('toggle', 'Performance', '0'))   # Ocarina's profile: present_snap off
                     self.assertIn('latency', s['note'])
 
     def test_sections_keep_the_profile_defaults(self):
-        botw, wonder = build(BOTW, 'nvn'), build(WONDER, 'nvn')
-        self.assertEqual([e for e, s in botw.items() if s['section'] == 'Performance'], PERFORMANCE_NVN)
-        self.assertEqual(botw['DM_PSO_MTL4']['default'], '1')   # pso_mtl4 on
-        self.assertEqual((wonder['DM_PRESENT_SNAP']['default'], wonder['DM_PSO_MTL4']['default']), ('0', '0'))
-        self.assertEqual((botw['DM_PSO_PREBUILD']['default'], botw['DM_NVN_ENC_THREAD']['default'], botw['DM_METAL_HUD']['default']), ('1', '1', '0'))   # the host's iOS defaults
-        self.assertEqual(list(dict.fromkeys(s['section'] for s in botw.values())), ['Game', 'Controls', 'Performance'])
-        self.assertNotIn('DM_FPS_HOLD', wonder)   # no frame step, as the Frame rate row
-        self.assertIn('first start', botw['DM_PSO_PREBUILD']['note'])   # it runs once in the prepare step, before the first frame
+        oot = build(OOT, 'nvn')
+        self.assertEqual([e for e, s in oot.items() if s['section'] == 'Performance'], PERFORMANCE_NVN)
+        self.assertEqual((oot['DM_PRESENT_SNAP']['default'], oot['DM_PSO_MTL4']['default']), ('0', '0'))   # the profile's present_snap and pso_mtl4 (the Mac's host turns pso_mtl4 on below)
+        self.assertEqual((oot['DM_PSO_PREBUILD']['default'], oot['DM_NVN_ENC_THREAD']['default'], oot['DM_METAL_HUD']['default']), ('1', '1', '0'))   # the host's iOS defaults
+        self.assertEqual(list(dict.fromkeys(s['section'] for s in oot.values())), ['Game', 'Controls', 'Performance'])
+        self.assertIn('DM_FPS_HOLD', oot)   # Ocarina has a frame step
+        self.assertIn('first start', oot['DM_PSO_PREBUILD']['note'])   # it runs once in the prepare step, before the first frame
 
     def test_hold_frames_takes_on_and_off(self):   # the host reads DM_FPS_HOLD as on / off (hle_nvn.c), not 1 / 0
-        s = build(BOTW, 'nvn')['DM_FPS_HOLD']
-        self.assertEqual((s['on'], s['off'], s['default']), ('on', 'off', 'on'))
-        s = build(BOTW, 'nvn')['DM_SHOW_FPS']
+        s = build(OOT, 'nvn')['DM_FPS_HOLD']
+        self.assertEqual((s['on'], s['off'], s['default']), ('on', 'off', 'off'))
+        s = build(OOT, 'nvn')['DM_SHOW_FPS']
         self.assertEqual((s['on'], s['off']), ('1', '0'))
 
     def test_iphone_switches_only_on_the_iphone(self):   # the frame-rate counter and touch feedback are the iOS front end's (front_ios.m, DmGamepad.m)
-        ios, mac = build(BOTW, 'nvn'), build(BOTW, 'nvn', 'mac')
-        self.assertEqual(build(BOTW, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
-        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_PICTURE_FIT'})
+        ios, mac = build(OOT, 'nvn'), build(OOT, 'nvn', 'mac')
+        self.assertEqual(build(OOT, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
+        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_ROTATION', 'DM_PICTURE_FIT'})   # Picture is the iPhone's and iPad's: the Mac window has Picture shape
         self.assertIn('DM_RUMBLE', mac); self.assertIn('DM_METAL_HUD', mac)
-        self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_SW2'})   # the Mac window's Display mode (front_mac.m reads 1 or 0); Switch 2 controllers (pad_switch2_apple.m, wired on the Mac only)
+        self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO', 'DM_SW2', 'DM_GUEST_FILE'})   # Mac-only: Display mode, NVN texture filtering, Switch 2 controllers, Low-memory mode
+        self.assertNotIn('DM_NVN_ANISO', build(OOT, 'vulkan', 'mac'))   # the filtering row is NVN's
         s = mac['DM_FULLSCREEN']
-        self.assertEqual((s['kind'], s['default'], s['options'], s['level']), ('choice', '0', [['0', 'Window'], ['1', 'Fullscreen']], 'basic'))
+        self.assertEqual((s['kind'], s['default'], s['options'], s['level']), ('choice', '1', [['0', 'Window'], ['1', 'Fullscreen']], 'basic'))   # Fullscreen from the profile's @defaults
 
     def test_defaults_follow_each_platform_host(self):
-        # nvn_mtl.m pso4_on: Mac defaults on, iOS follows the profile. nvn_rec.h rec_on: iOS on, Mac off.
-        for gid, ios_pso in ((BOTW, '1'), (WONDER, '0')):
-            with self.subTest(game=gid):
-                ios, mac = build(gid, 'nvn', 'ios'), build(gid, 'nvn', 'mac')
-                self.assertEqual((ios['DM_PSO_MTL4']['default'], ios['DM_NVN_ENC_THREAD']['default']), (ios_pso, '1'))
-                self.assertEqual((mac['DM_PSO_MTL4']['default'], mac['DM_NVN_ENC_THREAD']['default']), ('1', '0'))
+        # nvn_mtl.m pso4_on: Mac defaults on, iOS follows the profile (off for Ocarina). nvn_rec.h rec_on: iOS on, Mac off.
+        ios, mac = build(OOT, 'nvn', 'ios'), build(OOT, 'nvn', 'mac')
+        self.assertEqual((ios['DM_PSO_MTL4']['default'], ios['DM_NVN_ENC_THREAD']['default']), ('0', '1'))
+        self.assertEqual((mac['DM_PSO_MTL4']['default'], mac['DM_NVN_ENC_THREAD']['default']), ('1', '0'))
 
     def test_unknown_platform_is_rejected(self):
         with self.assertRaisesRegex(SystemExit, 'SETTINGS_PLATFORM must be ios or mac'):
-            build(WONDER, 'nvn', 'mca')
+            build(OOT, 'nvn', 'mca')
+
+    def test_picture_shape_requires_the_rewriter_capability(self):
+        self.assertNotIn('DM_SCREEN_ASPECT', build(OOT, 'nvn'))
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'GFXAPI': 'nvn', 'SETTINGS_PLATFORM': 'ios'}):
+            (Path(tmp) / 'main.fixups.tsv').write_text('# SCREEN_ASPECT\t1\n', encoding='utf-8')
+            rows = settings.build(OOT, tmp, Path(tmp) / 'control.nacp')['settings']
+            shape = next(row for row in rows if row['env'] == 'DM_SCREEN_ASPECT')
+            self.assertEqual(shape['default'], 'auto')
+
+    def test_picture_is_listed_on_the_iphone_only(self):   # the Mac window has Picture shape: Fit and Fill stay an env.txt choice there
+        self.assertIn('DM_PICTURE_FIT', build(OOT, 'nvn', 'ios'))
+        self.assertNotIn('DM_PICTURE_FIT', build(OOT, 'nvn', 'mac'))
 
     def test_malformed_platform_defaults_are_rejected(self):
         for default in ('1|', '|0', '1|0|1'):
@@ -100,15 +164,15 @@ class LauncherSettingsTests(unittest.TestCase):
                 (Path(tmp) / 'settings.tsv').write_text(row, encoding='utf-8')
                 with patch.object(settings, 'HERE', Path(tmp)), patch.object(settings.nacp, 'languages', return_value=['en-US']), \
                         self.assertRaisesRegex(SystemExit, 'platform default'):
-                    settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')
+                    settings.build(OOT, tmp, Path(tmp) / 'control.nacp')
 
     def test_meta_fields_and_the_schema_version(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(settings.nacp, 'languages', return_value=['en-US', 'ja']), patch.dict(os.environ, {'GFXAPI': 'nvn'}):
             (Path(tmp) / 'main.fixups.tsv').write_text('# RENDER_SCALE\t1\n')   # the render scale row's condition
-            listed = settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')
+            listed = settings.build(OOT, tmp, Path(tmp) / 'control.nacp')
         rows = {s['env']: s for s in listed['settings']}
         self.assertEqual(listed['schema'], 1)
-        self.assertEqual([e for e, s in rows.items() if s.get('level') == 'basic'], ['DM_FPS_TARGET', 'DM_RENDER_SCALE', 'DM_OPMODE', 'DM_LANG', 'DM_RUMBLE'])
+        self.assertEqual([e for e, s in rows.items() if s.get('level') == 'basic'], ['DM_FPS_TARGET', 'DM_OPMODE', 'DM_LANG', 'DM_RUMBLE', 'DM_PAD_LAYOUT'])
         self.assertEqual(rows['DM_RUMBLE_GAIN']['needs'], 'DM_RUMBLE=1')
         self.assertFalse({'level', 'needs'} & set(rows['DM_METAL_HUD']), 'a row without meta has no optional fields')
 
@@ -135,7 +199,7 @@ class LauncherSettingsTests(unittest.TestCase):
 
     def test_written_lists_follow_the_schema(self):
         schema = json.loads((ROOT / 'docs/launcher.schema.json').read_text(encoding='utf-8'))
-        for gid, api, platform in [(BOTW, 'nvn', None), (BOTW, 'nvn', 'mac'), (WONDER, 'nvn', None), ('0100535012974000', 'vulkan', 'mac')]:
+        for gid, api, platform in [(OOT, 'nvn', None), (OOT, 'nvn', 'ios'), (OOT, 'nvn', 'mac')]:
             with self.subTest(gid=gid, platform=platform), tempfile.TemporaryDirectory() as tmp, \
                     patch.object(settings.nacp, 'languages', return_value=['en-US']), patch.dict(os.environ, {'GFXAPI': api, **({'SETTINGS_PLATFORM': platform} if platform else {})}):
                 self.assertEqual(conforms(settings.build(gid, tmp, Path(tmp) / 'control.nacp'), schema, schema), [])
@@ -144,45 +208,84 @@ class LauncherSettingsTests(unittest.TestCase):
         """A section is a heading a reader draws by its name, so a new one stays schema 1; a new kind would not"""
         schema = json.loads((ROOT / 'docs/launcher.schema.json').read_text(encoding='utf-8'))
         row = {'env': 'DM_X', 'kind': 'toggle', 'section': 'Picture', 'label': 'X', 'note': '', 'default': '1', 'on': '1', 'off': '0'}
-        self.assertEqual(conforms({'schema': 1, 'game': BOTW, 'settings': [row]}, schema, schema), [])
-        self.assertNotEqual(conforms({'schema': 1, 'game': BOTW, 'settings': [{**row, 'kind': 'slider'}]}, schema, schema), [])
+        self.assertEqual(conforms({'schema': 1, 'game': OOT, 'settings': [row]}, schema, schema), [])
+        self.assertNotEqual(conforms({'schema': 1, 'game': OOT, 'settings': [{**row, 'kind': 'slider'}]}, schema, schema), [])
 
     def test_render_base_goes_into_the_render_scale_row(self):
         schema = json.loads((ROOT / 'docs/launcher.schema.json').read_text(encoding='utf-8'))
-        for gid, base in [(BOTW, {'docked': [1600, 900], 'handheld': [1280, 720]}), (WONDER, None)]:   # Breath of the Wild's note; Wonder's profile has none
-            with self.subTest(gid=gid), tempfile.TemporaryDirectory() as tmp, \
-                    patch.object(settings.nacp, 'languages', return_value=['en-US']), patch.dict(os.environ, {'GFXAPI': 'nvn'}):
-                (Path(tmp) / 'main.fixups.tsv').write_text('# RENDER_SCALE\t1\n')   # the render scale row's condition
-                listed = settings.build(gid, tmp, Path(tmp) / 'control.nacp')
-            self.assertEqual({s['env']: s for s in listed['settings']}['DM_RENDER_SCALE'].get('base'), base)
-            self.assertEqual(conforms(listed, schema, schema), [])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(settings.nacp, 'languages', return_value=['en-US']), patch.dict(os.environ, {'GFXAPI': 'nvn'}):
+            (Path(tmp) / 'main.fixups.tsv').write_text('# RENDER_SCALE\t1\n')   # the render scale row's condition
+            listed = settings.build(OOT, tmp, Path(tmp) / 'control.nacp')
+        self.assertEqual({s['env']: s for s in listed['settings']}['DM_RENDER_SCALE'].get('base'), {'docked': [1920, 1080], 'handheld': [1440, 810]})   # Ocarina's profile
+        self.assertEqual(conforms(listed, schema, schema), [])
         for bad in ('1600x900', '1600x900 1280', 'big small', '1600x900x3 1280x720', 'a1600x900 1280x720', '1600x900 1280x720 640x360'):
             with self.subTest(bad=bad):
-                profile = type('Profile', (), {'id': BOTW, 'get': lambda self, key, default='', bad=bad: bad})()
+                profile = type('Profile', (), {'id': OOT, 'get': lambda self, key, default='', bad=bad: bad})()
                 with self.assertRaises(SystemExit): settings.render_base(profile)
 
-    def test_ocarina_render_scale_has_named_steps(self):   # Bowshot: the slider in twelfths with its marks, on Normal by default (no Resolution presets)
+    def test_ocarina_render_scale_has_named_steps(self):   # Bowshot: the slider in eighteenths of the game's own size with its marks, on Potato by default (no Resolution presets)
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / 'main.fixups.tsv').write_text('# RENDER_SCALE\t1\n')
-            rows = {s['env']: s for s in settings.build('0400486024DEC000', tmp, Path(tmp) / 'control.nacp')['settings']}
+            rows = {s['env']: s for s in settings.build(OOT, tmp, Path(tmp) / 'control.nacp')['settings']}
         self.assertNotIn('DM_RES_PRESET', rows)
         rs = rows['DM_RENDER_SCALE']
-        self.assertEqual((rs['min'], rs['max'], rs['default'], 'needs' in rs), (0.5, 1.0, '0.5', False))
+        self.assertEqual((rs['min'], rs['max'], rs['default'], 'needs' in rs), (0.2777778, 1.0, '0.6666667', False))
+        self.assertEqual(rs['base'], {'docked': [1920, 1080], 'handheld': [1440, 810]})
         marks = {round(float(v), 4): name for v, name in rs['marks']}
-        self.assertEqual(marks, {0.5: 'Potato', 0.6667: 'Normal', 1.0: 'Native'})
-        for k, name in ((0, 'Potato'), (2, 'Normal'), (6, 'Native')):   # each mark is a step of the slider, and a whole 16:9 size of 1920x1080
+        self.assertEqual(marks, {0.2778: 'Ultra Potato', 0.6667: 'Potato', 0.8889: '720p', 1.0: 'Native'})
+        for k, name in ((0, 'Ultra Potato'), (7, 'Potato'), (11, '720p'), (13, 'Native')):   # each mark is a step of the slider, and a whole 16:9 size of the handheld 1440x810
             v = rs['min'] + k * rs['step']
             self.assertEqual(marks[round(v, 4)], name)
-            self.assertEqual((round(1920 * float(f'{v:.4f}')), round(1080 * float(f'{v:.4f}'))), {0: (960, 540), 2: (1280, 720), 6: (1920, 1080)}[k])
+            self.assertEqual((round(1440 * float(f'{v:.4f}')), round(810 * float(f'{v:.4f}'))), {0: (400, 225), 7: (960, 540), 11: (1280, 720), 13: (1440, 810)}[k])
+
+    def test_ocarina_quality_slider_has_five_stops_from_the_lightest_to_the_best_picture(self):   # Bowshot: presets.tsv, the 2026-12-02 ladder
+        schema = json.loads((ROOT / 'docs/launcher.schema.json').read_text(encoding='utf-8'))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(settings.nacp, 'languages', return_value=['en-US']), patch.dict(os.environ, {'GFXAPI': 'nvn', 'SETTINGS_PLATFORM': 'mac'}):
+            (Path(tmp) / 'main.fixups.tsv').write_text('# RENDER_SCALE\t1\n')
+            listed = settings.build(OOT, tmp, Path(tmp) / 'control.nacp')
+        self.assertEqual(conforms(listed, schema, schema), [])
+        rows, stops = {s['env']: s for s in listed['settings']}, listed['presets']
+        self.assertEqual([p['name'] for p in stops], ['Lightest', '8 GB Mac', 'Balanced', 'Sharp', 'Best Picture'])
+        scales = [float(p['values']['DM_RENDER_SCALE']) for p in stops]
+        self.assertEqual(scales, sorted(scales))   # the picture grows to the right
+        for p in stops:   # every value is one its row offers: the generator checks, and the 5 stops share their variables
+            self.assertEqual(set(p['values']), {'DM_GUEST_FILE', 'DM_FPS_TARGET', 'DM_RENDER_SCALE', 'DM_NVN_ANISO', 'DM_PRESENT_UPSCALE', 'DM_NVN_TEX_MIP_SKIP'})
+        balanced = next(p for p in stops if p['name'] == 'Balanced')
+        for var, v in balanced['values'].items(): self.assertEqual(rows[var]['default'], v)   # the tested defaults are the Balanced stop
+        self.assertEqual(rows['DM_RENDER_SCALE']['default'], '0.6666667')
+        for var in ('DM_RENDER_SCALE', 'DM_PRESENT_UPSCALE', 'DM_NVN_ANISO', 'DM_NVN_TEX_MIP_SKIP', 'DM_GUEST_FILE'):   # under Advanced settings, together, in list order
+            self.assertNotIn('level', rows[var]); self.assertEqual(rows[var]['group'], 'quality')
+        self.assertEqual([e for e, s in rows.items() if s.get('group') == 'quality'], ['DM_RENDER_SCALE', 'DM_PRESENT_UPSCALE', 'DM_NVN_ANISO', 'DM_NVN_TEX_MIP_SKIP', 'DM_GUEST_FILE'])
+        self.assertNotIn('group', rows['DM_FPS_TARGET'])   # Frame rate is drawn under the slider, not among the details
+        self.assertEqual(rows['DM_FPS_TARGET']['level'], 'basic')   # Frame rate stays among the basic rows
+        self.assertEqual((rows['DM_GUEST_FILE']['section'], rows['DM_GUEST_FILE']['default'], 'level' in rows['DM_GUEST_FILE']), ('Performance', '0', False))
+        self.assertEqual([p['values']['DM_GUEST_FILE'] for p in stops], ['1', '1', '0', '0', '0'])   # the two stops for a small Mac keep the memory in files
+        self.assertEqual([p.get('from_memory_gb') for p in stops], [None, 0.0, 12.0, None, None])   # a Mac below 12 GB starts on 8 GB Mac, else on Balanced
+        self.assertEqual(rows['DM_FULLSCREEN']['default'], '1')   # every start is fullscreen until the player picks a window, and no stop sets it
+        for p in stops: self.assertNotIn('DM_FULLSCREEN', p['values'])
+        self.assertEqual([p['values']['DM_FPS_TARGET'] for p in stops], ['30', '60', '60', '60', '60'])   # only the lightest stop halves the frame rate
+
+    def test_presets_are_checked_against_the_rows(self):
+        game = type('Game', (), {})()
+        for text, ok in (('A\tn\tDM_X=1\nB\tn\tDM_X=0\n', True), ('A\tn\tDM_X=2\nB\tn\tDM_X=0\n', False), ('A\tn\tDM_X=1\nA\tn\tDM_X=0\n', False),
+                         ('@default\tC\nA\tn\tDM_X=1\nB\tn\tDM_X=0\n', False), ('A\tn\tDM_Y=1\nB\tn\tDM_Y=0\n', None)):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / 'presets.tsv').write_text(text, encoding='utf-8')
+                game.dir = Path(tmp)
+                out = [{'env': 'DM_X', 'kind': 'toggle', 'on': '1', 'off': '0', 'default': '0', 'level': 'basic'}]
+                if ok is False:
+                    with self.assertRaises(SystemExit): settings.quality_presets(game, out)
+                else:   # a variable no row has is left out, and a stop left with nothing is dropped: no slider
+                    self.assertEqual(len(settings.quality_presets(game, out)), 2 if ok else 0)
 
     def test_render_scale_reaches_the_stubs_largest_scale(self):
-        """The rewriter writes a render-scale stub's largest scale as RENDER_SCALE: 1 keeps the table's range (a stub that only lowers the size), 3 raises its top (Hades II)"""
+        """The rewriter writes a render-scale stub's largest scale as RENDER_SCALE: 1 keeps the table's range (a stub that only lowers the size, Ocarina's), 3 raises its top"""
         for value, top in (('1', 1.0), ('3', 3.0)):
             with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp, \
                     patch.object(settings.nacp, 'languages', return_value=['en-US']), patch.dict(os.environ, {'GFXAPI': 'nvn'}):
                 (Path(tmp) / 'main.fixups.tsv').write_text(f'# RENDER_SCALE\t{value}\n')
-                row = {s['env']: s for s in settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')['settings']}['DM_RENDER_SCALE']
-            self.assertEqual((row['min'], row['max']), (0.5, top))
+                row = {s['env']: s for s in settings.build(OOT, tmp, Path(tmp) / 'control.nacp')['settings']}['DM_RENDER_SCALE']
+            self.assertEqual((row['min'], row['max']), (0.2777778, top))   # Ocarina's slider starts at Ultra Potato
 
     def test_table_format_is_strict(self):
         good = 'DM_X\ttoggle\t-\t0\talways\tGame\tX\n'
@@ -190,13 +293,29 @@ class LauncherSettingsTests(unittest.TestCase):
                          ('DM_X\ttoggle\t-\t0\talways\tGame\tX\t\tneeds=DM_NOPE=1\n', 'no row sets'),
                          ('DM_Y\ttoggle\t-\t0\talways\tGame\tY\t\tneeds=DM_X=on\n', 'never takes'),
                          ('DM_X\ttoggle\t-\t0\talways\tX\n', 'columns'), ('DM_X\ttoggle\t-\t0\talways\tsecret\tX\n', 'section'),
+                         ('DM_Y\tchoice\ta=A?nope,b=B\tb\talways\tGame\tY\n', 'unknown condition'),
                          ('DM_X\ttoggle\ton\t0\talways\tGame\tX\n', 'toggle values'), ('DM_X\ttoggle\t-\t2\talways\tGame\tX\n', 'defaults to 0 or 1')]:
             with self.subTest(why=why), tempfile.TemporaryDirectory() as tmp:
                 (Path(tmp) / 'settings.tsv').write_text('# header\n' + good + bad, encoding='utf-8')
                 with patch.object(settings, 'HERE', Path(tmp)), \
                         patch.object(settings.nacp, 'languages', return_value=['en-US']), self.assertRaises(SystemExit) as e:
-                    settings.build(BOTW, tmp, Path(tmp) / 'control.nacp')
+                    settings.build(OOT, tmp, Path(tmp) / 'control.nacp')
                 self.assertIn(why, str(e.exception))
+
+
+HDR_QUERY = '_ZN2nn2vi21QueryDisplayHdrStatusEPbPNS0_15HdrOutputFormatEPtPKNS0_7DisplayE'
+
+
+def module(symbol, defined=False):
+    """A rewritten module's image as nso_syms.dynsyms reads it: the MOD0 offset at +4, MOD0 with the dynamic table's offset, DT_STRTAB and DT_SYMTAB,
+    the null symbol and one symbol, undefined (an import) unless defined"""
+    img = bytearray(0x200)
+    struct.pack_into('<I', img, 4, 0x10)
+    img[0x10:0x14] = b'MOD0'; struct.pack_into('<i', img, 0x14, 0x40 - 0x10)
+    struct.pack_into('<qQqQqQ', img, 0x40, 5, 0x130, 6, 0x100, 0, 0)
+    struct.pack_into('<IBBHQQ', img, 0x118, 1, 0x12, 0, 1 if defined else 0, 0, 0)
+    name = symbol.encode() + b'\0'
+    return bytes(img[:0x131]) + name
 
 
 def conforms(value, node, root, at='$'):

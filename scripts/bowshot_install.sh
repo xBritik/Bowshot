@@ -14,6 +14,7 @@ plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev
 
 [[ -d "$APP" ]] || { echo "NOTE: The built app is missing: $APP"; exit 0; }
 [[ -d "$DIR" && -w "$DIR" ]] || { echo "NOTE: $DIR cannot be written, so the app stays in $(dirname "$APP")."; exit 0; }
+NEW_ID="$(plist "$APP" DMTitleID)"
 if [[ -e "$DEST" ]]; then
   OLD="$(plist "$DEST" DMTitleID)"; NEW="$(plist "$APP" DMTitleID)"
   [[ -n "$OLD" && "$OLD" == "$NEW" ]] || { echo "NOTE: $DEST exists and is not a Bowshot game app of this title, so it is left alone; the new app stays in $(dirname "$APP")."; exit 0; }
@@ -26,7 +27,23 @@ fi
 TMP="$DIR/.$NAME.installing"
 trap 'rm -rf "$TMP"' EXIT
 rm -rf "$TMP"
-/bin/cp -cR "$APP" "$TMP"
-rm -rf "$DEST"
-mv "$TMP" "$DEST"
-echo "INSTALLED: $DEST"
+/bin/cp -cR "$APP" "$TMP" || { echo "NOTE: The copy into $DIR failed, so the app stays in $(dirname "$APP")."; exit 0; }
+# The old app is moved aside, not deleted in place: macOS can refuse to change another app's bundle (System Settings, Privacy & Security, App Management), and a delete that fails
+# half way leaves a broken app. A move is all or nothing, and it is undone when the new app does not go in.
+OLDAPP="$DIR/.$NAME.replaced"
+rm -rf "$OLDAPP" 2>/dev/null || true
+if [[ -e "$DEST" ]] && ! mv "$DEST" "$OLDAPP" 2>/dev/null; then
+  echo "NOTE: The old $NAME in $DIR could not be replaced, so the new app stays in $(dirname "$APP"). Allow Bowshot under System Settings, Privacy & Security, App Management, then build again."; exit 0
+fi
+if ! mv "$TMP" "$DEST" 2>/dev/null; then
+  [[ ! -e "$OLDAPP" ]] || mv "$OLDAPP" "$DEST" 2>/dev/null || true
+  echo "NOTE: $DIR did not take the new app, so it stays in $(dirname "$APP")."; exit 0
+fi
+# INSTALLED is said only for an app that is there: the same title, its Contents/MacOS files present and identical to the built ones
+EXE="$(plist "$APP" CFBundleExecutable)"
+if [[ "$(plist "$DEST" DMTitleID)" == "$NEW_ID" && -n "$EXE" && -f "$DEST/Contents/MacOS/$EXE" ]] && diff -rq "$APP/Contents/MacOS" "$DEST/Contents/MacOS" >/dev/null 2>&1; then
+  echo "INSTALLED: $DEST"
+else
+  echo "NOTE: $DEST is not the app this build made, so the new app stays in $(dirname "$APP")."
+fi
+rm -rf "$OLDAPP" 2>/dev/null || true   # the old app is gone once the new one is in; a leftover hidden folder is removed by the next install

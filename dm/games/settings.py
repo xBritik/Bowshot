@@ -18,6 +18,7 @@ META = {
     'level': r'basic',                       # a setting a front end shows first; without it, the front end decides
     'needs': r'DM_[A-Z0-9_]+=[^;=]+',        # <VAR>=<value>: a sub-setting, drawn only while the row that sets <VAR> has that value
     'enabled': r'DM_[A-Z0-9_]+=[^;=]+',      # <VAR>=<value>: drawn always, greyed out (it cannot be changed) until the row that sets <VAR> has that value; the row's label says why
+    'group': r'quality',                     # a row the game's Quality slider sets (presets.tsv @advanced): a front end draws these together. settings.py writes it, a table row does not need to
 }
 
 
@@ -60,6 +61,69 @@ def fixups_keys(path):   # '# KEY<TAB>value' header rows of a rewriter table, as
 UNKNOWN_LANGUAGES = 'This game\'s files do not list its languages, so some of these may not be in the game. It may then show another one.'
 
 
+def game_modules(folder):   # main and the NROs nro.tsv lists, the modules loader.c dm_game_imports reads
+    folder = Path(folder)
+    names, table = ['main'], folder / 'nro.tsv'
+    if table.is_file():
+        names += [w[0] for w in (l.split() for l in table.read_text(encoding='utf-8').splitlines()) if w and not w[0].startswith('#') and w[0] != 'refused']
+    return [p for p in (folder / f'{n}.patched.bin' for n in names) if p.is_file()]
+
+
+def quality_presets(g, out):
+    """The game's Quality slider, from its presets.tsv (header there): [{name, note, values}] for the stops, in order, each keeping only the variables this list has.
+    The @default stop's values become the defaults of the rows it sets, @defaults sets rows' defaults apart from the stops, @memory marks the stops a Mac starts on by its memory (from_memory_gb); the rows @advanced names lose their basic level, since the slider sets them. [] without the file,
+    or with fewer than two stops left. Mutates `out`"""
+    path = g.dir / 'presets.tsv'
+    if not path.is_file(): return []
+    rows_by_env, stops, default, advanced, memory, defaults = {s['env']: s for s in out}, [], None, [], {}, {}
+    for n, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        if not line.strip() or line.startswith('#'): continue
+        c = line.split('\t')
+        if c[0] == '@default':
+            if len(c) != 2 or not c[1]: sys.exit(f'{path.name}:{n}: @default is followed by a stop name')
+            default = c[1]
+        elif c[0] == '@memory':
+            try: memory[c[1]] = float(c[2])
+            except (IndexError, ValueError): sys.exit(f'{path.name}:{n}: @memory is a stop name and the memory in GB')
+        elif c[0] == '@defaults':
+            for pair in c[1:]:
+                var, eq, v = pair.partition('=')
+                if not eq or not re.fullmatch(r'DM_[A-Z0-9_]+', var): sys.exit(f'{path.name}:{n}: @defaults takes VAR=value pairs: {pair!r}')
+                defaults[var] = v
+        elif c[0] == '@advanced': advanced = [v for v in c[1:] if v]
+        elif len(c) == 3:
+            values = {}
+            for pair in c[2].split(';'):
+                var, eq, v = pair.partition('=')
+                if not eq or not re.fullmatch(r'DM_[A-Z0-9_]+', var) or var in values: sys.exit(f'{path.name}:{n}: values are VAR=value;VAR=value, each variable once: {pair!r}')
+                s = rows_by_env.get(var)
+                if s is None: continue   # a row this game or platform does not have
+                ok = {'choice': lambda: v in [o[0] for o in s['options']], 'range': lambda: s['min'] - 1e-9 <= float(v) <= s['max'] + 1e-9,
+                      'toggle': lambda: v in (s['on'], s['off'])}[s['kind']]()
+                if not ok: sys.exit(f'{path.name}:{n}: {var}={v} is not a value its row offers')
+                values[var] = v
+            if values: stops.append({'name': c[0], 'note': c[1], 'values': values})
+        else: sys.exit(f'{path.name}:{n}: a stop is name, note and values, separated by tabs')
+    if len(stops) < 2: return []
+    names = [x['name'] for x in stops]
+    if len(set(names)) != len(names): sys.exit(f'{path.name}: stop names are unique')
+    if default is not None:
+        if default not in names: sys.exit(f'{path.name}: @default {default} is not a stop')
+        for var, v in next(x for x in stops if x['name'] == default)['values'].items(): rows_by_env[var]['default'] = v
+    for var, v in defaults.items():   # a default the slider does not touch (the stops leave the row alone, so a choice of the player's never makes the slider Custom)
+        s = rows_by_env.get(var)
+        if s is None: continue
+        ok = {'choice': lambda: v in [o[0] for o in s['options']], 'range': lambda: s['min'] - 1e-9 <= float(v) <= s['max'] + 1e-9, 'toggle': lambda: v in (s['on'], s['off'])}[s['kind']]()
+        if not ok: sys.exit(f'{path.name}: @defaults {var}={v} is not a value its row offers')
+        s['default'] = v
+    for name, gb in memory.items():
+        if name not in names: sys.exit(f'{path.name}: @memory {name} is not a stop')
+        next(x for x in stops if x['name'] == name)['from_memory_gb'] = gb
+    for var in advanced:
+        if var in rows_by_env: rows_by_env[var].pop('level', None); rows_by_env[var]['group'] = 'quality'
+    return stops
+
+
 def build(gid, patched, control, other_programs=()):
     platform = os.environ.get('SETTINGS_PLATFORM') or 'ios'
     if platform not in ('ios', 'mac'): sys.exit(f'SETTINGS_PLATFORM must be ios or mac: {platform}')
@@ -68,6 +132,7 @@ def build(gid, patched, control, other_programs=()):
     keys = fixups_keys(Path(patched) / 'main.fixups.tsv')
     mac_mic = platform == 'mac' and nso_syms.audio_input_capable(
         p for folder in (patched, *other_programs) for p in Path(folder).glob('*.patched.bin'))
+    vi_hdr = []   # read once, when a row asks: main is large
     have = nacp.languages(control)
     langs = [(c, n) for c, n in nacp.LANGUAGES if not have or c in have]   # no list (a dump or a NUP has no control data, none of its packages may): any language may be the game's, as DM_LANG and the NSP script's check take it
 
@@ -76,8 +141,12 @@ def build(gid, patched, control, other_programs=()):
         return macros[name].strip('"')
 
     def shown(cond, n):
+        if '&' in cond: return all(shown(c, n) for c in cond.split('&'))
         if cond == 'always': return True
         if cond == 'mac-mic': return mac_mic
+        if cond == 'vi-hdr':
+            if not vi_hdr: vi_hdr.append(nso_syms.imports_prefix((m for folder in (patched, *other_programs) for m in game_modules(folder)), '_ZN2nn2vi21QueryDisplayHdrStatus'))
+            return vi_hdr[0]
         if cond == 'languages>1': return len(langs) > 1
         if cond.startswith('fixups:'): return cond[7:] in keys
         if cond.startswith('gfxapi:'): return os.environ.get('GFXAPI', '') == cond[7:]
@@ -123,7 +192,7 @@ def build(gid, patched, control, other_programs=()):
             if rr:
                 try: lo, hi, st = (float(x) for x in rr.split(':'))
                 except ValueError: sys.exit(f'{g.id}: render_scale is <min>:<max>:<step>: {rr}')
-                if not (0.5 <= lo < hi <= 1.0 and 0 < st <= hi - lo): sys.exit(f'{g.id}: render_scale must lie within 0.5:1.0 (the loader takes no less) with a step that fits: {rr}')
+                if not (0.25 <= lo < hi <= 1.0 and 0 < st <= hi - lo): sys.exit(f'{g.id}: render_scale must lie within 0.25:1.0 (Ultra Potato, kid-with-sword-remake L7.4; the loader takes no less) with a step that fits: {rr}')
                 values = rr
             if rd:
                 try: float(rd)
@@ -153,7 +222,8 @@ def build(gid, patched, control, other_programs=()):
             s.update(on=on_off[0], off=on_off[1], default=on_off[0] if s['default'] == '1' else on_off[1])   # the default as the value the variable takes
         else: sys.exit(f'settings.tsv:{n}: unknown kind {kind}')
         out.append(s)
-    return {'schema': SCHEMA, 'game': g.id, 'settings': out}
+    presets = quality_presets(g, out)
+    return {'schema': SCHEMA, 'game': g.id, 'settings': out, **({'presets': presets} if presets else {})}
 
 
 if __name__ == '__main__':

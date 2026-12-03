@@ -1,0 +1,29 @@
+| config | differs from base | route | runs | GPU p50 | GPU p95 | frame p50 | frame p99 | over | mem MiB | GPU util % | mem growth MiB | min free mem % | max pressure | swap +MB | Mac power W | red | fps | power |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ctl_c1 | PRESENT_UPSCALE=metalfx NVN_ANISO=16 | plain-run | 1 | 14.15 | 16.25 | 17.07 | 25.84 | 11 | 13107 | 92 | 286 | 22 | 2 | 1500 | 35.0 | 0 | 57.1 | AC power |
+| ctl_c1 | PRESENT_UPSCALE=metalfx NVN_ANISO=16 | gate-camera | 1 | 10.54 | 13.96 | 17.05 | 18.93 | 2 | 12996 | 77 | 224 | 22 | 2 | 244 | 34.6 | 0 | 58.5 | AC power |
+| ctl_c1 | PRESENT_UPSCALE=metalfx NVN_ANISO=16 | village-camera | 1 | 9.67 | 12.20 | 17.09 | 18.35 | 1 | 13580 | 70 | 1294 | 21 | 2 | 517 | 32.8 | 0 | 58.3 | AC power |
+| lt1_ultra | RENDER_SCALE=0.2777778 | plain-run | 1 | 11.28 | 12.09 | 16.92 | 23.71 | 9 | 13212 | 74 | 352 | 23 | 2 | -216 | 30.4 | 0 | 58.4 | AC power |
+| lt1_ultra | RENDER_SCALE=0.2777778 | gate-camera | 1 | 7.33 | 10.85 | 17.26 | 18.42 | 0 | 12778 | 54 | 285 | 26 | 2 | -24 | 30.5 | 0 | 58.0 | AC power |
+| lt1_ultra | RENDER_SCALE=0.2777778 | village-camera | 1 | 7.42 | 9.57 | 17.19 | 18.39 | 1 | 13097 | 52 | 909 | 21 | 2 | 308 | 24.4 | 0 | 58.1 | AC power |
+| lt2_ultra_tex | RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 | plain-run | 1 | 11.26 | 12.07 | 17.18 | 18.55 | 6 | 12741 | 73 | 431 | 27 | 2 | -224 | 30.5 | 0 | 57.8 | AC power |
+| lt2_ultra_tex | RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 | gate-camera | 1 | 7.83 | 11.73 | 17.22 | 18.26 | 0 | 12333 | 59 | 165 | 25 | 2 | -152 | 37.6 | 0 | 58.2 | AC power |
+| lt2_ultra_tex | RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 | village-camera | 1 | 7.38 | 9.53 | 17.24 | 18.42 | 0 | 12727 | 51 | 934 | 24 | 2 | -24 | 24.4 | 0 | 57.9 | AC power |
+| lt3_ultra_tex_30 | FPS_TARGET=30 RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 | plain-run | 1 | 21.59 | 35.03 | 33.99 | 39.85 | 1200 | 12816 | 69 | 363 | 25 | 2 | -32 | 22.3 | 0 | 29.1 | AC power |
+| lt3_ultra_tex_30 | FPS_TARGET=30 RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 | gate-camera | 1 | 9.51 | 27.92 | 34.24 | 36.16 | 800 | 12443 | 46 | 109 | 26 | 2 | 0 | 19.5 | 0 | 29.1 | AC power |
+| lt3_ultra_tex_30 | FPS_TARGET=30 RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 | village-camera | 1 | 9.34 | 27.78 | 34.31 | 36.09 | 800 | 12753 | 41 | 924 | 23 | 2 | 53 | 29.6 | 0 | 29.1 | AC power |
+| lt4_ultra_tex_30_fg | FPS_TARGET=30 RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 FRAMEGEN=1 | plain-run | 1 | 24.98 | 27.52 | 33.92 | 35.35 | 1200 | 12873 | 94 | 440 | 23 | 2 | -16 | 28.0 | 0 | 29.4 | AC power |
+| lt4_ultra_tex_30_fg | FPS_TARGET=30 RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 FRAMEGEN=1 | gate-camera | 1 | 23.09 | 27.00 | 33.93 | 35.15 | 800 | 12512 | 94 | 189 | 27 | 2 | 0 | 21.1 | 0 | 29.5 | AC power |
+| lt4_ultra_tex_30_fg | FPS_TARGET=30 RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 FRAMEGEN=1 | village-camera | 1 | 22.68 | 26.29 | 33.97 | 35.10 | 800 | 12703 | 94 | 838 | 23 | 2 | -8 | 21.0 | 0 | 29.4 | AC power |
+| lt7_ultra_tex_30_guestfile_cap8 | FPS_TARGET=30 RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | plain-run | 1 | 21.57 | 35.14 | 34.23 | 39.33 | 1200 | 6548 | 68 | 199 | 46 | 1 | 0 | 24.9 | 0 | 29.0 | AC power |
+| lt7_ultra_tex_30_guestfile_cap8 | FPS_TARGET=30 RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | gate-camera | 1 | 9.62 | 28.68 | 34.37 | 36.36 | 800 | 6530 | 45 | 238 | 46 | 1 | -16 | 17.3 | 0 | 29.0 | AC power |
+| lt7_ultra_tex_30_guestfile_cap8 | FPS_TARGET=30 RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | village-camera | 1 | 9.40 | 27.32 | 34.28 | 36.15 | 800 | 7507 | 43 | 862 | 43 | 1 | 0 | 26.6 | 0 | 29.1 | AC power |
+| u2_gf_ultra_tms_60_cap8 | RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | plain-run | 1 | 11.24 | 12.05 | 17.16 | 21.41 | 6 | 6525 | 73 | 181 | 44 | 1 | 0 | 31.5 | 2 | 58.0 | AC power |
+| u2_gf_ultra_tms_60_cap8 | RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | gate-camera | 1 | 7.32 | 10.88 | 17.60 | 19.40 | 0 | 6495 | 54 | 127 | 46 | 1 | 0 | 28.5 | 0 | 56.8 | AC power |
+| u2_gf_ultra_tms_60_cap8 | RENDER_SCALE=0.2777778 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | village-camera | 1 | 7.37 | 9.52 | 17.59 | 19.26 | 1 | 7596 | 50 | 806 | 42 | 1 | 7 | 30.8 | 0 | 56.5 | AC power |
+| u3_gf_ultra_16x_mfx_tms_60_cap8 | RENDER_SCALE=0.2777778 PRESENT_UPSCALE=metalfx NVN_ANISO=16 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | plain-run | 1 | 11.61 | 13.17 | 17.01 | 27.74 | 14 | 6585 | 78 | 180 | 45 | 1 | -2 | 37.7 | 0 | 57.9 | AC power |
+| u3_gf_ultra_16x_mfx_tms_60_cap8 | RENDER_SCALE=0.2777778 PRESENT_UPSCALE=metalfx NVN_ANISO=16 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | gate-camera | 1 | 7.32 | 10.89 | 17.24 | 18.52 | 2 | 6519 | 58 | 57 | 45 | 1 | 0 | 30.5 | 0 | 57.9 | AC power |
+| u3_gf_ultra_16x_mfx_tms_60_cap8 | RENDER_SCALE=0.2777778 PRESENT_UPSCALE=metalfx NVN_ANISO=16 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | village-camera | 1 | 7.25 | 9.45 | 17.26 | 18.40 | 0 | 7800 | 54 | 1123 | 41 | 1 | 13 | 34.3 | 0 | 58.0 | AC power |
+| u4_gf_half_16x_mfx_tms_60_cap8 | RENDER_SCALE=0.5 PRESENT_UPSCALE=metalfx NVN_ANISO=16 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | plain-run | 1 | 11.59 | 12.38 | 16.89 | 27.47 | 9 | 6618 | 79 | 204 | 45 | 1 | 52 | 32.6 | 2 | 58.2 | AC power |
+| u4_gf_half_16x_mfx_tms_60_cap8 | RENDER_SCALE=0.5 PRESENT_UPSCALE=metalfx NVN_ANISO=16 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | gate-camera | 1 | 7.61 | 11.22 | 17.54 | 19.21 | 1 | 6580 | 59 | 62 | 46 | 1 | 0 | 29.0 | 0 | 56.9 | AC power |
+| u4_gf_half_16x_mfx_tms_60_cap8 | RENDER_SCALE=0.5 PRESENT_UPSCALE=metalfx NVN_ANISO=16 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | village-camera | 1 | 7.52 | 9.78 | 17.61 | 19.40 | 0 | 7943 | 54 | 1249 | 42 | 1 | 1 | 25.9 | 0 | 56.7 | AC power |

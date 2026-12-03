@@ -14,7 +14,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             StepBar(current: m.step).padding(.horizontal, margin).padding(.vertical, 14)
             Divider()
-            if let release = m.update { UpdateBanner(release: release) { m.update = nil } }
+            if let release = m.update { UpdateBanner(release: release, canUpdate: m.canUpdate, update: { m.beginUpdate(release) }) { m.update = nil } }
             Group {
                 switch m.step {
                 case .setup: SetupScreen(m: m)
@@ -27,12 +27,17 @@ struct ContentView: View {
         }
         .frame(minWidth: 680, minHeight: 540)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: m.step)
+        .sheet(isPresented: Binding(get: { m.updater != nil }, set: { if !$0 { m.updater?.cancel(); m.updater = nil } })) {
+            if let u = m.updater { UpdateSheet(u: u, busy: m.busy, quit: m.quitForUpdate) { m.updater = nil } }
+        }
     }
 }
 
-// A newer Bowshot is out: a line under the step bar with the link to its page (nothing is downloaded here), and Later to hide it until the next start
+// A newer Bowshot is out: a line under the step bar with Update (the update window; off while a build runs) and the link to the release page, and Later to hide it until the next start
 struct UpdateBanner: View {
     let release: UpdateCheck.Release
+    let canUpdate: Bool
+    let update: () -> Void
     let later: () -> Void
     var body: some View {
         HStack(spacing: 12) {
@@ -40,6 +45,10 @@ struct UpdateBanner: View {
             Text("Bowshot \(release.version) is available.").font(.callout)
             Link("View the release", destination: release.url).font(.callout)
             Spacer()
+            if release.zip != nil, release.sums != nil {
+                Button("Update…", action: update).disabled(!canUpdate)
+                    .help(canUpdate ? "Download Bowshot \(release.version) and install it next to this one" : "Wait for the build to finish, then update")
+            }
             Button("Later", action: later).buttonStyle(.borderless).foregroundStyle(.secondary)
         }
         .padding(.horizontal, margin).padding(.vertical, 8)
@@ -193,7 +202,7 @@ struct SetupScreen: View {
             ScrollView {
                 VStack(spacing: margin) {
                     ScreenHeader(image: "wrench.and.screwdriver", tint: .accentColor, title: "Set up your Mac",
-                                 subtitle: "Bowshot needs a few tools, once. Each one installs with a single click. No Terminal needed.")
+                                 subtitle: "A few tools are needed, once.")
                     if !m.checked {
                         HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Checking your Mac…").foregroundStyle(.secondary) }
                     } else {
@@ -257,15 +266,26 @@ struct GameScreen: View {
             ScrollView {
                 VStack(spacing: margin) {
                     ScreenHeader(image: "shippingbox", tint: .accentColor, title: "Choose your game",
-                                 subtitle: "Pick the folder with your own copy of Ocarina of Time (Switch 2, update v131072): one .nup file, or the .nsp files.")
+                                 subtitle: "Pick the folder with your copy of Ocarina of Time (.nup or .nsp files).")
                     if m.folder.isEmpty { DropZone(m: m, targeted: targeted) } else { ChosenFolder(m: m) }
-                    if !m.forecast.isEmpty && m.folderProblem == nil { ForecastCard(rows: m.forecast) }
+                    if !m.forecast.isEmpty && m.folderProblem == nil { ForecastCard(all: m.forecast) }
                     Card {
-                        Fact(symbol: "clock", text: m.forecastTime ?? "The first build takes 1.5 hours or more. Later builds are much faster.")
+                        Fact(symbol: "clock", text: m.forecastTime ?? "The first build takes 1.5 hours or more. Later builds are faster.")
                         Divider().padding(.leading, 44)
-                        Fact(symbol: "bolt.fill", text: "Keep your Mac plugged in, and leave this window open. You can use other apps.")
+                        if m.onBattery {
+                            Fact(symbol: "battery.25percent", text: "Your Mac is on its battery. Plug it in before you start.", tint: .orange)
+                        } else {
+                            Fact(symbol: "bolt.fill", text: "Keep your Mac plugged in and this window open.")
+                        }
                         Divider().padding(.leading, 44)
-                        Fact(symbol: "internaldrive", text: "About 100 GB of free space is needed. Everything stays on your Mac, in this folder.")
+                        if m.diskLow {
+                            Fact(symbol: "exclamationmark.triangle.fill", text: "\(m.diskName.isEmpty ? "This disk" : "\"\(m.diskName)\"") has \(m.diskFreeText) free, and the build needs 60 GB. Free some space or choose another disk.", tint: .orange,
+                                 button: ("Choose Folder…", { m.chooseFolder() }))
+                        } else if m.diskFree != nil {
+                            Fact(symbol: "internaldrive", text: "The build needs 60 GB. \(m.diskName.isEmpty ? "This disk" : "\"\(m.diskName)\"") has \(m.diskFreeText) free.")
+                        } else {
+                            Fact(symbol: "internaldrive", text: "The build needs 60 GB of free space.")
+                        }
                     }
                     .frame(maxWidth: 560)
                 }
@@ -286,46 +306,47 @@ struct GameScreen: View {
             _ = p.loadObject(ofClass: URL.self) { url, _ in if let url = url { DispatchQueue.main.async { m.drop(url) } } }
             return true
         }
-        .onAppear { m.refreshSetup(); m.refreshForecast() }
+        .onAppear { m.refreshSetup(); m.refreshForecast(); m.refreshPower(); m.refreshDisk() }
+        .onReceive(Timer.publish(every: 5, on: .main, in: .common).autoconnect()) { _ in m.refreshPower(); m.refreshDisk() }   // a plug pulled or a file deleted shows without leaving the screen
     }
 }
 
 // What the next build will reuse and what it will make again, from the earlier build's files (scripts/bowshot_forecast.py). A forecast: the build itself says what it did
 struct ForecastCard: View {
-    let rows: [ForecastRow]
+    let all: [ForecastRow]
+    private var rows: [ForecastRow] { all.filter { ["reuse", "redo", "new"].contains($0.state) } }   // a row the build decides later says nothing yet
 
     private func symbol(_ state: String) -> (name: String, color: Color, label: String) {
         switch state {
-        case "reuse": return ("checkmark.circle.fill", .green, "Already built, kept")
-        case "redo": return ("arrow.triangle.2.circlepath.circle.fill", .orange, "Will be built again")
-        case "new": return ("plus.circle.fill", .blue, "Will be built")
-        default: return ("questionmark.circle", .secondary, "Decided during the build")
+        case "reuse": return ("checkmark.circle.fill", .green, "Kept")
+        case "redo": return ("arrow.triangle.2.circlepath.circle.fill", .orange, "Built again")
+        case "new": return ("plus.circle.fill", .blue, "Built")
+        default: return ("questionmark.circle", .secondary, "Decided later")
         }
     }
 
     var body: some View {
+        if !rows.isEmpty { content }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(rows.contains { $0.id == "first" } ? "Your first build" : "Compared with your last build").font(.headline)
+            Text("Since your last build").font(.headline)
             Card {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
                     let s = symbol(r.state)
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(spacing: 12) {
                         Image(systemName: s.name).font(.system(size: 18)).foregroundStyle(s.color).frame(width: 32).accessibilityLabel(s.label)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 8) {
-                                Text(r.title).font(.callout.weight(.semibold))
-                                Text(s.label).font(.caption.weight(.semibold)).foregroundStyle(s.color)
-                            }
-                            Text(r.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
+                        Text(r.title).font(.callout)
+                        Spacer(minLength: 8)
+                        Text(s.label).font(.callout).foregroundStyle(s.color)
                     }
-                    .padding(12)
+                    .help(r.detail)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
                     .accessibilityElement(children: .combine)
                     if i < rows.count - 1 { Divider().padding(.leading, 56) }
                 }
             }
-            Text(rows.contains { $0.id == "first" } ? "Nothing to compare yet. The build lists what it really did." : "A forecast read from the files of your last build. The build lists what it really did.").font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: 560, alignment: .leading)
     }
@@ -417,11 +438,14 @@ struct ChosenFolder: View {
 struct Fact: View {
     let symbol: String
     let text: String
+    var tint: Color = .secondary         // orange for a warning
+    var button: (title: String, run: () -> Void)?   // what the player can do about it
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(.secondary).frame(width: 32).accessibilityHidden(true)
+            Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(tint).frame(width: 32).accessibilityHidden(true)
             Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            if let button { Button(button.title, action: button.run) }
         }
         .padding(12)
     }
@@ -432,6 +456,7 @@ struct Fact: View {
 struct BuildScreen: View {
     @ObservedObject var m: BuilderModel
     @State private var showLog = false
+    @State private var confirmStop = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -458,6 +483,16 @@ struct BuildScreen: View {
                             }
                         }
                         .frame(maxWidth: 560)
+                        if m.onBattery {
+                            Label("Your Mac is running on its battery. Plug it in: the build uses a lot of power.", systemImage: "battery.25percent")
+                                .font(.callout).foregroundStyle(.orange).frame(maxWidth: 560, alignment: .leading)
+                        } else {
+                            Label("The Mac stays awake while the build runs. The screen can still turn off.", systemImage: "moon.zzz")
+                                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: 560, alignment: .leading)
+                        }
+                    }
+                    if m.failed, let advice = m.advice {
+                        Card { Fact(symbol: "lightbulb", text: advice.text, button: (advice.button, advice.go)) }.frame(maxWidth: 560)
                     }
                     if !m.stages.isEmpty || !m.notices.isEmpty { StageList(m: m) }
                     LogDisclosure(m: m, open: $showLog, height: m.failed ? 220 : 160).frame(maxWidth: 560)
@@ -467,15 +502,33 @@ struct BuildScreen: View {
             }
             if m.failed {
                 Footer {
-                    Button("Back to Game") { m.buildAgain() }
+                    HStack {
+                        Button("Back to Game") { m.buildAgain() }
+                        Button(m.reportCopied ? "Report Copied" : "Copy Report") { m.copyReport() }
+                            .help("Copy the versions, your Mac's model, the step and the end of the log. Your home folder and game folder are replaced by placeholders.")
+                    }
                 } trailing: {
-                    Button("Try Again") { m.startBuild() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    HStack {
+                        Button("Report on GitHub…") { m.reportOnGitHub() }
+                            .help("Open a new issue on GitHub and copy the report: paste it into the issue")
+                        Button("Try Again") { m.startBuild() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    }
                 }
             } else {
                 Footer {
-                    Text("Closing the window asks before it stops the build.").font(.callout).foregroundStyle(.secondary)
-                } trailing: { EmptyView() }
+                    Text("Closing the window also stops the build, after asking.").font(.callout).foregroundStyle(.secondary)
+                } trailing: {
+                    Button(m.stopping ? "Stopping…" : "Stop Build…") { confirmStop = true }
+                        .disabled(m.stopping)
+                        .help("Stop the build. The steps that are finished are kept (⌘.)")
+                }
             }
+        }
+        .confirmationDialog("Stop the build?", isPresented: $confirmStop, titleVisibility: .visible) {
+            Button("Stop Build", role: .destructive) { m.stopBuildFromButton() }
+            Button("Keep Building", role: .cancel) {}
+        } message: {
+            Text("The steps that are finished are kept, and your next build starts from there.")
         }
         .onChange(of: m.failed) { _, failed in if failed { showLog = true } }
     }
@@ -493,17 +546,29 @@ struct DoneScreen: View {
             VStack(spacing: margin) {
                 Spacer(minLength: 0)
                 ScreenHeader(image: "checkmark.seal.fill", tint: .green, title: "Your game is ready",
-                             subtitle: (m.inApplications ? "Ocarina of Time.app is in your Applications folder (and in the Bowshot-build folder, inside your game folder, at no extra space). " : "Ocarina of Time.app is in the Bowshot-build folder, inside your game folder. ") + "Built in \(m.clock(m.finishedIn)).")
+                             subtitle: m.doneSubtitle + " " + "Built in \(m.clock(m.finishedIn)).")
                 Card {
                     Fact(symbol: "lock.fill", text: "This app contains your game. Keep it private and do not upload it.")
                     Divider().padding(.leading, 44)
-                    Fact(symbol: "arrow.down.app", text: "Drag it to your Applications folder if you like, or play it from where it is.")
+                    Fact(symbol: "hand.raised", text: "The first time you open the game, your Mac may block it because Apple has not signed it. If it does, click Open Anyway next to the game in Privacy & Security.",
+                         button: ("Open Privacy & Security", { m.openPrivacySettings() }))
+                    Divider().padding(.leading, 44)
+                    if m.installState != .current {
+                        Fact(symbol: "arrow.down.app", text: "Drag it to your Applications folder if you like, or play it from where it is.")
+                    }
                     if !m.freed.isEmpty {
                         Divider().padding(.leading, 44)
                         Fact(symbol: "trash", text: "Freed \(m.freed)")
                     }
                 }
                 .frame(maxWidth: 560)
+                if m.installState == .different || m.installState == .absent {
+                    VStack(spacing: 6) {
+                        if !m.installNote.isEmpty { Text(m.installNote).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }
+                        Button(m.installing ? "Copying…" : (m.installState == .different ? "Replace the app in Applications" : "Copy to Applications")) { m.replaceInApplications() }
+                            .disabled(m.installing)
+                    }.frame(maxWidth: 560)
+                }
                 if !m.stages.isEmpty {
                     ClickDisclosure(title: "\(m.reusedCount) steps reused, \(m.rebuiltCount) made", isExpanded: $showSteps) { StageList(m: m).padding(.top, 6) }
                         .frame(maxWidth: 560, alignment: .leading)
@@ -520,9 +585,11 @@ struct DoneScreen: View {
                 HStack {
                     Button("Show in Finder") { m.showApp() }
                     Button("Open Game") { m.openGame() }
-                        .help("Open the game you built (Return)").buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                        .help("Open the game this build made (Return), the one in the Bowshot-build folder").buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                 }
             }
         }
+        .onAppear { m.checkInstall() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in m.checkInstall() }   // a drag into Applications, made in Finder, shows when the window is back
     }
 }

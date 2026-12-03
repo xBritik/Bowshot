@@ -1,0 +1,8 @@
+m1_tms512	plain-run	runs/2026-12-02_191706
+m1_tms512	village-camera	runs/2026-12-02_191845
+m2_tms256	plain-run	runs/2026-12-02_192016
+m2_tms256	village-camera	runs/2026-12-02_192155
+m3_tms256_l2	plain-run	runs/2026-12-02_192501
+m3_tms256_l2	village-camera	runs/2026-12-02_192639
+m4_tms128_l2	plain-run	runs/2026-12-02_192808
+m4_tms128_l2	village-camera	runs/2026-12-02_192946
