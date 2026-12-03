@@ -400,6 +400,7 @@ final class PerfRun {
         var log = ""   // this route's part of the log: from where it began
         if let h = try? FileHandle(forReadingFrom: logURL) { try? h.seek(toOffset: logStart); log = String(data: (try? h.readToEnd()) ?? Data(), encoding: .utf8) ?? ""; try? h.close() }
         let red = log.split(separator: "\n").filter { $0.contains("[RED]") }.count
+        try? log.write(to: c.dir.appendingPathComponent("host.log"), atomically: true, encoding: .utf8)   // kept beside the route's tables: the host's lines for this route only
         let segs = c.plan.windows.map { PerfStats.segment($0, frames: frames, memory: memory) }
         for s in segs where s.frames < (c.plan.windows.first { $0.name == s.name }.map { $0.end - $0.start } ?? 0) * 9 / 10 && status == "ok" {
             status = "incomplete"; notes.append("Segment \(s.name) presented only \(s.frames) frames.")
@@ -416,6 +417,14 @@ final class PerfRun {
         let report = PerfReport(date: date, app: setup.appName, version: setup.version, bowshot: setup.bowshot, machine: PerfReports.machine(), settings: rows, settingsFingerprint: fp, routes: results)
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         try? enc.encode(report).write(to: outDir.appendingPathComponent("report.json"))
+        // perf/history.jsonl: one compact line a test, appended and never rewritten, so a run stays on record after its folder is deleted. Local only: nothing is sent anywhere.
+        let one = JSONEncoder(); one.outputFormatting = [.sortedKeys]
+        if var line = try? one.encode(report) {
+            line.append(0x0A)
+            let hist = outDir.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("history.jsonl")
+            if let h = try? FileHandle(forWritingTo: hist) { defer { try? h.close() }; _ = try? h.seekToEnd(); try? h.write(contentsOf: line) }
+            else { try? line.write(to: hist) }
+        }
         var prev: [String: (date: String, report: PerfRouteReport)] = [:]
         let reports = outDir.deletingLastPathComponent()
         for r in results { if let p = PerfReports.previous(in: reports, route: r, settings: fp, before: date) { prev[r.name] = p } }

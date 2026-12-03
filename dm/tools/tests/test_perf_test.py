@@ -59,6 +59,15 @@ let html = PerfReports.html(a)
 p("html_escapes", html.contains("a&lt;b") && !html.contains("a<b"))
 p("html_bowshot", html.contains("built with Bowshot 0.1.4"))
 p("html_has_segment", html.contains("<td>run<td>100<td>"))
+// history.jsonl: one compact line a test, appended in perf/ of the support folder (beside reports/), local only
+let sup = dir.appendingPathComponent("support")
+let run = PerfRun(setup: PerfSetup(support: sup, resources: dir, id: "T", appName: "G", version: "1"), routes: [])
+run.results = a.routes
+_ = run.write(open: false); _ = run.write(open: false)
+let hist = (try? String(contentsOf: sup.appendingPathComponent("perf/history.jsonl"), encoding: .utf8)) ?? ""
+let histLines = hist.split(separator: "\n")
+p("history_lines", histLines.count)
+p("history_json", histLines.allSatisfy { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) != nil })
 p("settings_fp_changes", PerfReports.settingsFingerprint(a.settings) != PerfReports.settingsFingerprint([PerfSettingRow(label: "Render scale", value: "100 %", isDefault: true)]))
 '''
 
@@ -90,6 +99,10 @@ class PerfTestSwift(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
+
+    def test_history_is_appended_locally(self):
+        self.assertEqual(self.out['history_lines'], '2')   # two tests, two lines, never rewritten
+        self.assertEqual(self.out['history_json'], 'true')
 
     def test_routes_and_plan(self):
         o = self.out
