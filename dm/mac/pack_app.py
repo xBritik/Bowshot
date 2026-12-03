@@ -542,7 +542,8 @@ def pack(a):
     for ov in overlays: copy([ov], dm / ov.name, False)   # the controller layouts' RomFS overlays (main.c pad_layout_env)
     if a.env_file: shutil.copyfile(a.env_file, dm / 'env.txt')
     if a.settings: shutil.copyfile(a.settings, dm / 'launcher.json')
-    if a.perf: shutil.copyfile(a.perf, dm / 'perf.tsv')   # the game's performance test routes (PerfTest.swift); the reference saves are the player's, in the app's support folder
+    if a.perf: shutil.copyfile(a.perf, dm / 'perf.tsv')   # the game's performance test routes (PerfTest.swift)
+    if a.perf_saves: shutil.copytree(a.perf_saves, dm / 'perf/saves', dirs_exist_ok=True)   # the routes' reference saves (PerfTest.swift looks here first, then in the player's support folder)
     if a.control_nacp: shutil.copyfile(a.control_nacp, res / 'control.nacp')
     msl_dst = res / 'msl' / (a.msl_name or shader_lib.name_of(msl))
     old_app = out if out.is_dir() else None
@@ -644,6 +645,7 @@ def parse(argv):
     ap.add_argument('--env-file', help='environment switches baked in (Resources/dm/env.txt)')
     ap.add_argument('--settings', help='the game\'s launcher settings (dm/games/settings.py output; Resources/dm/launcher.json, which the Mac front end reads)')
     ap.add_argument('--perf', help='the game\'s performance test routes (dm/games/<id>/perf.tsv; Resources/dm/perf.tsv, which the launcher\'s Advanced settings offer)')
+    ap.add_argument('--perf-saves', help='the reference saves of the performance test routes (dm/games/<id>/perf_saves/<name>/; Resources/dm/perf/saves/<name>/)')
     ap.add_argument('--title-id', required=True); ap.add_argument('--name', required=True)
     ap.add_argument('--version'); ap.add_argument('--bundle-id'); ap.add_argument('--category'); ap.add_argument('--lang'); ap.add_argument('--marker', help='the profile\'s romfs_marker')
     ap.add_argument('--icon', help='the game icon (icon.jpg from the control data)')
