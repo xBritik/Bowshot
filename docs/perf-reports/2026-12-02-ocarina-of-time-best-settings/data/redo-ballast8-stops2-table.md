@@ -1,0 +1,6 @@
+| config | differs from base | route | runs | GPU p50 | GPU p95 | frame p50 | frame p99 | over | mem MiB | GPU util % | mem growth MiB | min free mem % | max pressure | swap +MB | Mac power W | red | fps | power |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| s2_8gb_mac | RENDER_SCALE=0.6666667 PRESENT_UPSCALE=metalfx NVN_ANISO=16 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | plain-run | 1 | 12.48 | 13.39 | 16.92 | 91.69 | 94 | 6357 | 80 | 132 | 23 | 2 | 2114 | 18.5 | 1 | 45.4 | AC power |
+| s2_8gb_mac | RENDER_SCALE=0.6666667 PRESENT_UPSCALE=metalfx NVN_ANISO=16 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | village-camera | 1 | 8.87 | 10.93 | 17.21 | 74.72 | 45 | 7647 | 60 | 1134 | 21 | 2 | 2015 | 23.8 | 2 | 49.3 | AC power |
+| s2b_8gb_mac_half | RENDER_SCALE=0.5 PRESENT_UPSCALE=metalfx NVN_ANISO=16 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | plain-run | 1 | 11.80 | 12.60 | 17.20 | 111.27 | 94 | 6306 | 73 | 138 | 24 | 4 | 1843 | 19.4 | 3 | 45.5 | AC power |
+| s2b_8gb_mac_half | RENDER_SCALE=0.5 PRESENT_UPSCALE=metalfx NVN_ANISO=16 NVN_TEX_MIP_SKIP=512 GUEST_FILE=1 MEM_CAP_GB=8 | village-camera | 1 | 7.64 | 10.00 | 17.63 | 26.17 | 12 | 7617 | 55 | 1027 | 20 | 4 | 2350 | 34.0 | 0 | 55.3 | AC power |

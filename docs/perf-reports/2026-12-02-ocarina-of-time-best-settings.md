@@ -4,6 +4,8 @@ Measured on 2026-12-01 and 2026-12-02 with the Mac app's performance test ([the 
 
 > **Update, 2 December afternoon.** This report is about the default memory mode. The `DM_GUEST_FILE=1` switch (file mode) halves the game's counted memory (13 GB to 6.6 to 8.8 GB), keeps the Mac's memory pressure normal and lets the game run under an 8 GB memory cap, which the default mode does not; the memory ranking below does not apply to it. [The tests and the ladder of settings](2026-12-02-ocarina-of-time-tests-and-settings-ladder.md) measure each step in file mode.
 
+> **Update, 2 December evening.** The first Ultra Potato runs (render scale 0.2778) ran at full size because of a host bug and were redone on the fixed host: Ultra Potato is only 0.4 ms lighter than half size, so the answer below is unchanged. See [the redone runs](2026-12-02-ocarina-of-time-tests-and-settings-ladder.md#redone-on-the-fixed-host-2-december-evening).
+
 ## Answer
 
 | Use | Configuration | Why |

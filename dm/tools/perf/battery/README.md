@@ -60,6 +60,8 @@ The reports themselves (`report.json`, `frames.tsv`, `shot_*.png`) stay where th
 
 ## Pitfalls met
 
+- A setting the host does not accept is dropped without a trace in the report: the launcher's settings list showed `DM_RENDER_SCALE=0.2777778` while the host kept the game's full size (below 0.5 it was refused until the fix). Check each run's effect (GPU time against the scale) and not only the report's settings.
+- A ballast released by critical memory pressure leaves the runs after it unballasted (`run_ballast.sh` prints "released after N s (critical memory pressure)"): run those again.
 - A rebuilt app between runs, or the builder's stale engine copy, makes runs incomparable (above).
 - A "30 fps" run under `DM_DETCLOCK` ran at 60 fps until `DM_DETCLOCK_PACE` honoured the frame step cap (commit `fd1ba26`); a battery on an older build measures nothing at 30 fps.
 - The same `DM_RENDER_SCALE` is not the same size on every engine (1.0 is the game's own size here, 1440x810 handheld; 0.8889 is 1280x720); compare by pixels, not by the value.

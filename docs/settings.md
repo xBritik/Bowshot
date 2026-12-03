@@ -41,7 +41,7 @@ Off, the default, keeps the 3D picture at full size. On lets the game lower its 
 
 The size of the 3D picture, from 50 to 100 %. Below 100 % the size is fixed there and the game's own dynamic resolution is off; 100 % keeps the game's own. Lower can be lighter on the GPU but is blurrier; the HUD and text keep their sharpness. Only games the app can scale offer it.
 
-Bowshot, Ocarina of Time: the slider moves in eighteenths of the game's own size, each step a whole 16:9 size, with **Ultra Potato** (28 %, 400×225 handheld, the lowest; its cost has not been measured: the tests that asked for it ran at full size because of a host bug, since fixed), **Potato** (67 %, 960×540 handheld, the default), **720p** (89 %, 1280×720 handheld) and **Native** (100 %, 1440×810 handheld), whose name follows the value. ⌘= and ⌘- change it while you play ([The View menu](#the-view-menu)); the settings window lists those shortcuts under **While you play**. While you play, ⌘= goes from Native to Dynamic (Native with [Dynamic resolution](#dynamic-resolution) on), ⌘- from Dynamic back to Native, and any step below Native turns it off.
+Bowshot, Ocarina of Time: the slider moves in eighteenths of the game's own size, each step a whole 16:9 size, with **Ultra Potato** (28 %, 400×225 handheld, the lowest; it saves 0.4 ms of GPU time against half size and 1.3 ms against Potato, with the same memory), **Potato** (67 %, 960×540 handheld, the default), **720p** (89 %, 1280×720 handheld) and **Native** (100 %, 1440×810 handheld), whose name follows the value. ⌘= and ⌘- change it while you play ([The View menu](#the-view-menu)); the settings window lists those shortcuts under **While you play**. While you play, ⌘= goes from Native to Dynamic (Native with [Dynamic resolution](#dynamic-resolution) on), ⌘- from Dynamic back to Native, and any step below Native turns it off.
 
 Another game goes up to 300 %: it renders its whole picture, the HUD and text included, at 1280x720 docked and handheld, and above 100 % it renders larger instead of being scaled up: 150 % is 1920x1080, 200 % 2560x1440, 300 % 3840x2160. Sharper on a large screen or window, at more GPU time (about 2.5 times the GPU time at 200 % on an Apple M6); on a small screen the difference is slight. [Its note](../dm/games/<title ID>/README.md#rendering) has the measurements.
 
@@ -289,8 +289,8 @@ For a game with presets (Bowshot: Ocarina of Time), the window starts with a **Q
 
 | Stop | For | Frame rate | Low-memory mode | Render scale | Texture Memory Saver | Measured |
 |---|---|---|---|---|---|---|
-| **Lightest** | A weak Mac, battery, heat | 30 fps | on | 50 % | on | The mix was not measured: 30 fps took 17 W against 31 W, 50 % saved about 0.9 ms of GPU time |
-| **8 GB Mac** | A Mac with 8 GB | 60 fps | on | 67 % (Potato) | on | The village at 7.9 GB, under an 8 GB cap |
+| **Lightest** | A weak Mac, battery, heat | 30 fps | on | 50 % | on | 17 to 19 W against 31 W; under an 8 GB ballast 28 fps with 80 to 113 ms slowest frames |
+| **8 GB Mac** | A Mac with 8 GB | 60 fps | on | 50 % | on | The village at 7.6 to 7.9 GB, under an 8 GB cap; under an 8 GB ballast 45 to 55 fps with stalls |
 | **Balanced** (the default) | A Mac with 16 GB | 60 fps | off | 67 % (Potato) | on | The smoothest frames of the finalists (99th percentile 20 ms) |
 | **Sharp** | GPU and memory to spare | 60 fps | off | 89 % (720p) | off | Detail 1.82; +1.1 to +1.3 ms of GPU time |
 | **Best Picture** | A Mac with memory to spare | 60 fps | off | 100 % (Native) | off | +1 ms more, up to 14.2 GB |
