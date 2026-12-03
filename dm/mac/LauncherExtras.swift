@@ -298,8 +298,9 @@ final class ControllerWatcher: ObservableObject {
     }
 }
 
-/// Under the Controller layout row: which controller the Mac sees, and what layout it gets
-struct ControllerStatusRow: View {
+/// Beside the title of the group that holds the Controller layout row: a green line naming the controller the Mac sees, with the layout it gets as its tooltip and, when its buttons are labelled for
+/// another layout than the one set, a button that uses it. Gray when none is connected
+struct ControllerBadge: View {
     @ObservedObject var m: LauncherModel
     @StateObject private var pads = ControllerWatcher()
     private let key = "DM_PAD_LAYOUT"
@@ -310,19 +311,19 @@ struct ControllerStatusRow: View {
             if let name = pads.names.first {
                 let guess = PadLayoutGuess.layout(for: name)
                 let current = m.values[key] ?? s.def
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "gamecontroller").foregroundStyle(.secondary).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(pads.names.count > 1 ? "\(name) and \(pads.names.count - 1) more connected" : "\(name) connected")
-                        Text(detail(guess: guess, current: current)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
+                let text = pads.names.count > 1 ? "\(name) and \(pads.names.count - 1) more connected" : "\(name) connected"
+                HStack(spacing: 8) {
+                    Label { Text(text).lineLimit(1) } icon: { Image(systemName: "gamecontroller.fill") }
+                        .font(.subheadline).foregroundStyle(Color.green)
+                        .help(detail(guess: guess, current: current))
+                        .accessibilityLabel(text).accessibilityHint(detail(guess: guess, current: current))
                     if let g = guess, current != g.value, current != "auto", !locked {
-                        Button("Use \(g.label)") { m.values[key] = g.value }
+                        Button("Use \(g.label)") { m.values[key] = g.value }.buttonStyle(.link).font(.subheadline)
                     }
                 }
             } else {
-                Label { Text("No controller connected").foregroundStyle(.secondary) } icon: { Image(systemName: "gamecontroller").foregroundStyle(.secondary) }
+                Label { Text("No controller connected").lineLimit(1) } icon: { Image(systemName: "gamecontroller") }
+                    .font(.subheadline).foregroundStyle(.secondary)
             }
         }
     }
@@ -332,5 +333,22 @@ struct ControllerStatusRow: View {
         if current == "auto" { return "With Automatic, the game uses the \(g.label) layout for it." }
         if current == g.value { return "Using the \(g.label) layout, as its buttons are labelled." }
         return "Its buttons are labelled for \(g.label), and the layout is set to \(m.valueText(m.settings.first { $0.env == key }!, current))."
+    }
+}
+
+extension View {
+    /// The pointing-hand cursor while the pointer is over the view (a link), put back when it leaves or the view goes away
+    func pointerCursor() -> some View { modifier(PointerCursor()) }
+}
+
+private struct PointerCursor: ViewModifier {
+    @State private var inside = false
+    func body(content: Content) -> some View {
+        content
+            .onHover { hovering in
+                if hovering, !inside { NSCursor.pointingHand.push(); inside = true }
+                else if !hovering, inside { NSCursor.pop(); inside = false }
+            }
+            .onDisappear { if inside { NSCursor.pop(); inside = false } }
     }
 }
