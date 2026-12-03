@@ -144,7 +144,7 @@ SETTINGS
   echo "DM_MEM_CAP_GB=$MEM_CAP" >> "$ENV_FILE"
   echo "Memory limit for the game: $MEM_CAP GB (this Mac has $RAM_GB GB)."
 fi
-"$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" --platform mac-app --work-dir "$WORK_DIR" --keep-extracted --env-file "$ENV_FILE" --fallback-icon "$ENGINE_DIR/launcher/mac/AppIcon.png" -o "$OUTPUT_APP" --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee -a "$BUILD_LOG"
+"$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" --platform mac-app --work-dir "$WORK_DIR" --keep-extracted --env-file "$ENV_FILE" --fallback-icon "$ENGINE_DIR/launcher/mac/GameAppIcon.png" -o "$OUTPUT_APP" --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee -a "$BUILD_LOG"
 # The game app goes into Applications too (a clone on the same volume: no extra space; scripts/bowshot_install.sh says why when it cannot). The one in Bowshot-build stays, so the next build reuses it
 INSTALL_OUT="$(bash "$SOURCE_ROOT/scripts/bowshot_install.sh" "$OUTPUT_APP" 2>&1)" || INSTALL_OUT="NOTE: The install in Applications failed, so the app stays in $PRIVATE_DIR."
 printf '%s\n' "$INSTALL_OUT" | tee -a "$BUILD_LOG"
