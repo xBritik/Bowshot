@@ -49,7 +49,7 @@ Bowshot is a Mac app that builds the game **on your Mac, from your own game file
 | 🧩 **Mods** | Import a mod's `romfs` folder or `.zip`, order it and switch it on or off in the settings window |
 | 🎮 **Controller layout** | Nintendo Switch, Xbox or PlayStation face buttons, with matching button icons in the game |
 | 📊 **Performance HUD** | **⌥⌘P** shows or hides it; **⌥⌘I** shows the memory the game uses |
-| 🔄 **Update check** | The builder and the game's settings window ask GitHub once a day at most; nothing about you is sent |
+| 🔄 **Update check** | The builder and the game's settings window ask GitHub once a day at most; nothing about you is sent. In the builder, **Update…** installs the new Bowshot for you, and a failed install links to the release page |
 | 💾 **Light on disk** | Each build frees what it will not use; the builder is about 60 MB |
 
 ## What's new in 0.2.0
@@ -79,7 +79,7 @@ Everything since 0.1.4, the last release.
 
 **Tools for you**
 
-- **Performance test.** **Advanced settings, Run performance test...** (also ⇧⌘T) plays three fixed routes by itself from a copy of a reference save and opens a report with the frame rate, frame and GPU time and memory of each part, the settings and the Mac. Your own save is not touched. The three routes' reference saves (about 700 KB, from the repository's `dm/games/0400486024DEC000/perf_saves`) are packed into the app.
+- **Performance test.** **Advanced settings, Run performance test...** (also ⇧⌘T) plays three fixed routes by itself from a copy of a reference save and opens a report with the frame rate, frame and GPU time and memory of each part, the settings and the Mac. Your own save is not touched. The routes need their reference saves in the app's support folder (`perf/saves`), which a build does not carry yet.
 - **Which settings to choose.** The test was used to compare the launcher's settings: see [the section below](#which-settings-to-choose) and [the report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md).
 - **Mods.** The settings window has a Mods section: import a `.zip` or a folder with a `romfs` folder, switch each mod on or off, order them and delete them. Checked in play with real mods.
 - **Mic Sensitivity.** A setting raises quiet humming and whistling to the ocarina's note gate.
@@ -131,7 +131,7 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 
 - A Mac with an **Apple chip** (M1 or newer) and **8 GB of memory or more** to build the game. The game itself needs 13 to 16 GB while it runs, so it plays well on **16 GB or more**; on 8 to 15 GB it builds (with fewer builds running at once, so slower), and then swaps while it runs: see [which settings to choose](#which-settings-to-choose) for Texture Memory Saver and the `DM_GUEST_FILE=1` switch. A Mac with 8 GB was not tested.
 - **macOS 26.6 or later.**
-- **About 100 GB of free disk space.**
+- **About 60 GB of free disk space.**
 - **Your own copy of Ocarina of Time (Switch 2), update v131072.** One `.nup` file, or the `.nsp` files (game and update). Bowshot does not provide it.
 - A Mac **plugged in**, and an internet connection. Allow a few hours.
 
@@ -142,9 +142,9 @@ Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#0
 3. **Open it.** Apple has not signed the app, so your Mac blocks it once. Open **Bowshot**, close the pop-up, then go to **System Settings → Privacy & Security**. Click **Open Anyway** next to Bowshot.
 4. **Follow the screens.**
    - **Your Mac.** Bowshot checks Xcode 27.2, the Metal Toolchain and the build tools. Click the button next to each missing item. Xcode comes from the App Store.
-   - **Game.** Put your game file in a folder of its own, outside Desktop, Documents and iCloud Drive. Choose that folder, then click **Build My Local Game**.
-   - **Build.** Wait. Keep the Mac plugged in and awake.
-   - **Done.** Click **Open Game**.
+   - **Game.** Put your game file in a folder of its own, outside Desktop, Documents and iCloud Drive. Choose that folder, then click **Build My Local Game**. The screen warns you when the Mac runs on its battery or the disk has less than 60 GB free.
+   - **Build.** Wait. Bowshot keeps the Mac from going to sleep while it builds (the screen can still turn off), shows the time left and a progress bar on its Dock icon, and bounces the icon when the build ends or stops. **Stop Build…** (⌘.) ends it; the steps already finished are kept. If a build fails, **Copy Report** puts the versions, your Mac's model and the end of the log on the clipboard, with your home folder hidden, and **Report on GitHub…** opens a new issue to paste it into.
+   - **Done.** Click **Open Game**. The screen has a button to **Privacy & Security** for the first time your Mac blocks the game.
 
 ## Play
 
