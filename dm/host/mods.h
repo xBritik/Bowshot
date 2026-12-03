@@ -14,6 +14,9 @@
 // merged copy is written back as a zstd frame of raw (stored) blocks, which any zstd decoder reads. File sizes come from the zstd frame headers (Frame_Content_Size), which the
 // game's dictionary-compressed files carry, so nothing is decompressed. Without DM_MODS_RSTB (an app built before this) mods are still served, and the launcher warns about
 // files bigger than their originals. A mod's own copy of the size table is never served: it would drop the amiibo entry and other mods' raises; the merged table replaces it.
+// It is read instead (mods_unzstd.h), and each of its entries is the least the merged one gets: the entries of the mod's new files, which the game's table has none of, and
+// those of files packed inside the archives it replaces, which are no files of the mod's. Without them PlayableZelda (70 new models, 28 raised entries for files inside its
+// archives) crashed Ocarina of Time loading Link's actor: a null allocation at main+0x668f50.
 #pragma once
 #include <dirent.h>
 #include <errno.h>
@@ -26,6 +29,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "romfs_image.h"
+#include "mods_unzstd.h"
 
 #ifdef LOG
 #define MODS_LOG(...) LOG(__VA_ARGS__)
@@ -76,6 +80,44 @@ MODS_FN uint8_t *mods_rstb_slot(const mods_rstb *t, const char *path) {
         if (c < crc) lo = mid + 1; else hi = mid;
     }
     return NULL;
+}
+// Adds the entry for crc (the table stays sorted) or raises the one it has to at least v. 1 when the table changed, 0 when it had as much, -1 out of memory
+MODS_FN int mods_rstb_set_crc(mods_rstb *t, uint32_t crc, uint32_t v) {
+    uint32_t lo = 0, hi = t->ncrc;
+    while (lo < hi) { uint32_t mid = lo + (hi - lo) / 2; if (mods_rd32(t->d + MODS_RSTB_HDR + 8 * mid) < crc) lo = mid + 1; else hi = mid; }
+    uint8_t *slot = t->d + MODS_RSTB_HDR + (size_t)lo * 8 + 4;
+    if (lo < t->ncrc && mods_rd32(slot - 4) == crc) { if (mods_rd32(slot) >= v) return 0; mods_wr32(slot, v); return 1; }
+    uint8_t *d = realloc(t->d, t->n + 8); if (!d) return -1;
+    size_t at = MODS_RSTB_HDR + (size_t)lo * 8;
+    memmove(d + at + 8, d + at, t->n - at); mods_wr32(d + at, crc); mods_wr32(d + at + 4, v);
+    t->d = d; t->n += 8; t->ncrc++; mods_wr32(d + 14, t->ncrc);
+    return 1;
+}
+// The same by path: its name entry where the table has one (a path whose CRC collides), else by its CRC
+MODS_FN int mods_rstb_set(mods_rstb *t, const char *path, uint32_t v) {
+    size_t len = strlen(path); uint8_t *names = t->d + MODS_RSTB_HDR + (size_t)t->ncrc * 8;
+    for (uint32_t i = 0; i < t->nname; i++) {
+        uint8_t *nm = names + (size_t)i * (t->slot + 4);
+        if (len < t->slot && !memcmp(nm, path, len) && !nm[len]) { if (mods_rd32(nm + t->slot) >= v) return 0; mods_wr32(nm + t->slot, v); return 1; }
+    }
+    return mods_rstb_set_crc(t, mods_crc32(0, path, len), v);
+}
+// Every entry of src as the least t's gets. Returns how many of t's changed, -1 out of memory
+MODS_FN int mods_rstb_merge(mods_rstb *t, const mods_rstb *src) {
+    int n = 0, r;
+    for (uint32_t i = 0; i < src->ncrc; i++) {
+        const uint8_t *e = src->d + MODS_RSTB_HDR + (size_t)i * 8;
+        if ((r = mods_rstb_set_crc(t, mods_rd32(e), mods_rd32(e + 4))) < 0) return -1;
+        n += r;
+    }
+    for (uint32_t i = 0; i < src->nname; i++) {
+        const uint8_t *nm = src->d + MODS_RSTB_HDR + (size_t)src->ncrc * 8 + (size_t)i * (src->slot + 4);
+        char path[1025]; size_t k = strnlen((const char *)nm, src->slot); if (k >= sizeof path) continue;
+        memcpy(path, nm, k); path[k] = 0;
+        if ((r = mods_rstb_set(t, path, mods_rd32(nm + src->slot))) < 0) return -1;
+        n += r;
+    }
+    return n;
 }
 // The entry a file that grew from orig to now bytes (uncompressed) needs: its growth on top (the per-type overhead stays), or the entry scaled by the growth (an overhead that
 // scales with the file), whichever is larger, rounded up to 256 bytes; the old entry when the file did not grow. UINT32_MAX when it does not fit the table's 32 bits
@@ -225,6 +267,7 @@ typedef struct {
     int raised;      // size table entries raised for them
     int untracked;   // bigger files the table cannot cover (no entry, or no table in this app): the game may run out of room loading them
     int own_table;   // it carries a copy of the size table (not served: the merged one is)
+    int added;       // entries its own table gave the merged one or raised in it (its new files, files inside the archives it replaces)
     int dropped;     // not served: the list of folders was full, or it is not a folder
     int no_table;    // this app has no size table to raise entries in (built before mods, or a game without one)
 } mods_stat;
@@ -244,6 +287,18 @@ MODS_FN int mods_rstb_load(const char *file, mods_rstb *t, char *path, size_t pa
     size_t hl = (size_t)(nl - d) + 1, n = (size_t)st.st_size - hl;
     memmove(d, d + hl, n);
     if (!mods_rstb_parse(t, d, n)) { MODS_LOG("[RED] mods: %s is not a resource size table", file); free(d); memset(t, 0, sizeof *t); return 0; }
+    return 1;
+}
+// A mod's own copy of the table (path: its .rsizetable.zs, or an uncompressed .rsizetable). 1 when *t holds it (the caller frees t->d)
+MODS_FN int mods_rstb_load_mod(const char *path, mods_rstb *t) {
+    memset(t, 0, sizeof *t);
+    int fd = open(path, O_RDONLY); struct stat st;
+    if (fd < 0) return 0;
+    uint8_t *d = NULL; size_t n;
+    if (fstat(fd, &st) || st.st_size < 4 || st.st_size > (64 << 20) || !(d = malloc((size_t)st.st_size)) || !romfs_image_read(fd, d, (size_t)st.st_size, 0)) { close(fd); free(d); return 0; }
+    close(fd); n = (size_t)st.st_size;
+    if (mods_rd32(d) == 0xFD2FB528u) { size_t un; uint8_t *u = unzstd(d, n, (size_t)256 << 20, &un); free(d); if (!u) return 0; d = u; n = un; }
+    if (!mods_rstb_parse(t, d, n)) { free(d); memset(t, 0, sizeof *t); return 0; }
     return 1;
 }
 
@@ -300,26 +355,42 @@ MODS_FN int mods_prepare(const char *mods, const char *bundled, const char *romf
     mods_files f = {0};
     for (int i = 0; i < nm; i++) if (served[i]) mods_walk(mod[i], "", i, &f, 0);
     if (f.n) qsort(f.v, f.n, sizeof *f.v, mods_file_cmp);
-    int raised = 0, own = 0;
+    mods_rstb mine[MODS_MAX]; memset(mine, 0, sizeof mine);   // each mod's own table, read before its files are looked at
+    for (size_t j = 0; j < f.n && have; j++) {
+        mods_file *x = &f.v[j];
+        if (!strstr(x->rel, ".rsizetable") || strncmp(x->rel, "System/Resource/", 16) || mine[x->mod].d) continue;
+        char p[2048]; snprintf(p, sizeof p, "%s/%s", mod[x->mod], x->rel);
+        if (!mods_rstb_load_mod(p, &mine[x->mod])) MODS_LOG("[RED] mods: %s could not be read as a size table: its new files get no entries", p);
+    }
+    int raised = 0, own = 0, added = 0;
     for (size_t j = 0; j < f.n; j++) {
         mods_file *x = &f.v[j]; mods_stat *s = st && x->mod < nst ? &st[x->mod] : NULL;
         if (s) s->files++;
         if (j && !strcmp(f.v[j - 1].rel, x->rel)) { if (s) s->shadowed++; continue; }   // a mod above has it
         if (strstr(x->rel, ".rsizetable") && !strncmp(x->rel, "System/Resource/", 16)) { if (s) s->own_table++; own++; continue; }
+        char key[1024]; strlcpy(key, x->rel, sizeof key); if (mods_ends_with(key, ".zs")) key[strlen(key) - 3] = 0;
+        uint8_t *ms = mine[x->mod].d ? mods_rstb_slot(&mine[x->mod], key) : NULL;   // the mod's own table has an entry for the file (merged below)
         char p[2048]; snprintf(p, sizeof p, "%s/%s", mod[x->mod], x->rel);
         int64_t now = mods_path_size(p, x->rel), orig = mods_base_size(&base, x->rel);
-        if (orig < 0 || now <= orig) continue;   // a new file, or not bigger
-        if (s) s->bigger++;
-        char key[1024]; strlcpy(key, x->rel, sizeof key); if (mods_ends_with(key, ".zs")) key[strlen(key) - 3] = 0;
-        uint8_t *slot = have ? mods_rstb_slot(&t, key) : NULL;
-        uint64_t want = slot ? mods_rstb_need(mods_rd32(slot), orig, now) : 0;
-        if (!slot || want == UINT32_MAX) { if (s) s->untracked++; MODS_LOG("mods: %s: %lld bytes, the original %lld: %s", x->rel, (long long)now, (long long)orig, have ? "no size table entry" : "no size table in this app"); continue; }
-        if (want > mods_rd32(slot)) { MODS_LOG("mods: %s: %lld bytes, the original %lld: size table %u → %llu", x->rel, (long long)now, (long long)orig, mods_rd32(slot), (unsigned long long)want); mods_wr32(slot, (uint32_t)want); raised++; if (s) s->raised++; }
+        if (orig >= 0 && now > orig) {   // bigger than the file it replaces: its growth on top of the game's entry
+            if (s) s->bigger++;
+            uint8_t *slot = have ? mods_rstb_slot(&t, key) : NULL;
+            uint64_t want = slot ? mods_rstb_need(mods_rd32(slot), orig, now) : 0;
+            if (!slot || want == UINT32_MAX) { if (!ms) { if (s) s->untracked++; MODS_LOG("mods: %s: %lld bytes, the original %lld: %s", x->rel, (long long)now, (long long)orig, have ? "no size table entry" : "no size table in this app"); } }
+            else if (want > mods_rd32(slot)) { MODS_LOG("mods: %s: %lld bytes, the original %lld: size table %u → %llu", x->rel, (long long)now, (long long)orig, mods_rd32(slot), (unsigned long long)want); mods_wr32(slot, (uint32_t)want); raised++; if (s) s->raised++; }
+        }
     }
     mods_files_free(&f); mods_base_close(&base);
+    for (int i = 0; i < nm; i++) {   // after the growth raises, which start from the game's entries
+        if (!mine[i].d) continue;
+        int r = mods_rstb_merge(&t, &mine[i]);
+        if (r < 0) { MODS_LOG("[RED] mods: out of memory"); abort(); }
+        added += r; if (st && i < nst) st[i].added = r;
+        free(mine[i].d);
+    }
     int use_table = 0;
-    if (work && have && (raised || own)) {
-        if (!mods_rstb_write(&t, work, tpath)) { use_table = 1; MODS_LOG("mods: size table %s: %d entries raised%s", tpath, raised, own ? ", served instead of a mod's own copy" : ""); }
+    if (work && have && (raised || own || added)) {
+        if (!mods_rstb_write(&t, work, tpath)) { use_table = 1; MODS_LOG("mods: size table %s: %d entries raised, %d from the mods' own tables%s", tpath, raised, added, own ? ", served instead of a mod's own copy" : ""); }
         else MODS_LOG("[RED] mods: the merged size table could not be written to %s (errno %d): files bigger than their originals may not load", work, errno);
     } else if (work && own && !have) MODS_LOG("[RED] mods: a mod carries its own size table and this app has none to merge it with: the mod's is served");
     free(t.d);
