@@ -3497,7 +3497,7 @@ def mac_mods_rstb(py, repo, work, game, env, logs, g):
     gen = repo / 'scripts/oot_mods_rstb.py'
     if not g.get('mod_input_hold', '0').isdigit() or int(g.get('mod_input_hold', '0')) == 0 or not gen.is_file(): return None
     src = rfs.source(game)
-    if src.is_dir(): return None
+    if Path(src).is_dir(): return None   # a RomFS folder; pathlib's test, as romfs.Path takes an image's root for a folder too
     PROG.set(step='mods size table')
     kf, ov = work / 'mods_rstb.key', work / 'overlay_mods'
     amiibo = work / 'overlay_amiibo'
@@ -3710,7 +3710,8 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx, 
                    ('--pso', pso), ('--pso-pairs', split_pairs if gfx == 'nvn' and not g.table('pso_pairs.tsv').is_file() and split_pairs.is_file() else None),
                    ('--env-file', Path(os.path.expanduser(env_file)).resolve() if env_file else None), ('--settings', settings), ('--runtime-python', runtime_python),
                    ('--perf', g.table('perf.tsv') if g.table('perf.tsv').is_file() else None),
-                   ('--perf-saves', g.table('perf_saves') if g.table('perf_saves').is_dir() else None),
+                   # a derived profile copies the profile's files, not its folders (derive_profile): the saves are then the repository profile's
+                   ('--perf-saves', next((p for p in (g.table('perf_saves'), repo / 'dm/games' / g.id / 'perf_saves') if p.is_dir()), None)),
                    ('--control-nacp', next((p for p in (control, game / 'control.nacp') if p and Path(p).is_file()), None))):
         if v: cmd += [opt, v]
     for n, r in (programs or {}).items(): cmd += ['--program', f'{n}\t{r["patched"]}\t{r["romfs"]}\t{r["msl"]}\t{r["tables"]}\t{r["html"]}']
