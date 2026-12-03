@@ -289,11 +289,13 @@ For a game with presets (Bowshot: Ocarina of Time), the window starts with a **Q
 
 | Stop | For | Frame rate | Low-memory mode | Render scale | Texture Memory Saver | Measured |
 |---|---|---|---|---|---|---|
-| **Lightest** | A weak Mac, battery, heat | 30 fps | on | 50 % | on | 17 to 19 W against 31 W; under an 8 GB ballast 28 fps with 80 to 113 ms slowest frames |
-| **8 GB Mac** | A Mac with 8 GB | 60 fps | on | 50 % | on | The village at 7.6 to 7.9 GB, under an 8 GB cap; under an 8 GB ballast 45 to 55 fps with stalls |
-| **Balanced** (the default) | A Mac with 16 GB | 60 fps | off | 67 % (Potato) | on | The smoothest frames of the finalists (99th percentile 20 ms) |
-| **Sharp** | GPU and memory to spare | 60 fps | off | 89 % (720p) | off | Detail 1.82; +1.1 to +1.3 ms of GPU time |
-| **Best Picture** | A Mac with memory to spare | 60 fps | off | 100 % (Native) | off | +1 ms more, up to 14.2 GB |
+| **Lightest** | A weak Mac, battery, heat; a small laptop screen or a window | 30 fps | on | 50 % | on | 17 to 19 W against 31 W; under an 8 GB ballast 28 fps with 80 to 113 ms slowest frames |
+| **8 GB Mac** | A Mac with 8 GB; a small laptop screen or a window | 60 fps | on | 50 % | on | The village at 7.6 to 7.9 GB, under an 8 GB cap; under an 8 GB ballast 45 to 55 fps with stalls |
+| **Balanced** (the default) | A Mac with 16 GB; a laptop screen | 60 fps | off | 67 % (Potato) | on | The smoothest frames of the finalists (99th percentile 20 ms) |
+| **Sharp** | GPU and memory to spare; a laptop screen or a monitor up to 1440p | 60 fps | off | 89 % (720p) | off | Detail 1.82; +1.1 to +1.3 ms of GPU time |
+| **Best Picture** | A Mac with memory to spare; a large monitor, a 4K screen or a TV | 60 fps | off | 100 % (Native) | off | +1 ms more, up to 14.2 GB |
+
+The screens in the **For** column are a judgment from the render size against the screen's size (the lower the render, the smaller the screen should be for the picture to stay sharp once scaled up), not a measurement per screen: the tests ran on one MacBook Pro screen in its 2560x1600 mode, none on a monitor or a TV.
 
 Every stop has **Texture filtering** 16x and **Upscaling** MetalFX: they cost 0.1 to 0.2 ms and raise the picture detail from 0.67 to 1.37 against a reference. A Mac with less than 12 GB starts on **8 GB Mac**, any other on **Balanced**, until you have pressed **Play** once: then your stop is kept. **Reset to tested defaults** goes back to the stop your Mac started on. Each stop but the first is a configuration of [the tests and the ladder of settings](perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md); none was measured on a Mac with 8 GB itself, only on a Mac with 18 GB under an 8 GB memory cap and under a ballast.
 
