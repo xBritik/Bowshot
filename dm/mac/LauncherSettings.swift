@@ -76,7 +76,9 @@ final class LauncherModel: ObservableObject {
     let fromFile: Set<String>   // of those, the ones an env file set (Bowshot: bowshot_build.sh's runtime.env); the Mac window does not draw them
     let fromLaunch: Set<String>   // of those, the ones the launch environment set (a front end's launch overrides, Xcode; DM_ENV_LAUNCH_KEYS from launcher.c or main.m)
     let ignoreSaved: Bool   // DM_SAVED_CHOICES=0: start from the defaults, and leave the saved choices as they are
-    @Published var values: [String: String] = [:]
+    @Published var values: [String: String] = [:] { didSet { if let i = presetIndex { anchor = i } } }
+    /// Bowshot: the last Quality stop the settings were exactly on. A row a stop sets is "changed" against it, so a row moved off a stop stays marked (the nearest stop would swap with it on a tie)
+    private(set) var anchor: Int?
 
     private let defaults: UserDefaults
 
@@ -122,6 +124,7 @@ final class LauncherModel: ObservableObject {
             choosePreset(i)
             fputs("launcher: quality stop \(presets[i].name) for a Mac with \(Int(memoryGB.rounded())) GB\n", stderr)
         }
+        anchor = presetIndex ?? recommendedPreset
     }
 
     static let chosenKey = "quality.chosen"   // set when Play keeps the settings: from then on the slider's stop is the player's, not the Mac's memory's
@@ -158,6 +161,12 @@ final class LauncherModel: ObservableObject {
         rows(in: section).filter { $0.basic == basic && shownOnMac($0) && $0.group == nil && !(basic && presetKeys.contains($0.env)) }
     }
     private func shownOnMac(_ s: Setting) -> Bool { !fromFile.contains(s.env) && !Self.hiddenOnMac.contains(s.env) }
+    /// Bowshot: the search field. The rows the Mac window shows (Basic and Advanced, the Quality ones too) whose label, note, section or options hold every word of the query
+    func searchRows(_ query: String) -> [Setting] {
+        settings.filter { s in
+            visible(s) && shownOnMac(s) && SearchMatch.matches(query, in: [s.label, s.note, s.sectionTitle] + (s.options ?? []).compactMap { $0.count > 1 ? $0[1] : nil })
+        }
+    }
     // Bowshot: the settings the stops set. The basic ones (Frame rate) are drawn under the slider; the others, in list order, are its "Quality details" under Advanced settings
     var presetKeys: Set<String> { Set(presets.flatMap { $0.values.keys }) }
     var qualityBasicRows: [Setting] { settings.filter { $0.basic && presetKeys.contains($0.env) && visible($0) && shownOnMac($0) } }
@@ -217,6 +226,24 @@ final class LauncherModel: ObservableObject {
     private func tested(_ s: Setting) -> String { recommendedPreset.flatMap { presets[$0].values[s.env] } ?? s.def }
     private func isTested(_ s: Setting) -> Bool { matches(values[s.env] ?? s.def, tested(s)) }
     var changed: Bool { settings.contains { !fixed.contains($0.env) && !isTested($0) } }
+
+    // Bowshot: one row against what it should be. A row a Quality stop sets is compared with the stop the slider shows (a change from it is what makes the slider say Custom);
+    // any other row, with the tested default of this Mac
+    func baseline(_ s: Setting) -> String {
+        if let a = anchor, presets.indices.contains(a), presetKeys.contains(s.env), let v = presets[a].values[s.env] { return v }
+        return tested(s)
+    }
+    func isChanged(_ s: Setting) -> Bool { !fixed.contains(s.env) && !matches(values[s.env] ?? s.def, baseline(s)) }
+    func resetRow(_ s: Setting) { guard !fixed.contains(s.env) else { return }; values[s.env] = baseline(s) }
+    /// A value in the words of the window: a choice's label, On or Off, a range as its row shows it
+    func valueText(_ s: Setting, _ v: String) -> String {
+        switch s.kind {
+        case "choice": return s.options?.first { $0[0] == v }?[1] ?? v
+        case "range": return Double(v).map { rangeLabel(s, $0) } ?? v
+        default: return v == s.onValue ? "On" : "Off"
+        }
+    }
+    var changedCount: Int { settings.filter { !fixed.contains($0.env) && !isTested($0) && visible($0) }.count }
 
     // Reset every launcher choice to the game's defaults on the screen; values fixed by an env file or at launch stay. The saved choices are forgotten when Play applies
     // the defaults (apply() keeps no default), so Quit after Reset keeps them, and a choice a launch override hides is kept
