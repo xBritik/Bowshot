@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+Builder and launcher usability changes. None of them asks macOS for a permission.
+
+- **Builder: the build is easier to leave running.** Bowshot keeps the Mac from sleeping on its own while it builds, draws a progress bar on its Dock icon and bounces the icon at the end (a notification would have needed a permission). The Build screen shows the time left, from the forecast and each step's own estimate, and a **Stop Build…** button (also ⌘.) that ends the build and keeps the finished steps. The Game screen warns when the Mac runs on its battery or the disk has less than 60 GB free, read from the game folder's disk (the README said about 100 GB).
+- **Builder: after a failure.** **Copy Report** and **Report on GitHub…** give the versions, the Mac's model, the step, the message and the end of the log, with the home and game folders replaced by placeholders; a message that names Xcode or the Metal Toolchain, or disk space, gets a button that goes to the fix. The Done screen has a button to **Privacy & Security** for the first time the game is opened.
+- **Launcher: a setting that is not at its default says so.** A small arrow beside it (and its context menu) puts it back; a setting a Quality stop sets is compared with the stop you chose. The count of changed settings is under **Reset to tested defaults**.
+- **Launcher: Search settings** (⌘F) finds a setting by its label, note, group or option, and the parts of the page that are not settings rows (Mods, Cloud saves, Backups, the performance test).
+- **Launcher: Backups.** **Restore…** lists the save's backups with date, kind and size, and puts one back; the save you had is first kept as a backup.
+- **Launcher: the connected controller** is named under **Controller layout**, with the layout it gets and a button to use the one its buttons are labelled for.
+- **Launcher: a Ko-fi link.** **Buy me a coffee <3** sits beside **Built with Bowshot** at the foot of the window.
+- **Launcher: a support message every third launch.** A sheet over the settings, with a coffee cup icon, says the author works on Bowshot and adds features every week, and that a donation helps; **Buy Me a Coffee** opens Ko-fi. **Not Now** (Escape) closes it.
+- **Builder: Update… installs the new Bowshot.** When a release is newer, the banner and the Check for Updates alert offer **Update…**: a window goes with the player through four steps. It downloads the release's zip, checks it against the release's `SHA256SUMS.txt` and checks that the app inside is a Bowshot of that version, then puts it next to this one. It ends by telling the player to open the new Bowshot and build the game again (an update does not change a game that is already built), and **Open Bowshot X** starts it and moves the old copy to the Trash. Nothing changes before the new copy is in place. If anything fails (a folder Bowshot cannot write in, a download that does not match its checksum, no connection), the window says why and **Open the Release Page** goes to GitHub. No password or permission prompt appeared when an app replaced itself in `/Applications` in a test. Only the builder updates itself, only after the player presses Update, and not while a build runs; the game's settings window still only links to the release.
+
 ## 0.2.0 (2 Dec 2026)
 
 Xbox and PlayStation controller layouts, amiibo, cheats for Ocarina of Time, and the engine moved onto nxnative `1dae211a` with the kid-with-sword-remake L10 work.
