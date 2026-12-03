@@ -318,7 +318,7 @@ enum PerfFiles {
         let parsed = PerfRoutes.parse(text)
         if let e = parsed.error { return ([], e) }
         let ok = parsed.routes.filter { saveFolder(s, $0.save) != nil }
-        return (ok, ok.isEmpty ? "the reference saves are missing (perf/saves/<name> in the app's bundle or support folder)" : nil)
+        return (ok, ok.isEmpty ? "the reference saves are missing (perf/saves/<name> in the app's support folder)" : nil)
     }
 }
 

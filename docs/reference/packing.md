@@ -630,12 +630,12 @@
 - **Found on:** [another game](../../dm/games/<title ID>/README.md#found-on-this-game), while profiling the shader split.
 - **Check:** `test_romfs_read.py` verifies distinct virtual file descriptors, cleanup after an exception and correct reads after an image is replaced.
 
-### A Mac app built from a RomFS image had no mods size table and no performance-test saves
+### A Mac app built from a RomFS image had no mods size table
 
-- **Symptom:** a Mac app packed from a `RomFS.img` has no `Resources/dm/overlay_mods/mods_rstb.bin`, with no log line and no `mods_rstb.log`, so its mods get no raised size table entries (the host logs `no size table in this app`). An app packed from a derived profile also has no `Resources/dm/perf/saves`, so the performance test has no routes on a fresh install.
-- **Cause:** `mac_mods_rstb` skips a RomFS folder with `rfs.source(game).is_dir()`, and `rfs.source` returns `romfs.Path`, whose `is_dir()` is true for an image's root: every image build took the folder branch. Separately, `derive_profile` copies the profile's files, not its folders, and `mac_app` looked for `perf_saves` only in the derived profile.
-- **Fix:** `mac_mods_rstb` tests the real file system (`pathlib.Path(src).is_dir()`), and `mac_app` takes `perf_saves` from the repository's profile when the derived one has none (`scripts/build_ipa_from_nsp.py`).
-- **Check:** Ocarina of Time 1.1.1 from a NUP on an M3 Pro (2026-12-03): the repacked app holds `mods_rstb.bin` (the same bytes as `scripts/oot_mods_rstb.py` gives by hand) and the three saves; `test_nsp_mac_app.py` and `test_nsp_mac.py` pass. No unit test covers the image branch.
+- **Symptom:** a Mac app packed from a `RomFS.img` has no `Resources/dm/overlay_mods/mods_rstb.bin`, with no log line and no `mods_rstb.log`, so its mods get no raised size table entries (the host logs `no size table in this app`).
+- **Cause:** `mac_mods_rstb` skips a RomFS folder with `rfs.source(game).is_dir()`, and `rfs.source` returns `romfs.Path`, whose `is_dir()` is true for an image's root: every image build took the folder branch.
+- **Fix:** `mac_mods_rstb` tests the real file system (`pathlib.Path(src).is_dir()`).
+- **Check:** Ocarina of Time 1.1.1 from a NUP on an M3 Pro (2026-12-03): the repacked app holds `mods_rstb.bin` (the same bytes as `scripts/oot_mods_rstb.py` gives by hand); `test_nsp_mac_app.py` and `test_nsp_mac.py` pass. No unit test covers the image branch.
 - **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game).
 
 ## Add-on content
