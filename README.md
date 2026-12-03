@@ -43,6 +43,8 @@ Bowshot is a Mac app that builds the game **on your Mac, from your own game file
 | 🔎 **In-game resolution change** | **⌘=** and **⌘-** change the Render scale from 50 % to 100 % while you play |
 | 📐 **Dynamic resolution** | Works at 100 % Render scale |
 | ✨ **MetalFX upscaling** | Apple's MetalFX upscaler sharpens edges and text when the game renders below the screen's resolution |
+| 🎚️ **Quality presets for every Mac** | The launcher's **Quality** slider has five stops, from **Lightest** to **Best Picture**, including one for a Mac with 8 GB; it sets the frame rate, memory mode, render scale, filtering and upscaling together, and a Mac with less than 12 GB starts on the 8 GB stop |
+| 🪪 **Amiibo support** | An **Amiibo** menu lists the figures Ocarina of Time accepts; pick one and scan as usual, with the daily limit on the drops lifted |
 | 🧩 **Mods** | Import a mod's `romfs` folder or `.zip`, order it and switch it on or off in the settings window |
 | 🎮 **Controller layout** | Nintendo Switch, Xbox or PlayStation face buttons, with matching button icons in the game |
 | 📊 **Performance HUD** | **⌥⌘P** shows or hides it; **⌥⌘I** shows the memory the game uses |
