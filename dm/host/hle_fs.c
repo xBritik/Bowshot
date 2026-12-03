@@ -213,7 +213,7 @@ static const char *rom_overlay_env(void) {
         mods_stat st[MODS_MAX]; int n = mods_prepare(mods, bundled, envdir("DM_ROMFS", "romfs", b, sizeof b), getenv("DM_MODS_RSTB"), work && *work ? work : NULL, list, sizeof list, st, MODS_MAX);
         char *all = strdup(mods), *save = NULL; int i = 0;
         for (char *r = all ? strtok_r(all, ":", &save) : NULL; r && i < MODS_MAX; r = strtok_r(NULL, ":", &save), i++)
-            LOG("fs mod %d: %s: %d files%s, %d bigger than the originals, %d size table entries raised%s%s%s%s", i + 1, r, st[i].files, st[i].shadowed ? " (some under a mod above)" : "", st[i].bigger, st[i].raised,
+            LOG("fs mod %d: %s: %d files%s, %d bigger than the originals, %d size table entries raised, %d from its own table%s%s%s%s", i + 1, r, st[i].files, st[i].shadowed ? " (some under a mod above)" : "", st[i].bigger, st[i].raised, st[i].added,
                 st[i].untracked ? " [RED] some bigger files have no size table room" : "", st[i].own_table ? ", its own size table not served" : "", st[i].dropped ? " [RED] not served" : "", st[i].no_table && st[i].bigger ? " (no size table in this app)" : "");
         free(all);
         { int served = 0; for (int j = 0; j < i && j < MODS_MAX; j++) served += st[j].files > 0 && !st[j].dropped; atomic_store(&g_mods_served, served); }

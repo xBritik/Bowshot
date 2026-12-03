@@ -202,6 +202,64 @@ int main(void) {
         CHECK(one.bigger == 1 && one.raised == 1, "from the image: mod 2's 3,000 is bigger (x.txt has no original there: a new file)");
     }
 
+    printf("zstd decoder\n");
+    {   // an RLE block by hand: magic, descriptor 0x20 (single segment, 1-byte size 5), block header 1 | 1 << 1 | 5 << 3 = 0x2B (last, RLE, 5 bytes), then the byte
+        const uint8_t rle[] = {0x28, 0xb5, 0x2f, 0xfd, 0x20, 5, 0x2B, 0, 0, 'a'}; size_t n; uint8_t *o = unzstd(rle, sizeof rle, 1 << 20, &n);
+        CHECK(o && n == 5 && !memcmp(o, "aaaaa", 5), "an RLE block"); free(o);
+        o = unzstd(rle, sizeof rle, 4, &n); CHECK(!o, "more than the limit is refused"); free(o);
+        const uint8_t dict[] = {0x28, 0xb5, 0x2f, 0xfd, 0x21, 7, 5, 0x2B, 0, 0, 'a'};   // the same with a 1-byte dictionary ID 7
+        o = unzstd(dict, sizeof dict, 1 << 20, &n); CHECK(!o, "a frame that needs a dictionary is refused"); free(o);
+        o = unzstd((const uint8_t *)"RESTBL\1\0\0\0", 10, 1 << 20, &n); CHECK(!o, "not zstd"); free(o);
+        uint8_t src[300000], *z = malloc(mods_zstd_raw_bound(sizeof src));
+        for (size_t k = 0; k < sizeof src; k++) src[k] = (uint8_t)(k % 251 < 40 ? 'a' + k % 7 : k * 13);
+        size_t zn = mods_zstd_raw(src, sizeof src, z); o = unzstd(z, zn, 1 << 20, &n);
+        CHECK(o && n == sizeof src && !memcmp(o, src, n), "stored blocks"); free(o); free(z);
+        if (!access("/opt/homebrew/bin/zstd", X_OK) || !access("/usr/local/bin/zstd", X_OK)) {   // compressed blocks (Huffman literals, FSE sequences) from the zstd tool
+            wfile(P("dec.bin"), src, sizeof src);
+            const char *lv[] = {"-1", "-19", "--ultra -22", "--fast=3"};
+            for (int i = 0; i < 4; i++) {
+                CHECK(!sh("PATH=/opt/homebrew/bin:/usr/local/bin:$PATH zstd -q -f %s '%s' -o '%s'", lv[i], P("dec.bin"), P("dec.zst")), "zstd %s", lv[i]);
+                size_t zl; uint8_t *zz = (uint8_t *)slurp(P("dec.zst"), &zl); o = zz ? unzstd(zz, zl, 1 << 20, &n) : NULL;
+                CHECK(o && n == sizeof src && !memcmp(o, src, n), "zstd %s: %zu bytes back", lv[i], o ? n : 0);
+                for (size_t k = 0; zz && k < 64; k++) { zz[(k * 7919) % zl] ^= (uint8_t)(k + 1); size_t m; free(unzstd(zz, zl, 1 << 20, &m)); }   // damaged: refused or wrong, never a crash
+                free(o); free(zz);
+            }
+        }
+    }
+
+    printf("a mod's own size table\n");
+    {   // the game's table and files are the ones above. Mod 4 ships a new Model/b.bfres (6,000), a bigger a.bfres (1,500) and the same-size t.bntx, and its own table:
+        // b.bfres 7,777 (the game has none: added), a.bfres 5,000 (more than the 1,792 the growth gives: raised to it), t.bntx 100 (less than the game's 780: kept),
+        // Other/z.bin 999 (no file of the mod's, as a file packed in an archive it replaces is not: added all the same)
+        uint8_t t[22 + 8 * 4]; ent e[] = {{"Model/b.bfres", 7777}, {"Model/a.bfres", 5000}, {"Tex/t.bntx", 100}, {"Other/z.bin", 999}};
+        size_t tn = restbl(t, e, 4, NULL, 0); uint8_t *z = malloc(mods_zstd_raw_bound(tn)); size_t zn = mods_zstd_raw(t, tn, z);
+        wfile(P("m4/romfs/System/Resource/T.rsizetable.zs"), z, zn); free(z);
+        zs(P("m4/romfs/Model/b.bfres.zs"), 6000); zs(P("m4/romfs/Model/a.bfres.zs"), 1500); zs(P("m4/romfs/Tex/t.bntx.zs"), 500);
+        char out[4096]; mods_stat one; int ok; char tf[1024]; strlcpy(tf, P("work/romfs/System/Resource/T.rsizetable.zs"), sizeof tf);
+        int n = mods_prepare(P("m4/romfs"), NULL, P("rom"), P("mods_rstb.bin"), P("work"), out, sizeof out, &one, 1);
+        CHECK(n == 1 && one.files == 4 && one.own_table == 1 && one.bigger == 1 && one.raised == 1 && one.added == 3 && !one.untracked, "mod 4: %d bigger, %d raised, %d from its table", one.bigger, one.raised, one.added);
+        CHECK(frame_entry(tf, "Model/b.bfres", &ok) == 7777 && ok == 1, "the new b.bfres gets its entry");
+        CHECK(frame_entry(tf, "Model/a.bfres", &ok) == 5000 && ok == 1, "a.bfres: the mod's 5,000 over the growth's 1,792");
+        CHECK(frame_entry(tf, "Tex/t.bntx", &ok) == 780 && ok == 1, "t.bntx: the game's 780 stays over the mod's 100");
+        CHECK(frame_entry(tf, "Game/x.txt", &ok) == 300 && ok == 1, "x.txt: the game's, untouched");
+        CHECK(frame_entry(tf, "Other/z.bin", &ok) == 999 && ok == 1, "z.bin: in the mod's table only, added");
+        // the same table compressed by the zstd tool
+        if (!access("/opt/homebrew/bin/zstd", X_OK) || !access("/usr/local/bin/zstd", X_OK)) {
+            wfile(P("t4.bin"), t, tn);
+            CHECK(!sh("PATH=/opt/homebrew/bin:/usr/local/bin:$PATH zstd -q -f -19 '%s' -o '%s'", P("t4.bin"), P("m4/romfs/System/Resource/T.rsizetable.zs")), "zstd -19");
+            unlink(tf); n = mods_prepare(P("m4/romfs"), NULL, P("rom"), P("mods_rstb.bin"), P("work"), out, sizeof out, &one, 1);
+            CHECK(one.added == 3 && frame_entry(tf, "Model/b.bfres", &ok) == 7777 && ok == 1, "compressed: b.bfres 7,777 again");
+        }
+        // two mods with tables: each entry is the larger of the two (mod 5: b.bfres 9,000, a.bfres 2,000), whichever mod is on top
+        uint8_t t5[22 + 8 * 2]; ent e5[] = {{"Model/b.bfres", 9000}, {"Model/a.bfres", 2000}};
+        size_t t5n = restbl(t5, e5, 2, NULL, 0); z = malloc(mods_zstd_raw_bound(t5n)); zn = mods_zstd_raw(t5, t5n, z);
+        wfile(P("m5/romfs/System/Resource/T.rsizetable.zs"), z, zn); free(z); zs(P("m5/romfs/Model/b.bfres.zs"), 6000); unlink(tf);
+        char two[2048]; snprintf(two, sizeof two, "%s:%s", P("m5/romfs"), P("m4/romfs")); mods_stat st2[2];
+        mods_prepare(two, NULL, P("rom"), P("mods_rstb.bin"), P("work"), out, sizeof out, st2, 2);
+        CHECK(frame_entry(tf, "Model/b.bfres", &ok) == 9000 && frame_entry(tf, "Model/a.bfres", &ok) == 5000 && st2[0].added == 2 && st2[1].added == 2,
+              "two tables: b.bfres 9,000, a.bfres 5,000 (mod 5 adds 2, mod 4 then raises a.bfres and adds z.bin: %d, %d)", st2[0].added, st2[1].added);
+    }
+
     printf("zip import\n");
     {   char md[1024]; strlcpy(md, P("mods"), sizeof md);
         char msg[1024], added[1024]; int n;

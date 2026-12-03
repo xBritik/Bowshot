@@ -407,7 +407,7 @@ $(B)/t_haptics: t_haptics.c ../hle_haptics.c ../hle_haptics.h ../dm_input.h | $(
 	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_haptics.c ../hle_haptics.c
 # mods.h / mods_zip.h: the overlay list DM_MODS makes, the merged size table, the zip import (uses zip(1) and ditto, which every Mac has; zstd where installed)
 run: $(B)/t_mods
-$(B)/t_mods: t_mods.c ../mods.h ../mods_zip.h ../romfs_image.h | $(B)
+$(B)/t_mods: t_mods.c ../mods.h ../mods_unzstd.h ../mods_zip.h ../romfs_image.h | $(B)
 	$(CLANG) -O1 -g -Wall -Wextra -Werror -I.. -o $@ t_mods.c -lcompression
 .PHONY: mods
 mods: $(B)/t_mods
