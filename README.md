@@ -33,7 +33,7 @@ Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple'
 
 <p align="center">
   <img src="docs/images/builder.png" alt="The Bowshot builder: choose the folder with your game" width="420">
-  &nbsp;
+  &nbsp;&nbsp;<strong>&#10095;</strong>&nbsp;&nbsp;
   <img src="docs/images/launcher.png" alt="The game's settings window: Quality slider, language, display mode, controls" width="250">
 </p>
 <p align="center"><em>The builder (left) turns your game file into an app. The game's settings window (right) opens before each play.</em></p>
