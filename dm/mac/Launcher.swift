@@ -229,9 +229,9 @@ struct LauncherView: View {
                             Text("Plays a fixed route in the game window with the settings above, from a copy of a reference save, then shows a report of frame rate, GPU time and memory. Your own save is not used.")
                         }
                     }
+                    whilePlayingSection   // Bowshot: the game window's key shortcuts, an Advanced group
                     resetSection
                 }
-                whilePlayingSection
                 }
             }
             .formStyle(.grouped)
@@ -250,7 +250,7 @@ struct LauncherView: View {
                 if let v = Bundle.main.object(forInfoDictionaryKey: "BowshotVersion") as? String, !v.isEmpty {   // Bowshot: the builder this app was made with
                     Text("Built with Bowshot \(v)").font(.footnote).foregroundStyle(.secondary)
                 }
-                Link("Buy me a coffee <3", destination: supportPageURL).font(.footnote).lineLimit(1)   // the same Ko-fi page as the README's
+                Link("Buy me a coffee <3", destination: supportPageURL).font(.footnote).lineLimit(1).pointerCursor()   // the same Ko-fi page as the README's
                     .help("Open the Ko-fi page of Bowshot's author in your browser")
                 if let release = update { Link("Bowshot \(release.version) is available", destination: release.url).font(.footnote).lineLimit(1) }
                 Spacer()
@@ -289,7 +289,7 @@ struct LauncherView: View {
             LabeledContent("Performance HUD") { KeyCombo("⌥⌘P") }
             LabeledContent("Memory use") { KeyCombo("⌥⌘I") }
         } header: {
-            GroupLabel("While you play")
+            GroupLabel("While you play", tint: GroupStyle.advanced, suffix: "Advanced")
         }
     }
 
@@ -311,11 +311,13 @@ struct LauncherView: View {
             Section {
                 ForEach(inGroup) { row in
                     SettingRow(s: row, m: m)
-                    if row.env == "DM_PAD_LAYOUT" { ControllerStatusRow(m: m) }
                 }
             } header: {
                 let advanced = inGroup.allSatisfy { !$0.basic }
-                GroupLabel(name, tint: advanced ? GroupStyle.advanced : nil, suffix: advanced ? "Advanced" : nil)
+                HStack(spacing: 14) {
+                    GroupLabel(name, tint: advanced ? GroupStyle.advanced : nil, suffix: advanced ? "Advanced" : nil)
+                    if inGroup.contains(where: { $0.env == "DM_PAD_LAYOUT" }) { ControllerBadge(m: m) }   // Bowshot: the controller the Mac sees, beside the group's title
+                }
             }
         }
         Group {
@@ -359,10 +361,12 @@ struct LauncherView: View {
                 Section {
                     ForEach(rows) { row in
                         SettingRow(s: row, m: m)
-                        if row.env == "DM_PAD_LAYOUT" { ControllerStatusRow(m: m) }   // Bowshot: which controller the Mac sees, under the layout row
                     }
                 } header: {
-                    GroupLabel(section, tint: basic ? nil : GroupStyle.advanced, suffix: basic ? nil : "Advanced")
+                    HStack(spacing: 14) {
+                        GroupLabel(section, tint: basic ? nil : GroupStyle.advanced, suffix: basic ? nil : "Advanced")
+                        if rows.contains(where: { $0.env == "DM_PAD_LAYOUT" }) { ControllerBadge(m: m) }   // Bowshot: the controller the Mac sees, beside the group's title
+                    }
                 }
             }
         }
