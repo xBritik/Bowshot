@@ -254,7 +254,7 @@ int main(int argc, char **argv) {
     sigaction(SIGTERM, &sa, NULL); sigaction(SIGINT, &sa, NULL); sigaction(SIGHUP, &sa, NULL);
     if (perf) {   // the game's performance test: each route in its own host, then the report. The player's save is not used and no cloud save is touched
         int n = dm_mac_perf_begin(sup, res, id, perf_route);
-        if (n <= 0) { alert(name, "This game has no performance test, or its reference save is missing (perf/saves in the app's support folder)."); return 1; }
+        if (n <= 0) { alert(name, "This game has no performance test, or its reference save is missing (perf/saves in the app's bundle or support folder)."); return 1; }
         for (int i = 0; i < n; i++) {
             if (!dm_mac_perf_prepare(i)) continue;
             int st = run_host(host, dm, 1);

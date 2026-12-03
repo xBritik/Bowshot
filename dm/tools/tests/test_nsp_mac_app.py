@@ -203,6 +203,18 @@ class PackReuse(unittest.TestCase):
         self.assertIs(type(info['DMSaveSyncChoice']), int)
         self.assertEqual(info['DMSaveSyncChoice'], 1)   # the host follows DM_SAVE_SYNC_CHOICE (docs/frontends.md, The cloud saves folder)
 
+    def test_perf_saves_are_packed(self):   # --perf-saves: the routes' reference saves in Resources/dm/perf/saves, where PerfTest.swift looks first
+        saves = self.tmp / 'perf_saves'
+        (saves / 'field-plain/slot_03').mkdir(parents=True); (saves / 'field-plain/option.sav').write_bytes(b'option'); (saves / 'field-plain/slot_03/progress.sav').write_bytes(b'progress')
+        self.args.perf_saves = str(saves)
+        try:
+            self.pack()
+            packed = Path(self.args.out) / 'Contents/Resources/dm/perf/saves/field-plain'
+            self.assertEqual((packed / 'option.sav').read_bytes(), b'option')
+            self.assertEqual((packed / 'slot_03/progress.sav').read_bytes(), b'progress')
+        finally:
+            self.args.perf_saves = None
+
     def test_retargeted_input_symlink_repacks(self):
         msl = self.tmp / 'msl'
         for name in ('left.metallib', 'right.metallib'): (msl / name).write_bytes(b'same library')
