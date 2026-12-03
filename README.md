@@ -56,7 +56,9 @@ Bowshot is a Mac app that builds the game **on your Mac, from your own game file
 
 Everything since 0.1.4, the last release.
 
-**Measured against 0.1.4.** The performance test, on an Apple M3 Pro with 18 GB, plugged in, both at 1280x720, 60 fps and MetalFX, three runs each, median of each part of the route (0.1.4 measured on 30 November, this version on 2 December):
+**Quality slider.** Five stops, from Lightest to Best Picture, set the frame rate, memory mode, render scale, filtering and upscaling together. A Mac with less than 12 GB starts on the 8 GB Mac stop, any other on Balanced. The settings behind a stop stay in Advanced settings, and a setting you changed says so and can be reset. Details are in [which settings to choose](#which-settings-to-choose).
+
+**A newer engine, faster in Hyrule Field.** Bowshot now follows nxnative `1dae211a` and the Ocarina of Time work of kid-with-sword-remake up to L10.4. Measured against 0.1.4 on an Apple M3 Pro with 18 GB, plugged in, 1280x720, 60 fps and MetalFX, three runs each:
 
 | Part of the route | GPU time | Slowest frames (99th percentile) |
 |---|---|---|
@@ -65,33 +67,21 @@ Everything since 0.1.4, the last release.
 | The gate | 10.39 to 9.78 ms (-5.9 %) | |
 | Kakariko Village, camera moving | 10.00 to 9.66 ms (-3.4 %) | |
 
-- **Smoother in Hyrule Field.** The slowest frames are 22 to 32 % shorter.
-- **Less GPU time in every part of the route**, 2.5 to 5.9 % (the test's noise is 3 to 4 %).
-- **The sharper picture** comes from the [settings below](#which-settings-to-choose), at no measurable cost. Frame Generation, the microphone leveler and load times were not part of this comparison ([the reports](docs/perf-reports/)).
+The test's noise is 3 to 4 %. Area changes also do less memory work. Frame Generation (experimental) shows a 30 fps game at 60 and takes about 35 % less power than 60 fps. The Render scale slider goes down to Ultra Potato (400x225), much blurrier and only slightly lighter than half size. See [the reports](docs/perf-reports/).
 
-**Engine and speed**
+**Xbox and PlayStation pads.** A Controller layout setting picks Nintendo Switch, Xbox or PlayStation face buttons, and on the Mac Automatic reads the connected controller. In Ocarina of Time the controller screens, banners and prompts are redrawn for the pad, made by the builder from your own copy of the game. Seen in play with the PlayStation layout; the Xbox layout was not tried yet.
 
-- **A newer engine.** Bowshot now follows nxnative `1dae211a` and the Ocarina of Time work of kid-with-sword-remake up to L10.4: a page the game writes next to its textures no longer makes every draw throw away its saved arguments, texture views are looked at again only when their own memory is written, and a new render target is cleared inside the frame. Ran through the performance test on an M3 Pro with 18 GB, three routes, without a crash or a GPU hang.
-- **Less memory work at area changes.** The packed shader library is mapped once and Metal gets slices of it; the memory of a new area is committed a few pools at a time, and loads can be read ahead in the background.
-- **Frame Generation** (experimental) shows a 30 fps game at 60 with MetalFX's frame interpolator. In the performance test it takes about 35 % less power than 60 fps. Its input delay and artefacts were not measured.
-- **Ultra Potato.** The Render scale slider goes down to 28 % of the game's own size (400x225). It saves about 1.3 ms of GPU time against Potato and 0.4 ms against half size, with the same memory, for a much blurrier picture.
-- **A Mac with 8 GB can build the game**, with fewer shader workers below 16 GB. Playing it is another matter: the game used 12.6 to 14.2 GB on an 18 GB Mac, and with the memory cap an 8 GB Mac gets (8 GB) it is closed while loading. A switch in the app's `env.txt`, `DM_GUEST_FILE=1`, halves the memory the game is counted at; with it and the settings of [which settings to choose](#which-settings-to-choose) the game stays under 8 GB in every route of the test. Not tried on a Mac with 8 GB.
+**Amiibo.** An Amiibo menu lists the figures Ocarina of Time accepts. Turn on Use amiibo in the game once, pick a figure, scan as usual. The daily limit on the drops is lifted.
 
-**Tools for you**
+**Cheats for Ocarina of Time.** A ready set: rupees, Deku Nuts, Bombchus, Bombs and Arrows that do not run out, plus No Damage or Refill Hearts. Copy it from [the game's note](dm/games/0400486024DEC000/README.md#cheats) and switch each on in the Cheats menu.
 
-- **Performance test.** **Advanced settings, Run performance test...** (also ⇧⌘T) plays three fixed routes by itself from a copy of a reference save and opens a report with the frame rate, frame and GPU time and memory of each part, the settings and the Mac. Your own save is not touched. The routes need their reference saves in the app's support folder (`perf/saves`), which a build does not carry yet.
-- **Which settings to choose.** The test was used to compare the launcher's settings: see [the section below](#which-settings-to-choose) and [the report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md).
-- **Mods.** The settings window has a Mods section: import a `.zip` or a folder with a `romfs` folder, switch each mod on or off, order them and delete them. Checked in play with real mods.
-- **Mic Sensitivity.** A setting raises quiet humming and whistling to the ocarina's note gate.
-- **The done screen checks the app in Applications** against the one the build made, and a button replaces it when they differ.
-- **Pipeline lists are not sent anywhere.** nxnative's upload of the prewarm lists is not part of Bowshot.
+**Mods.** The settings window imports a `.zip` or a folder with a `romfs` folder, and lets you switch mods on or off, order them and delete them. Bowshot ships none.
 
-**Controllers, amiibo and cheats**
+**Updates from the builder.** When a newer Bowshot exists, Update... downloads it, checks it against the release's checksums and replaces the app, then guides you to build the game again. If anything fails, the window links to the release page.
 
-- **Controller layout.** A new setting picks Nintendo Switch, Xbox or PlayStation face buttons. On the Mac, Automatic reads the connected controller when the game starts. The button icons in the game match the pad.
-- **Ocarina of Time on a PlayStation or Xbox pad.** The controller screens, the callout banners and the ocarina and key prompts are redrawn for the pad. The builder makes them from your own copy of the game. Seen in play on the Mac with the PlayStation layout (the pause menu's L1, R1, cross and circle prompts); the Xbox layout not yet.
-- **Amiibo.** An **Amiibo** menu in the menu bar lists the figures Ocarina of Time accepts. Turn on **System, Options, Use amiibo** in the game once, pick a figure, then scan it as usual; it changes while you play. The daily limit on the drops is lifted: the build makes that from your own copy of the game. Checked in play on the Mac on 2 and 3 December: R2 on the amiibo item opens the prompt, B closes it, and the drops fall at the marker in front of you. On a spot that cannot take them (against a wall) the marker shows a white X; step onto open ground.
-- **Cheats for Ocarina of Time.** A ready cheat set for this game: rupees, Deku Nuts, Bombchus, Bombs and Arrows that do not run out, and **No Damage** or **Refill Hearts** for the hearts. Copy it from [the game's note](dm/games/0400486024DEC000/README.md#cheats) into the cheats folder, then switch each on in the **Cheats** menu. Checked in play on the Mac; Deku Sticks and Deku Seeds were not tried. For cheat authors, `DM_CHEATS_SCAN` searches the running game's memory for a value without stopping it ([developer notes](docs/development.md#cheats)).
+**A steadier build.** The builder keeps the Mac awake while it builds, can stop a build and keep the finished steps, reports a failure in a form you can copy to GitHub, and warns about battery and disk space beforehand. A Mac with 8 GB can build the game, though playing it needs more (see [which settings to choose](#which-settings-to-choose)).
+
+**Launcher.** Search settings (⌘F), restore a backup of your save, and see which controller is connected.
 
 Earlier highlights, from 0.1.4:
 
