@@ -18,6 +18,15 @@ print(cmp("0.1.3", "0.1.2"), cmp("0.1.3", "0.1.3-beta-6"), cmp("0.1.3-beta-6", "
 print(out(UpdateCheck.outcome(current: "0.1.3", data: json("v0.1.4"))), out(UpdateCheck.outcome(current: "0.1.4", data: json("v0.1.4"))), out(UpdateCheck.outcome(current: "0.2.0", data: json("v0.1.4"))), out(UpdateCheck.outcome(current: "0.1.4-beta-2", data: json("v0.1.4"))))
 print(out(UpdateCheck.outcome(current: "0.1.3", data: json("v0.1.4", pre: true))), out(UpdateCheck.outcome(current: "0.1.3", data: json("v0.1.4", draft: true))), out(UpdateCheck.outcome(current: "0.1.3", data: json("latest"))))
 print(out(UpdateCheck.outcome(current: "0.1.3", data: json("v0.1.4", url: "https://example.com/Bowshot"))), out(UpdateCheck.outcome(current: "0.1.3", data: json("v0.1.4", url: "http://github.com/xBritik/Bowshot"))), out(UpdateCheck.outcome(current: "0.1.3", data: Data("not json".utf8))))
+func assets(_ list: [[String: Any]]) -> String {
+    let data = try! JSONSerialization.data(withJSONObject: ["tag_name": "v0.1.4", "html_url": "https://github.com/xBritik/Bowshot/releases/tag/v0.1.4", "assets": list])
+    guard let r = UpdateCheck.release(from: data) else { return "nil" }
+    return "\(r.zip?.lastPathComponent ?? "-") \(r.sums?.lastPathComponent ?? "-") \(r.zipSize.map(String.init) ?? "-")"
+}
+let base = "https://github.com/xBritik/Bowshot/releases/download/v0.1.4/"
+print(assets([["name": "Bowshot-0.1.4-macOS-arm64.zip", "browser_download_url": base + "Bowshot-0.1.4-macOS-arm64.zip", "size": 123], ["name": "SHA256SUMS.txt", "browser_download_url": base + "SHA256SUMS.txt"]]))
+print(assets([["name": "Bowshot-0.1.4-macOS-arm64.zip", "browser_download_url": "https://example.com/xBritik/Bowshot/releases/download/v0.1.4/Bowshot-0.1.4-macOS-arm64.zip"], ["name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/other/repo/releases/download/v1/SHA256SUMS.txt"], ["name": "Bowshot-0.1.3-macOS-arm64.zip", "browser_download_url": base + "Bowshot-0.1.3-macOS-arm64.zip"]]))
+print(assets([]))
 '''
 
 
@@ -33,6 +42,9 @@ class UpdateCheck(unittest.TestCase):
             'newer 0.1.4 current ahead 0.1.4 newer 0.1.4',             # a beta of 0.1.4 is older than the release 0.1.4
             'failed failed failed',                                    # a pre-release, a draft, a tag that is not a version
             'failed failed failed',                                    # a page outside github.com, not https, not JSON
+            'Bowshot-0.1.4-macOS-arm64.zip SHA256SUMS.txt 123',        # the release's zip (with its size) and checksum file, for the updater
+            '- - -',                                                   # a host that is not github.com, another repository's file, another version's zip: none is taken
+            '- - -',                                                   # a release with no files
         ])
 
     def test_the_request_carries_nothing_about_the_user(self):   # one GET, a fixed User-Agent, no version, no identifiers
