@@ -1181,7 +1181,6 @@ int dm_render_scale_state(float *now);
 int dm_render_scale_step(int dir, float *now);
 int dm_render_scale_step_dyn(int dir, float *now, int *dynamic);   // Dynamic resolution: a stop past the top, Native with the game's dynamic resolution on
 int dm_render_scale_dynamic(void);
-float dm_render_scale_dynamic_stop(void);   // the value the settings window saves for that stop (the slider's own, LauncherSettings.swift)
 // Bowshot: the message over the picture when ⌘= / ⌘- changes the render scale, and View > Show Memory Use (⌥⌘I) with only the memory: the scale with its name from the profile (render_scale_marks) and its size in pixels (render_base, of the
 // operation mode in use), and the memory the game uses beside the watchdog's limit (hle_nvn.c dm_mem_cap_gb), read again after a second and a half because the new size's render targets
 // are made over the next frames. It never takes the mouse
@@ -1259,9 +1258,13 @@ static void scale_toast_show(NSString *line) {   // line nil: the memory alone (
     if (r != 1) { NSBeep(); return; }
     scale_toast_show(scale_toast_line(v, dyn, fabsf(v - before) < 1e-4f && before > 0 && dyn == before_dyn ? dir : 0));
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;   // the settings window's choice at the next start; the default is not stored (docs/frontends.md, Saved choices)
-    [d removeObjectForKey:@"launcher.DM_DYNAMIC_RESOLUTION"];   // Dynamic is the slider's last stop, never a value of its own
-    if (dyn) [d setObject:[NSString stringWithFormat:@"%.4f", dm_render_scale_dynamic_stop()] forKey:@"launcher.DM_RENDER_SCALE"];
-    else if (fabsf(v - DM_GAME_RENDER_SCALE_DEFAULT) < 1e-4f) [d removeObjectForKey:@"launcher.DM_RENDER_SCALE"];
+    if (dyn) {   // Dynamic: Native with the settings window's Dynamic resolution toggle on
+        [d setObject:@"1.0000" forKey:@"launcher.DM_RENDER_SCALE"];
+        [d setObject:@"1" forKey:@"launcher.DM_DYNAMIC_RESOLUTION"];
+        return;
+    }
+    [d removeObjectForKey:@"launcher.DM_DYNAMIC_RESOLUTION"];   // its default (off) is not stored
+    if (fabsf(v - DM_GAME_RENDER_SCALE_DEFAULT) < 1e-4f) [d removeObjectForKey:@"launcher.DM_RENDER_SCALE"];
     else [d setObject:[NSString stringWithFormat:@"%.4f", v] forKey:@"launcher.DM_RENDER_SCALE"];
 }
 - (void)showMemory:(id)sender { (void)sender; scale_toast_show(nil); }

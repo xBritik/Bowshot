@@ -36,6 +36,13 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md#frame-rate) ([issue 1375](https://github.com/seedds/nxnative/issues/1375)'s M1 Max) and [another game](../../dm/games/<title ID>/README.md#frame-rate) (the 16 GB M1 Pro's 25-28 ms races); slow motion seen by the user on both. Lichii, a GPL emulator, named both places (facts only).
 - **Check:** see each game's note. Open: no run on a Mac slow enough to show the slow motion before and after.
 
+### A render scale below 0.5 kept the game's full size
+
+- **Symptom:** the launcher's Ultra Potato step (Ocarina of Time, 0.2778, 400 x 225) renders at the game's full size, and the log has `[RED] DM_RENDER_SCALE=0.2777778: must be 0.5 to 1.0; keeping the game's size`.
+- **Cause:** `loader.c` held `DM_RENDER_SCALE` (and the profile's `render_scale_default`) to a fixed range of 0.5 to the stub's largest scale, while the profile's own slider (`render_scale` in `game.tsv`, `DM_GAME_RENDER_SCALE_MIN`) can start lower.
+- **Fix:** both checks use `DM_GAME_RENDER_SCALE_MIN` (0.5 for a profile without a slider range), with a ten-thousandth of margin for the launcher's four decimals.
+- **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#frame-rate): found by tracing each launcher setting to the host before the Quality slider's PR; not yet seen in a run (the host was only syntax-checked).
+
 ### Three late frames among frames on time raised the hold
 
 - **Symptom:** a game that holds about 60 fps with `DM_FPS_HOLD=off` runs at about 40 with the hold on, stuttering: the `frame step: game time …` lines count many frames held 2 and 3 vsyncs, `up / down` climbs to 30 or more a session, and the long frames come out at 33 and 50 ms with little GPU time in them.

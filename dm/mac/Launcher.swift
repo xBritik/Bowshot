@@ -143,13 +143,23 @@ enum SaveCheck {
     }
 }
 
+/// The window's page colour: the system's window colour in light mode, a darker grey than the system's in dark mode. The grouped form's cards are translucent plates (a light tint in dark mode, a dark one
+/// in light mode), so the page must be dark enough in dark mode, and light in light mode (the under-page grey made the cards muddy), for the groups to stand out
+let launcherPageColor = NSColor(name: nil) { appearance in
+    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.10, alpha: 1) : .windowBackgroundColor
+}
+
+struct ScrollMetrics: Equatable { var content: CGFloat; var container: CGFloat; var width: CGFloat }
+
 struct LauncherView: View {
     @ObservedObject var m: LauncherModel
     let done: (Bool) -> Void
     let fit: (CGFloat) -> Void
     var runPerf: (() -> Void)? = nil   // the performance test (PerfTest.swift): nil for a game without a route or its reference save
-    @AppStorage("window.advanced") private var advanced = false
+    @State private var advanced = false   // closed at every start: the window opens on what most players change
     @State private var checking = false
+    @State private var lastContent: CGFloat = 0   // the Form's content height at the last measure
+    @State private var lastWidth: CGFloat = 0
     @State private var check = 0   // which Play the running check is for: one the player went on from without it is dropped
     @State private var update: UpdateCheck.Release?   // Bowshot: a newer Bowshot than the one that built this app (UpdateCheck, once a day; DM_UPDATE_CHECK=0 in env.txt turns it off)
 
@@ -168,22 +178,21 @@ struct LauncherView: View {
                 if !m.presets.isEmpty { QualitySection(m: m) }   // Bowshot: one slider for the settings that trade picture against memory, heat and speed
                 settingSections(basic: true)
                 if m.values["DM_MIC"] == "1" { MicrophoneDevicePicker() }
-                Section("While you play") {   // Bowshot: the game window's View menu (front_mac.m)
-                    if m.settings.contains(where: { $0.env == "DM_RENDER_SCALE" }) {
-                        LabeledContent("Render scale up / down") { HStack(spacing: 6) { KeyCombo("⌘="); KeyCombo("⌘−") } }
-                    }
-                    LabeledContent("Performance HUD") { KeyCombo("⌥⌘P") }
-                    LabeledContent("Memory use") { KeyCombo("⌥⌘I") }
-                }
                 CloudSavesSection()
-                ModsSection()   // Bowshot: replacement game files, Mods.swift
                 Section {
                     Button { advanced.toggle() } label: {   // the whole line opens it, not only the arrow of a DisclosureGroup
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                                .rotationEffect(.degrees(advanced ? 90 : 0)).frame(width: 12)
-                            Text("Advanced settings")
+                        HStack(spacing: 10) {
+                            Image(systemName: GroupStyle.symbol("Advanced settings").name).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                                .frame(width: 24, height: 24)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(GroupStyle.advanced.gradient))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Advanced settings").font(.headline)
+                                Text("Quality details, performance, mods").font(.footnote).foregroundStyle(.secondary)
+                            }
                             Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).accessibilityHidden(true)
+                                .rotationEffect(.degrees(advanced ? 90 : 0))
                         }
                         .contentShape(Rectangle())
                     }
@@ -191,12 +200,22 @@ struct LauncherView: View {
                     .accessibilityValue(advanced ? "Expanded" : "Collapsed")
                 }
                 if advanced {
+                    if !m.qualityDetailRows.isEmpty {   // Bowshot: the settings the Quality slider sets, each still its own
+                        Section {
+                            ForEach(m.qualityDetailRows) { SettingRow(s: $0, m: m) }
+                        } header: {
+                            GroupLabel("Quality details")
+                        } footer: {
+                            Text("The Quality slider sets these together. Change one and the slider says Custom.")
+                        }
+                    }
                     settingSections(basic: false)
+                    ModsSection()   // Bowshot: replacement game files, Mods.swift
                     if let runPerf = runPerf {
                         Section {
                             Button("Run performance test…", action: runPerf)
                         } header: {
-                            Text("Performance test")
+                            GroupLabel("Performance test")
                         } footer: {
                             Text("Plays a fixed route in the game window with the settings above, from a copy of a reference save, then shows a report of frame rate, GPU time and memory. Your own save is not used.")
                         }
@@ -208,12 +227,27 @@ struct LauncherView: View {
                         Text("Brings back all settings this game was tested with.")
                     }
                 }
+                Section {   // Bowshot: the game window's View menu (front_mac.m)
+                    if m.settings.contains(where: { $0.env == "DM_RENDER_SCALE" }) {
+                        LabeledContent("Render scale up / down") { HStack(spacing: 6) { KeyCombo("⌘="); KeyCombo("⌘−") } }
+                    }
+                    LabeledContent("Performance HUD") { KeyCombo("⌥⌘P") }
+                    LabeledContent("Memory use") { KeyCombo("⌥⌘I") }
+                } header: {
+                    GroupLabel("While you play")
+                }
             }
             .formStyle(.grouped)
-            .onScrollGeometryChange(for: CGFloat.self) {
-                $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom - $0.containerSize.height
-            } action: { _, extraHeight in
-                fit(extraHeight)
+            .scrollContentBackground(.hidden)
+            .onScrollGeometryChange(for: ScrollMetrics.self) {
+                ScrollMetrics(content: $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom, container: $0.containerSize.height, width: $0.containerSize.width)
+            } action: { _, now in
+                // The window follows the content (Advanced opened or closed, a row appearing), never the container or the width: a window the player made shorter would be pushed back
+                // to the content's height at once, and a text that wraps again in a narrower window would grow it. The height is the content's, not a step of it: closing Advanced
+                // after a window clamped to the screen brings back the size it had, not a smaller one
+                defer { lastContent = now.content; lastWidth = now.width }
+                guard lastContent == 0 || (abs(now.content - lastContent) > 0.5 && abs(now.width - lastWidth) < 0.5) else { return }
+                fit(now.content - now.container)
             }
             HStack {
                 if let v = Bundle.main.object(forInfoDictionaryKey: "BowshotVersion") as? String, !v.isEmpty {   // Bowshot: the builder this app was made with
@@ -226,12 +260,13 @@ struct LauncherView: View {
                     Text("Checking the cloud save…").foregroundStyle(.secondary)
                     Button("Play Without It") { checking = false; SaveCheck.apply("offline"); done(true) }
                 }
-                Button("Quit") { done(false) }
+                Button("Quit") { done(false) }.keyboardShortcut(.cancelAction)
                 Button("Play") { start() }.keyboardShortcut(.defaultAction).disabled(checking)
             }
             .padding(20)
         }
         .frame(minWidth: 520, idealWidth: 560)
+        .background(Color(nsColor: launcherPageColor))   // the page is darker than the grouped cards in both looks, so each group stands out; the header and the buttons share it
         .onAppear {
             UpdateCheck.automaticCheck(current: UpdateCheck.runningVersion) { outcome in if case .newer(let release) = outcome { update = release } }
         }
@@ -261,10 +296,12 @@ struct LauncherView: View {
         ForEach(m.sections(basic: basic), id: \.self) { section in
             let rows = m.rows(in: section, basic: basic)
             if !rows.isEmpty {
-                Section(section) {
+                Section {
                     ForEach(rows) { row in
                         SettingRow(s: row, m: m)
                     }
+                } header: {
+                    GroupLabel(section, tint: basic ? nil : GroupStyle.advanced, suffix: basic ? nil : "Advanced")
                 }
             }
         }
@@ -272,39 +309,56 @@ struct LauncherView: View {
 }
 
 /// Bowshot: the Quality slider, a stop for each of the game's presets (launcher.json's "presets"), the lightest on the left and the best picture on the right. A stop sets the rows
-/// listed under Advanced settings together; changing one of them there leaves the slider on its nearest stop and says Custom. Frame rate stays a row of its own
+/// under "Quality details" (Advanced settings) together, and the Frame rate row under the slider; changing one of them leaves the slider on its nearest stop and says Custom.
+/// The stop's name is written once, in the row of names that are buttons; the stop a Mac's memory suits says so
 private struct QualitySection: View {
     @ObservedObject var m: LauncherModel
+    @State private var dragging: Double?   // the thumb while it is held: the stop under it is applied at once and again when it is let go, so a click on the stop a Custom mix rests on still sets it
 
     var body: some View {
         let count = m.presets.count, shown = m.nearestPreset, custom = m.presetIndex == nil
         let title = custom ? "Custom" : m.presets[shown].name
-        Section("Quality") {
+        Section {
             VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.headline)
-                // The names hang from the slider itself, as the render scale's marks do: each centred under its stop, the first and the last kept inside the track
-                Slider(value: Binding(get: { Double(shown) }, set: { m.choosePreset(Int($0.rounded())) }), in: 0...Double(count - 1), step: 1)
-                    .labelsHidden()
-                    .accessibilityLabel("Quality")
-                    .accessibilityValue(title)
-                    .padding(.bottom, 18)
-                    .overlay(alignment: .bottom) {
-                        GeometryReader { g in
-                            ForEach(Array(m.presets.enumerated()), id: \.element.id) { i, p in
-                                let half = (Double(p.name.count) * 6 + 8) / 2
-                                let x = 10 + Double(i) / Double(max(count - 1, 1)) * (g.size.width - 20)
-                                Text(p.name).font(.caption2).fixedSize()
-                                    .fontWeight(i == shown && !custom ? .semibold : .regular)
-                                    .foregroundStyle(i == shown && !custom ? Color.primary : Color.secondary)
-                                    .position(x: min(max(x, half), g.size.width - half), y: 7)
+                Slider(value: Binding(get: { dragging ?? Double(shown) }, set: { dragging = $0; m.choosePreset(Int($0.rounded())) }), in: 0...Double(count - 1), step: 1) { editing in
+                    if !editing, let v = dragging { m.choosePreset(Int(v.rounded())) }   // the stop overwrites the Custom values, even when the thumb did not move
+                    if !editing { dragging = nil }
+                }
+                .labelsHidden()
+                .accessibilityLabel("Quality")
+                .accessibilityValue(title)
+                .accessibilityHint("From the lightest on the left to the best picture on the right")
+                .padding(.bottom, 16)
+                .overlay(alignment: .bottom) {
+                    // The names hang from the slider itself, as the render scale's marks did: each centred under its stop, the first and the last kept inside the track
+                    GeometryReader { g in
+                        ForEach(Array(m.presets.enumerated()), id: \.element.id) { i, p in
+                            let half = (Double(p.name.count) * 6 + 8) / 2
+                            let x = 10 + Double(i) / Double(max(count - 1, 1)) * (g.size.width - 20)
+                            let current = i == shown && !custom
+                            Button { m.choosePreset(i) } label: {
+                                Text(p.name).font(.caption2).fixedSize().padding(.horizontal, 4).contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .fontWeight(current ? .semibold : .regular)
+                            .foregroundStyle(current ? Color.primary : Color.secondary)
+                            .help("Set the quality to \(p.name)")
+                            .position(x: min(max(x, half), g.size.width - half), y: 8)
                         }
-                        .frame(height: 14)
-                        .accessibilityHidden(true)
                     }
-                Text(custom ? "A mix of your own settings. Move the slider to set them all again." : m.presets[shown].note)
+                    .frame(height: 16)
+                    .accessibilityHidden(true)
+                }
+                Text(custom ? "Custom: your own mix of the settings under Advanced settings. Move the slider to set them all again." : m.presets[shown].note)
                     .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !custom, m.recommendedPreset == shown {
+                    Label { Text("Recommended for this Mac").foregroundStyle(.secondary) } icon: { Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.accentColor) }.font(.footnote)   // the words in the secondary colour: accent text on the accent tint is thin in light mode
+                }
             }
+            .rowTint(GroupStyle.heroRows)   // the slider is the window's main control: its card has the accent's tint
+            ForEach(m.qualityBasicRows) { SettingRow(s: $0, m: m).rowTint(GroupStyle.heroRows) }   // Frame rate: a stop sets it, and it stays one to change alone
+        } header: {
+            GroupLabel("Quality")
         }
     }
 }
@@ -318,7 +372,7 @@ private struct KeyCombo: View {
             .padding(.leading, 8).padding(.trailing, 5)   // tracking adds 3 points after the last key too: the plate is even.padding(.vertical, 3)
             .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(0.2)))
             .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.primary.opacity(0.45), lineWidth: 0.75))
-            .accessibilityLabel(keys)
+            .accessibilityLabel(keys.replacingOccurrences(of: "⌘", with: "Command ").replacingOccurrences(of: "⌥", with: "Option ").replacingOccurrences(of: "−", with: "Minus").replacingOccurrences(of: "=", with: "Equals"))
     }
 }
 
@@ -430,16 +484,18 @@ struct CloudSavesSection: View {
 
     var body: some View {
         Section {
-            LabeledContent("Cloud saves") {
-                Text(fixed.map { "\(Self.shown($0)) (env.txt)" } ?? (folder.isEmpty ? "Off" : Self.shown(folder)))
-                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-            }
-            if fixed == nil {
-                HStack {
-                    Button(folder.isEmpty ? "Choose a folder…" : "Choose a different folder…", action: choose)
-                    if !folder.isEmpty { Button("Turn off") { folder = "" } }
+            LabeledContent("iCloud Drive folder") {
+                HStack(spacing: 8) {   // one row: the folder, then what changes it
+                    Text(fixed.map { "\(Self.shown($0)) (env.txt)" } ?? (folder.isEmpty ? "Off" : Self.shown(folder)))
+                        .foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                    if fixed == nil {
+                        Button(folder.isEmpty ? "Choose…" : "Change…", action: choose)
+                        if !folder.isEmpty { Button("Turn Off") { folder = "" } }
+                    }
                 }
             }
+        } header: {
+            GroupLabel("Cloud saves")
         } footer: {
             Text("Choose the iCloud Drive folder the iPhone app uses for this game. The save comes in when the game starts and goes out after each save; a save that is replaced is kept in the save's -backups folder.")
         }
@@ -482,11 +538,19 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
         app.addItem(withTitle: "Quit \(name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.submenu = app; menu.addItem(item); NSApp.mainMenu = menu
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 660), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        w.title = name; w.isReleasedWhenClosed = false; w.delegate = self
-        w.contentMinSize = NSSize(width: 520, height: 0)
+        w.title = name; w.titleVisibility = .hidden   // the header below names the game: the title bar says it once, for Mission Control and VoiceOver
+        w.isReleasedWhenClosed = false; w.delegate = self
+        w.titlebarAppearsTransparent = true; w.backgroundColor = launcherPageColor   // the title bar is the page's colour too
+        w.contentMinSize = NSSize(width: 520, height: 320)   // short enough for a 1280 x 720 screen: the header and the buttons stay, the Form scrolls
+        w.contentMaxSize = NSSize(width: 760, height: CGFloat.greatestFiniteMagnitude)   // a wider window would only stretch the rows across a large display
         window = w
         if let screen = w.screen ?? NSScreen.main {
-            w.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.midX - w.frame.width / 2, y: screen.visibleFrame.maxY))
+            let visible = screen.visibleFrame
+            var frame = w.frame
+            frame.size.height = min(frame.height, visible.height)   // a small screen: the window is as tall as the space below the menu bar and above the Dock
+            frame.size.width = min(frame.width, visible.width)
+            w.setFrame(frame, display: false)
+            w.setFrameTopLeftPoint(NSPoint(x: visible.midX - w.frame.width / 2, y: visible.maxY))
         }
         let host = NSHostingView(rootView: LauncherView(m: model, done: { [weak self] in self?.finish($0) }, fit: { [weak self] in self?.fit($0) },
                                                 runPerf: perfAvailable() ? { [weak self] in self?.menuPerf() } : nil))
@@ -518,7 +582,7 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
     func fit(_ extraHeight: CGFloat) {
         guard let w = window, let screen = w.screen else { return }
         let frame = LauncherWindowLayout.fitted(w.frame, extraHeight: extraHeight, visible: screen.visibleFrame)
-        if abs(frame.height - w.frame.height) > 0.5 { w.setFrame(frame, display: true) }
+        if abs(frame.height - w.frame.height) > 0.5 { w.setFrame(frame, display: true, animate: w.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }   // a step of height would jump; the window slides to it
     }
 
     func finish(_ play: Bool) {
@@ -536,7 +600,7 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
 enum LauncherWindowLayout {
     static func fitted(_ frame: NSRect, extraHeight: CGFloat, visible: NSRect) -> NSRect {
         let top = min(frame.maxY, visible.maxY)
-        let height = min(frame.height + extraHeight, top - visible.minY)
+        let height = max(min(frame.height + extraHeight, top - visible.minY), min(320, visible.height))
         return NSRect(x: frame.minX, y: top - height, width: frame.width, height: height)
     }
 }

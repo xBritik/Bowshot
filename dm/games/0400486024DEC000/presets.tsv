@@ -4,6 +4,7 @@
 # (the 720p and Native render scales, about 1 ms each). Frame rate is also a row of its own, shown among the basic rows.
 # Lines:
 #   @default<TAB>name        the stop the tested defaults are: its values become the defaults of the rows it sets
+#   @defaults<TAB>VAR=value...  rows whose default is this game's, outside the stops (a stop that set one would make the slider say Custom as soon as the player chose otherwise)
 #   @memory<TAB>name<TAB>GB  the stop the window starts on, until the player has played once, for a Mac with at least that much memory (the highest one that fits)
 #   @advanced<TAB>VAR...     rows that move under Advanced settings because the slider sets them (a row keeps its level otherwise)
 #   name<TAB>note<TAB>VAR=value;VAR=value   a stop: its name, the line under the slider, and the value each variable takes (a value the row offers; a variable no row has here is left out)
@@ -11,11 +12,12 @@
 # (50 % saved about 0.9 ms of GPU time in default mode; 30 fps took 17 W against 31 W): the mix is not. No stop was measured on a Mac with 8 GB itself (a Mac with 18 GB under a memory cap
 # and a ballast stood in for it).
 @default	Balanced
-@memory	Low Memory	0
+@defaults	DM_FULLSCREEN=1
+@memory	8 GB Mac	0
 @memory	Balanced	12
-@advanced	DM_RENDER_SCALE	DM_DYNAMIC_RESOLUTION	DM_PRESENT_UPSCALE	DM_NVN_ANISO	DM_NVN_TEX_MIP_SKIP
+@advanced	DM_RENDER_SCALE	DM_DYNAMIC_RESOLUTION	DM_PRESENT_UPSCALE	DM_NVN_ANISO	DM_NVN_TEX_MIP_SKIP	DM_GUEST_FILE
 Lightest	30 fps at half size, memory kept in files: the least heat, battery and memory, for a weak Mac.	DM_GUEST_FILE=1;DM_FPS_TARGET=30;DM_RENDER_SCALE=0.5;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
-Low Memory	For a Mac with 8 GB: 60 fps at 67 %, the game's memory kept in files so it fits. Frames can be slower now and then.	DM_GUEST_FILE=1;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.6666667;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
+8 GB Mac	For a Mac with 8 GB: 60 fps at 67 %, the game's memory kept in files so it fits. Frames can be slower now and then.	DM_GUEST_FILE=1;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.6666667;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
 Balanced	The tested default for a Mac with 16 GB: a sharp picture at 67 %, the smoothest frames.	DM_GUEST_FILE=0;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.6666667;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
 Sharp	720p with full texture detail: a sharper picture for about 1 ms more GPU time and 0.3 GB more memory.	DM_GUEST_FILE=0;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.8888889;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=0
 Best Picture	Native size and full texture detail: the sharpest picture, the most GPU time and memory (up to 14 GB).	DM_GUEST_FILE=0;DM_FPS_TARGET=60;DM_RENDER_SCALE=1.0;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=0

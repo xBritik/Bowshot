@@ -15,39 +15,13 @@ struct SettingRow: View {
         guard locked else { return s.note }
         return (s.note.isEmpty ? "" : s.note + " · ") + (m.fromLaunch.contains(s.env) ? "Set at launch" : "Set by an env file")
     }
-    // Bowshot: a range's named values (Ocarina of Time's Potato, 720p, Native) as fractions of the slider's width, written under it at their steps
-    private var markPlaces: [(name: String, at: Double)] {
-        guard let marks = s.marks, let lo = s.min, let hi = s.max, hi > lo else { return [] }
-        return marks.compactMap { mk in mk.count == 2 ? Double(mk[0]).map { (name: mk[1], at: ($0 - lo) / (hi - lo)) } : nil }.filter { $0.at >= 0 && $0.at <= 1 }
-    }
-
-    // Bowshot: where each mark's name goes. A name runs right from its step, or left of it when it would pass the track's end (the last mark, or one close to the end).
-    // Names are about 6 points a character. Each takes the first place, line by line (up to three), where it touches no name already placed, so Potato, 720p, Native and
-    // Dynamic never overlap, however narrow the slider (the Mac's settings window puts it in the value column)
-    struct MarkPlace: Identifiable { let id: Int; let name: String; let x: Double; let trailing: Bool; let row: Int }
-    static let markRows = 3
-    func markLayout(width: Double) -> [MarkPlace] {
-        var taken = [[ClosedRange<Double>]](repeating: [], count: Self.markRows), out: [MarkPlace] = []
-        for (i, m) in markPlaces.enumerated() {
-            let x = 10 + m.at * (width - 20), w = Double(m.name.count) * 6 + 16
-            let spans = [(false, (x - 4)...(x - 4 + w)), (true, (x - w + 4)...(x + 4))]
-            let canRun = m.at <= 0.99 && x - 4 + w <= width
-            var pick = (row: Self.markRows - 1, trailing: true, span: spans[1].1)   // nowhere free: the last line
-            search: for row in 0..<Self.markRows {
-                for (trailing, span) in spans where canRun || trailing {
-                    if taken[row].allSatisfy({ !($0.lowerBound - 6 <= span.upperBound && span.lowerBound - 6 <= $0.upperBound) }) { pick = (row, trailing, span); break search }
-                }
-            }
-            taken[pick.row].append(pick.span)
-            out.append(MarkPlace(id: i, name: m.name, x: x, trailing: pick.trailing, row: pick.row))
-        }
-        return out
-    }
-
+    // Bowshot: a short note (a cost, the reason a row is greyed out or fixed) stays under the label; a long one is the row's tooltip, so the page stays short
+    private static let longNote = 110
+    private var inlineNote: String { note.count <= Self.longNote || locked || !m.isEnabled(s) ? note : "" }
     private var settingLabel: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(s.label)
-            if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(.secondary) }
+            if !inlineNote.isEmpty { Text(inlineNote).font(.footnote).foregroundStyle(.secondary) }
         }
     }
 
@@ -56,7 +30,7 @@ struct SettingRow: View {
             switch s.kind {
             case "choice":
                 Picker(selection: m.binding(s)) {
-                    ForEach(offeredOptions(s, current: m.values[s.env]), id: \.[0]) { Text($0[1] + ($0[0] == s.def ? " (default)" : "")).tag($0[0]) }   // Bowshot: the default named
+                    ForEach(offeredOptions(s, current: m.values[s.env]), id: \.[0]) { Text($0[1]).tag($0[0]) }
                 } label: {
                     settingLabel
                 }
@@ -64,38 +38,19 @@ struct SettingRow: View {
             case "range":
                 switch m.rangeDisplay(s) {
                 case .slider(let value, let bounds, let step, let label):
-                    let shown = label + (abs(value - (Double(s.def) ?? .nan)) < 1e-4 ? " (default)" : "")   // Bowshot: "(default)" after the default value
+                    let shown = label
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             settingLabel
                             Spacer()
                             Text(shown).monospacedDigit().foregroundStyle(.secondary)
                         }
-                        // Bowshot: the marks hang from the slider itself (an overlay as wide as its track), so they stay under their steps whatever width the form gives
-                        // the slider: on the Mac a grouped Form puts it in the value column, narrower than the row. Labels hidden, it takes the row's whole width.
-                        // 4 decimals, so a step stays on its whole size (0.6667 of the game's own size, not 0.67)
                         Slider(value: Binding(get: { s.validRangeValue(m.values[s.env] ?? s.def) ?? value },
                                               set: { m.values[s.env] = String(format: "%.4f", $0) }),
                                in: bounds, step: step)
                             .labelsHidden()
                             .accessibilityLabel(s.label)
                             .accessibilityValue(shown)
-                            .padding(.bottom, markPlaces.isEmpty ? 0 : 16 + 12 * Double(Self.markRows - 1))
-                            .overlay(alignment: .bottom) {
-                                if !markPlaces.isEmpty {
-                                    GeometryReader { g in   // the thumb's centre, and the step ticks, stop about 10 points inside each end of the track
-                                        ForEach(markLayout(width: g.size.width)) { l in
-                                            // ▲ under its step: the name runs right from it, or left when it would pass the track's end
-                                            Text(l.trailing ? l.name + " ▲" : "▲ " + l.name)
-                                                .font(.caption2).foregroundStyle(.secondary).fixedSize()
-                                                .frame(width: 0, alignment: l.trailing ? .trailing : .leading)
-                                                .position(x: l.x + (l.trailing ? 4 : -4), y: 7 + Double(l.row) * 12)
-                                        }
-                                    }
-                                    .frame(height: 14 + 12 * Double(Self.markRows - 1))
-                                    .accessibilityHidden(true)
-                                }
-                            }
                     }
                 case .raw(let text):
                     HStack {
@@ -105,12 +60,76 @@ struct SettingRow: View {
                     }
                 }
             default:
-                Toggle(isOn: Binding(get: { (m.values[s.env] ?? s.def) == s.onValue }, set: { m.values[s.env] = $0 ? s.onValue : s.offValue })) {
+                // greyed out, so it does nothing, and shows Off as apply() will send it (Dynamic resolution below the game's own size)
+                Toggle(isOn: Binding(get: { m.isEnabled(s) && (m.values[s.env] ?? s.def) == s.onValue }, set: { m.values[s.env] = $0 ? s.onValue : s.offValue })) {
                     settingLabel
                 }
+                .controlSize(.mini)   // a mini switch keeps every row of the grouped form the same height
             }
         }
+        .help(inlineNote.isEmpty ? note : "")
+        .accessibilityHint(inlineNote.isEmpty ? note : "")   // a long note is a tooltip for the pointer: VoiceOver reads it as the hint
         .disabled(locked || !m.isEnabled(s))
         .opacity(m.isEnabled(s) ? 1 : 0.45)   // greyed out until the setting it depends on has the value its label names
+    }
+}
+
+// MARK: - Groups
+
+/// Bowshot: the colours of the window's groups. The settings people reach for have a colour each; everything under Advanced settings shares one (indigo), on the icon tile of its groups,
+/// so the point where the page turns technical shows without tinting its rows
+enum GroupStyle {
+    static let advanced = Color.indigo
+    static var heroRows: Color { Color.accentColor.opacity(0.12) }
+
+    static func symbol(_ title: String) -> (name: String, color: Color) {
+        switch title {
+        case "Quality": return ("sparkles", .accentColor)
+        case "Game": return ("display", .green)
+        case "Controls": return ("gamecontroller.fill", .orange)
+        case "Cloud saves": return ("icloud.fill", .cyan)
+        case "While you play": return ("keyboard.fill", .gray)
+        case "Quality details": return ("slider.horizontal.3", advanced)
+        case "Performance": return ("gauge.with.dots.needle.67percent", advanced)
+        case "Performance test": return ("stopwatch.fill", advanced)
+        case "Advanced settings": return ("gearshape.2.fill", advanced)
+        default:
+            return title.hasPrefix("Mods") ? ("puzzlepiece.extension.fill", advanced) : ("circle.grid.2x2.fill", .gray)
+        }
+    }
+}
+
+/// A group's heading: its icon on a rounded tile in the group's colour (a Mac System Settings tile: white symbol, 24 pt, radius 6), then its name
+struct GroupLabel: View {
+    let title: String
+    var symbolTitle: String?   // the group whose icon this is, when the heading's text is longer ("Mods (2 on)")
+    var tint: Color?
+    var suffix: String?   // what sets a group apart from the one of the same name ('Advanced')
+    init(_ title: String, symbolTitle: String? = nil, tint: Color? = nil, suffix: String? = nil) { self.title = title; self.symbolTitle = symbolTitle; self.tint = tint; self.suffix = suffix }
+
+    var body: some View {
+        let style = GroupStyle.symbol(symbolTitle ?? title)
+        HStack(spacing: 8) {
+            Image(systemName: style.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 24, height: 24)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill((tint ?? style.color).gradient))
+                .accessibilityHidden(true)
+            Text(title).font(.headline)
+            if let suffix { Text(suffix).font(.subheadline).foregroundStyle(.secondary) }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension View {
+    /// The row background of a tinted group; a nil tint leaves the grouped form's own. A grouped Form on the Mac ignores listRowBackground, so the tint is drawn by the row itself: a plate as
+    /// large as the row's insets (10 pt across, 10 up and down: the rows are that far apart) around the content, which takes no more room than the content did; the card's rounded corners clip it
+    @ViewBuilder func rowTint(_ tint: Color?) -> some View {
+        if let tint {
+            self.padding(.horizontal, 10).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).background(tint)
+                .padding(.horizontal, -10).padding(.vertical, -10)
+        } else { self }
     }
 }

@@ -4,7 +4,7 @@
 # (dm/mac/Launcher.swift with its model and rows, and the launcher.json dm/games/settings.py writes for the Mac), with the rows
 # bowshot_build.sh's runtime.env fixes shown fixed, as in the packed app. Play and Quit close it. Its choices are kept apart from the game's (its own bundle ID).
 # Needs Xcode (clang, swiftc). Usage: python3 scripts/preview_launcher.py [<output folder>]   (default: /tmp/bowshot-launcher-preview)
-import json, os, plistlib, re, subprocess, sys, tempfile
+import json, os, plistlib, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,7 +47,7 @@ def launcher_json(out):   # settings.py for the Mac, as the packer runs it: a re
     import settings, nso_syms
     nso_syms.audio_input_capable = lambda paths: True   # the game's modules are not here; Ocarina of Time's main has audio input
     with tempfile.TemporaryDirectory() as t:
-        (Path(t) / 'main.fixups.tsv').write_text('# RENDER_SCALE\t1\n# DYNAMIC_RESOLUTION\t1\n# FRAME_STEP_120\t1\n')   # Ocarina of Time v131072's frame step stub
+        (Path(t) / 'main.fixups.tsv').write_text('# RENDER_SCALE\t1\n# DYNAMIC_RESOLUTION\t1\n# FRAME_STEP_120\t1\n# SCREEN_ASPECT\t1\n')   # Ocarina of Time v131072's frame step stub
         d = settings.build(GAME, t, Path(t) / 'control.nacp')
     out.write_text(json.dumps(d, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
     return d['settings']
@@ -61,6 +61,7 @@ def main():
     listed = launcher_json(contents / 'Resources/dm/launcher.json')
     rules = [{'env': s['env'], **({'min': float(s['min']), 'max': float(s['max'])} if s['kind'] == 'range' else
                                   {'values': [o[0] for o in s['options']]} if s['kind'] == 'choice' else {'values': [s.get('on', '1'), s.get('off', '0')]})} for s in listed]
+    shutil.copy(ROOT / f'dm/games/{GAME}/perf.tsv', contents / 'Resources/dm/perf.tsv')   # the route file the packed app carries: the window offers the performance test (the reference saves are the Mac's own, in the support folder)
     icon = ROOT / 'launcher/mac/AppIcon.png'
     iconset = base / 'AppIcon.iconset'; iconset.mkdir(exist_ok=True)
     for n in (16, 32, 128, 256, 512):

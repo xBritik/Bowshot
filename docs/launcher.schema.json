@@ -43,6 +43,7 @@
         "base": {"description": "Render scale only: the 3D views' size the scale multiplies, docked and handheld, from the game's profile; absent for most games.", "type": "object", "required": ["docked", "handheld"],
                  "properties": {"docked": {"$ref": "#/$defs/size"}, "handheld": {"$ref": "#/$defs/size"}}},
         "level": {"description": "basic: a setting a front end shows first. Without it, the front end decides.", "const": "basic"},
+        "group": {"description": "quality: a setting the game's Quality slider sets (its presets), for a front end to draw together under its advanced settings. Absent for most settings.", "const": "quality"},
         "needs": {"description": "<VAR>=<value>: a sub-setting, drawn only while the row that sets <VAR> has that value. A row naming a variable this list does not have stays drawn.", "type": "string", "pattern": "^DM_[A-Z0-9_]+=[^;=]+$"},
         "enabled": {"description": "<VAR>=<value>: the row is always drawn but greyed out (it cannot be changed) until the row that sets <VAR> has that value; its label says why. A row naming a variable this list does not have stays enabled.", "type": "string", "pattern": "^DM_[A-Z0-9_]+=[^;=]+$"}
       },

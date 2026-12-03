@@ -18,6 +18,7 @@ META = {
     'level': r'basic',                       # a setting a front end shows first; without it, the front end decides
     'needs': r'DM_[A-Z0-9_]+=[^;=]+',        # <VAR>=<value>: a sub-setting, drawn only while the row that sets <VAR> has that value
     'enabled': r'DM_[A-Z0-9_]+=[^;=]+',      # <VAR>=<value>: drawn always, greyed out (it cannot be changed) until the row that sets <VAR> has that value; the row's label says why
+    'group': r'quality',                     # a row the game's Quality slider sets (presets.tsv @advanced): a front end draws these together. settings.py writes it, a table row does not need to
 }
 
 
@@ -70,11 +71,11 @@ def game_modules(folder):   # main and the NROs nro.tsv lists, the modules loade
 
 def quality_presets(g, out):
     """The game's Quality slider, from its presets.tsv (header there): [{name, note, values}] for the stops, in order, each keeping only the variables this list has.
-    The @default stop's values become the defaults of the rows it sets, @memory marks the stops a Mac starts on by its memory (from_memory_gb); the rows @advanced names lose their basic level, since the slider sets them. [] without the file,
+    The @default stop's values become the defaults of the rows it sets, @defaults sets rows' defaults apart from the stops, @memory marks the stops a Mac starts on by its memory (from_memory_gb); the rows @advanced names lose their basic level, since the slider sets them. [] without the file,
     or with fewer than two stops left. Mutates `out`"""
     path = g.dir / 'presets.tsv'
     if not path.is_file(): return []
-    rows_by_env, stops, default, advanced, memory = {s['env']: s for s in out}, [], None, [], {}
+    rows_by_env, stops, default, advanced, memory, defaults = {s['env']: s for s in out}, [], None, [], {}, {}
     for n, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
         if not line.strip() or line.startswith('#'): continue
         c = line.split('\t')
@@ -84,6 +85,11 @@ def quality_presets(g, out):
         elif c[0] == '@memory':
             try: memory[c[1]] = float(c[2])
             except (IndexError, ValueError): sys.exit(f'{path.name}:{n}: @memory is a stop name and the memory in GB')
+        elif c[0] == '@defaults':
+            for pair in c[1:]:
+                var, eq, v = pair.partition('=')
+                if not eq or not re.fullmatch(r'DM_[A-Z0-9_]+', var): sys.exit(f'{path.name}:{n}: @defaults takes VAR=value pairs: {pair!r}')
+                defaults[var] = v
         elif c[0] == '@advanced': advanced = [v for v in c[1:] if v]
         elif len(c) == 3:
             values = {}
@@ -104,11 +110,17 @@ def quality_presets(g, out):
     if default is not None:
         if default not in names: sys.exit(f'{path.name}: @default {default} is not a stop')
         for var, v in next(x for x in stops if x['name'] == default)['values'].items(): rows_by_env[var]['default'] = v
+    for var, v in defaults.items():   # a default the slider does not touch (the stops leave the row alone, so a choice of the player's never makes the slider Custom)
+        s = rows_by_env.get(var)
+        if s is None: continue
+        ok = {'choice': lambda: v in [o[0] for o in s['options']], 'range': lambda: s['min'] - 1e-9 <= float(v) <= s['max'] + 1e-9, 'toggle': lambda: v in (s['on'], s['off'])}[s['kind']]()
+        if not ok: sys.exit(f'{path.name}: @defaults {var}={v} is not a value its row offers')
+        s['default'] = v
     for name, gb in memory.items():
         if name not in names: sys.exit(f'{path.name}: @memory {name} is not a stop')
         next(x for x in stops if x['name'] == name)['from_memory_gb'] = gb
     for var in advanced:
-        if var in rows_by_env: rows_by_env[var].pop('level', None)
+        if var in rows_by_env: rows_by_env[var].pop('level', None); rows_by_env[var]['group'] = 'quality'
     return stops
 
 

@@ -618,8 +618,10 @@ void dm_fps_state_apply(void) {
     // above for a stub that also raises it, Hades II's 3.0). Independent of the frame step: written at target 0 too
     // Bowshot: unset, the profile's render_scale_default (1.0 for a game without one; Ocarina of Time's Potato step): the launcher's default, also with its window off
     const char *rs = getenv("DM_RENDER_SCALE"); float sc = DM_GAME_RENDER_SCALE_DEFAULT, hi = g_render_scale_max;
-    if (!(sc >= 0.5f && sc <= hi)) sc = 1.0f;
-    if (rs) { char *end; sc = strtof(rs, &end); if (end == rs || *end || !(sc >= 0.5f && sc <= hi)) { LOG("[RED] DM_RENDER_SCALE=%s: must be 0.5 to %.1f; keeping the game's size", rs, hi); sc = 1.0f; } else LOG("%s: 3D views rendered at %.2f of the game's size (DM_RENDER_SCALE)", g_fps_mod, sc); }
+    // Bowshot: the profile's own lowest step bounds the range (Ocarina of Time's Ultra Potato, 0.2778), not a fixed 0.5: a value below 0.5 was refused and the game kept its full size
+    const float lo_scale = DM_GAME_RENDER_SCALE_MIN - 1e-4f;
+    if (!(sc >= lo_scale && sc <= hi)) sc = 1.0f;
+    if (rs) { char *end; sc = strtof(rs, &end); if (end == rs || *end || !(sc >= lo_scale && sc <= hi)) { LOG("[RED] DM_RENDER_SCALE=%s: must be %.2f to %.1f; keeping the game's size", rs, DM_GAME_RENDER_SCALE_MIN, hi); sc = 1.0f; } else LOG("%s: 3D views rendered at %.2f of the game's size (DM_RENDER_SCALE)", g_fps_mod, sc); }
     // Bowshot: a value within a thousandth of a step of the profile's slider is that step (the launcher writes 4 decimals: 0.6667 is the twelfth 2/3, 1280x720, not 1280.06)
     { float k = roundf((sc - DM_GAME_RENDER_SCALE_MIN) / DM_GAME_RENDER_SCALE_STEP), g = DM_GAME_RENDER_SCALE_MIN + k * DM_GAME_RENDER_SCALE_STEP; if (sc != g && fabsf(sc - g) < 1e-3f) sc = g; }
     memcpy(dm_fps_state + 0x10, &sc, sizeof sc);

@@ -201,6 +201,7 @@ final class ModStore: ObservableObject {
 struct ModsSection: View {
     @ObservedObject private var store = ModStore.shared
     @State private var deleting: ModStore.Mod?
+    var tint: Color?   // the row background of the group, when it sits under Advanced settings
 
     var body: some View {
         Section {
@@ -210,7 +211,8 @@ struct ModsSection: View {
                 if store.busy { ProgressView().controlSize(.small) }
             }
             .disabled(store.busy)
-            if let m = store.message, !m.isEmpty { Text(m).font(.footnote).foregroundStyle(.secondary) }
+            .rowTint(tint)
+            if let m = store.message, !m.isEmpty { Text(m).font(.footnote).foregroundStyle(.secondary).rowTint(tint) }
             ForEach(store.mods) { mod in
                 HStack(alignment: .top, spacing: 8) {
                     Toggle(isOn: Binding(get: { mod.on }, set: { store.setOn(mod.id, $0) })) {
@@ -228,9 +230,10 @@ struct ModsSection: View {
                     Button { deleting = mod } label: { Image(systemName: "trash") }.help("Delete this mod")
                 }
                 .buttonStyle(.borderless)
+                .rowTint(tint)
             }
         } header: {
-            Text(store.enabledCount == 0 ? "Mods" : "Mods (\(store.enabledCount) on)")
+            GroupLabel(store.enabledCount == 0 ? "Mods" : "Mods (\(store.enabledCount) on)", symbolTitle: "Mods", tint: tint == nil ? nil : GroupStyle.advanced)
         } footer: {
             Text("Import a .zip or a folder with the mod's files in a romfs folder. When two mods change the same file, the one higher in the list is used. Mods load when you press Play. With a mod on, the game reads no controller for its first 20 seconds or so: a mod's piece of Link set up earlier is not drawn.")
         }

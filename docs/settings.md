@@ -35,13 +35,13 @@ Offered with the **30 fps** frame rate. The game draws 30 pictures a second and 
 
 ### Dynamic resolution
 
-Off, the default, keeps the 3D picture at full size. On lets the game lower its resolution when frames run heavy and raise it again when they fit, as on the Switch: steadier frame rate, at times a softer picture. Only games whose resolution control the app can hold offer it (NieR:Automata, Ocarina of Time).
+Off, the default, keeps the 3D picture at full size. On lets the game lower its resolution when frames run heavy and raise it again when they fit, as on the Switch: steadier frame rate, at times a softer picture. Only games whose resolution control the app can hold offer it (NieR:Automata, Ocarina of Time). It is a switch under **Render scale**, greyed out until the render scale is 100 % (Native), and off whatever its position when the scale is lower.
 
 ### Render scale
 
 The size of the 3D picture, from 50 to 100 %. Below 100 % the size is fixed there and the game's own dynamic resolution is off; 100 % keeps the game's own. Lower can be lighter on the GPU but is blurrier; the HUD and text keep their sharpness. Only games the app can scale offer it.
 
-Bowshot, Ocarina of Time: the slider moves in eighteenths of the game's own size, each step a whole 16:9 size, with **Ultra Potato** (28 %, 400×225 handheld, the lowest; in the tests it was not lighter than Potato), **Potato** (67 %, 960×540 handheld, the default), **720p** (89 %, 1280×720 handheld) and **Native** (100 %, 1440×810 handheld) written under it. ⌘= and ⌘- change it while you play ([The View menu](#the-view-menu)); the settings window lists those shortcuts under **While you play**. **Dynamic** is one stop more after Native: Native with the game's own dynamic resolution on. ⌘= goes from Native to Dynamic, ⌘- from Dynamic back to Native, and any step below Native turns it off.
+Bowshot, Ocarina of Time: the slider moves in eighteenths of the game's own size, each step a whole 16:9 size, with **Ultra Potato** (28 %, 400×225 handheld, the lowest; its cost has not been measured: the tests that asked for it ran at full size because of a host bug, since fixed), **Potato** (67 %, 960×540 handheld, the default), **720p** (89 %, 1280×720 handheld) and **Native** (100 %, 1440×810 handheld), whose name follows the value. ⌘= and ⌘- change it while you play ([The View menu](#the-view-menu)); the settings window lists those shortcuts under **While you play**. While you play, ⌘= goes from Native to Dynamic (Native with [Dynamic resolution](#dynamic-resolution) on), ⌘- from Dynamic back to Native, and any step below Native turns it off.
 
 Another game goes up to 300 %: it renders its whole picture, the HUD and text included, at 1280x720 docked and handheld, and above 100 % it renders larger instead of being scaled up: 150 % is 1920x1080, 200 % 2560x1440, 300 % 3840x2160. Sharper on a large screen or window, at more GPU time (about 2.5 times the GPU time at 200 % on an Apple M6); on a small screen the difference is slight. [Its note](../dm/games/<title ID>/README.md#rendering) has the measurements.
 
@@ -106,7 +106,7 @@ The game's own languages. The app was packed with one of them; pick another here
 
 ### Picture
 
-iPhone, iPad and Mac. **Fit**, the default, shows the game's picture (16:9, or the taller one of [Picture shape](#picture-shape)) as large as it fits, with black bars where the screen has another shape. **Fill** enlarges it until it covers the whole screen and crops what lies outside; nothing is stretched. An iPhone loses some of the top and bottom, an iPad some of each side, so health bars, subtitles or maps near the edges can be cut off. A picture that fills the screen without cropping needs a patch for each game that renders a wider view. On iPhone and iPad, Fill applies in landscape; in portrait the picture stays fitted above the controls, and on a TV it is always fitted. On a Mac, Fill crops the picture to the window's shape: in fullscreen on a 16:10 screen a 16:9 game fills it and loses about 5.5 % at each side, with nothing stretched.
+iPhone and iPad; the Mac's window does not list it (use [Picture shape](#picture-shape), or `DM_PICTURE_FIT=fill` in an `env.txt`). **Fit**, the default, shows the game's picture (16:9, or the taller one of [Picture shape](#picture-shape)) as large as it fits, with black bars where the screen has another shape. **Fill** enlarges it until it covers the whole screen and crops what lies outside; nothing is stretched. An iPhone loses some of the top and bottom, an iPad some of each side, so health bars, subtitles or maps near the edges can be cut off. A picture that fills the screen without cropping needs a patch for each game that renders a wider view. On iPhone and iPad, Fill applies in landscape; in portrait the picture stays fitted above the controls, and on a TV it is always fitted. On a Mac, Fill crops the picture to the window's shape: in fullscreen on a 16:10 screen a 16:9 game fills it and loses about 5.5 % at each side, with nothing stretched.
 
 ### Picture shape
 
@@ -233,11 +233,11 @@ The app turns the game's graphics commands into Metal commands on a thread of it
 
 ### Texture Memory Saver
 
-Bowshot, from kid-with-sword-remake: large textures are made without their sharpest detail level, about a quarter of their memory and shorter area loads, slightly softer close up. Off by default, except in the Quality stops that save memory (Lightest, Low Memory, Balanced). In an `env.txt`: `DM_NVN_TEX_MIP_SKIP=512`.
+Bowshot, from kid-with-sword-remake: large textures are made without their sharpest detail level, about a quarter of their memory and shorter area loads, slightly softer close up. Off by default, except in the Quality stops that save memory (Lightest, 8 GB Mac, Balanced). In an `env.txt`: `DM_NVN_TEX_MIP_SKIP=512`.
 
 ### Low-memory mode
 
-Mac only. The game's memory is kept in files that macOS can drop and read again, so those pages no longer count in the footprint the game's memory watchdog watches (`DM_GUEST_FILE=1`). On an M3 Pro with 18 GB the game's counted memory fell from 13 GB to 6.6 to 7.2 GB in the plain and the gate and 7.8 to 8.8 GB in the village, and the Mac's memory pressure stayed normal. It costs slower frames now and then (the 99th percentile in the plain went from 19 to 23 to 28 ms). With the memory cap an 8 GB Mac gets, the game stops while loading without it and completes with it. Off by default, and on in the **Lightest** and **Low Memory** [Quality](#quality) stops; under **Advanced settings**, in **Performance**. It has not been tested on a Mac with 8 GB: there the pages the game gives to files are dropped and read again from the SSD. In an `env.txt`: `DM_GUEST_FILE=1`.
+Mac only. The game's memory is kept in files that macOS can drop and read again, so those pages no longer count in the footprint the game's memory watchdog watches (`DM_GUEST_FILE=1`). On an M3 Pro with 18 GB the game's counted memory fell from 13 GB to 6.6 to 7.2 GB in the plain and the gate and 7.8 to 8.8 GB in the village, and the Mac's memory pressure stayed normal. It costs slower frames now and then (the 99th percentile in the plain went from 19 to 23 to 28 ms). With the memory cap an 8 GB Mac gets, the game stops while loading without it and completes with it. Off by default, and on in the **Lightest** and **8 GB Mac** [Quality](#quality) stops; under **Advanced settings**, in **Performance**. It has not been tested on a Mac with 8 GB: there the pages the game gives to files are dropped and read again from the SSD. In an `env.txt`: `DM_GUEST_FILE=1`.
 
 ### Hold frames when late
 
@@ -277,7 +277,7 @@ Sets every setting back to the game's tested default; **Play** then forgets your
 
 ## The Mac settings window
 
-A Mac app ([A Mac app](development.md#a-mac-app)) shows its settings in a window before the game starts. They are the same settings as on the iPhone, with the same defaults. The window shows the most used ones first: **Quality** (a game with presets, which then moves **Render scale** under Advanced settings), **Frame rate**, **Render scale**, **Console mode**, **Game language**, **Display mode** and **Game rumble**, when the game has them. **Render scale** shows the picture's size in pixels beside the percentage for the chosen **Console mode**, when the game's profile has it (Breath of the Wild: 1600 × 900 docked, 1280 × 720 handheld at 100 %). The others are under **Advanced settings**, in the usual sections, with **Reset to tested defaults**. The window remembers whether Advanced settings is open. **Frame-rate counter** and **Touch feedback** are only on the iPhone.
+A Mac app ([A Mac app](development.md#a-mac-app)) shows its settings in a window before the game starts. They are the same settings as on the iPhone, with the same defaults. The window shows the most used ones first: **Quality** (a game with presets, which then moves **Render scale** under Advanced settings), **Frame rate**, **Render scale**, **Console mode**, **Game language**, **Display mode** and **Game rumble**, when the game has them. **Render scale** shows the picture's size in pixels beside the percentage for the chosen **Console mode**, when the game's profile has it (Breath of the Wild: 1600 × 900 docked, 1280 × 720 handheld at 100 %). The others are under **Advanced settings**, in the usual sections, with **Mods** and **Reset to tested defaults**; **Cloud saves** stays on the main page. Each group has an icon tile in its colour; everything under Advanced settings shares an indigo tile, so where the page turns technical shows at a glance, and the Quality card has the accent's tint. A long note under a setting shows as its tooltip instead, to keep the window short. The window can be made shorter (320 pt at least) and scrolls. Advanced settings is closed at every start. **Frame-rate counter** and **Touch feedback** are only on the iPhone.
 
 Click **Play** (or press Return) to start the game. **Quit**, ⌘Q or closing the window ends the app without the game. The app remembers your choices for that game, and a game started without the window, from a front end or with the window turned off, uses them too ([Saved choices](frontends.md#saved-choices)). A setting fixed by an `env.txt` or by the program that started the app is shown greyed out.
 
@@ -285,17 +285,17 @@ Turn off **Show this window at launch** to start the game at once with your choi
 
 ### Quality
 
-For a game with presets (Bowshot: Ocarina of Time), the window starts with a **Quality** slider of five stops, from the lightest on the left to the best picture on the right. Each stop sets several settings together, **Frame rate** and **Low-memory mode** included, so one move replaces six choices. **Frame rate** and **Console mode** are still rows of their own, and the settings a stop sets are under **Advanced settings**, where each can be changed on its own. When they match no stop, the slider says **Custom** and rests on the nearest one.
+For a game with presets (Bowshot: Ocarina of Time), the window starts with a **Quality** slider of five stops, from the lightest on the left to the best picture on the right. Each stop sets several settings together, **Frame rate** and **Low-memory mode** included, so one move replaces six choices. **Console mode** is still a row of its own. The settings the stops set are under **Advanced settings**, together, in **Quality details**, in the order of the table below, and **Frame rate** sits under the slider. A stop name is a button: click it to set that stop. The stop your Mac's memory suits says **Recommended for this Mac**. When they match no stop, the slider says **Custom** and rests on the nearest one; moving the slider or clicking a stop sets all its values again, over your own mix.
 
 | Stop | For | Frame rate | Low-memory mode | Render scale | Texture Memory Saver | Measured |
 |---|---|---|---|---|---|---|
 | **Lightest** | A weak Mac, battery, heat | 30 fps | on | 50 % | on | The mix was not measured: 30 fps took 17 W against 31 W, 50 % saved about 0.9 ms of GPU time |
-| **Low Memory** | A Mac with 8 GB | 60 fps | on | 67 % (Potato) | on | The village at 7.9 GB, under an 8 GB cap |
+| **8 GB Mac** | A Mac with 8 GB | 60 fps | on | 67 % (Potato) | on | The village at 7.9 GB, under an 8 GB cap |
 | **Balanced** (the default) | A Mac with 16 GB | 60 fps | off | 67 % (Potato) | on | The smoothest frames of the finalists (99th percentile 20 ms) |
 | **Sharp** | GPU and memory to spare | 60 fps | off | 89 % (720p) | off | Detail 1.82; +1.1 to +1.3 ms of GPU time |
 | **Best Picture** | A Mac with memory to spare | 60 fps | off | 100 % (Native) | off | +1 ms more, up to 14.2 GB |
 
-Every stop has **Texture filtering** 16x and **Upscaling** MetalFX: they cost 0.1 to 0.2 ms and raise the picture detail from 0.67 to 1.37 against a reference. A Mac with less than 12 GB starts on **Low Memory**, any other on **Balanced**, until you have pressed **Play** once: then your stop is kept. **Reset to tested defaults** goes back to the stop your Mac started on. Each stop but the first is a configuration of [the tests and the ladder of settings](perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md); none was measured on a Mac with 8 GB itself, only on a Mac with 18 GB under an 8 GB memory cap and under a ballast.
+Every stop has **Texture filtering** 16x and **Upscaling** MetalFX: they cost 0.1 to 0.2 ms and raise the picture detail from 0.67 to 1.37 against a reference. A Mac with less than 12 GB starts on **8 GB Mac**, any other on **Balanced**, until you have pressed **Play** once: then your stop is kept. **Reset to tested defaults** goes back to the stop your Mac started on. Each stop but the first is a configuration of [the tests and the ladder of settings](perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md); none was measured on a Mac with 8 GB itself, only on a Mac with 18 GB under an 8 GB memory cap and under a ballast.
 
 **Why only two stops use Low-memory mode.** It halves the game's counted memory and keeps the Mac's memory pressure normal, but it makes the slowest frames in the plain slower (28 ms against 19 ms), it needs free disk space (the game stops when the disk has less than 8 GB beyond the files' own need), and the project's notes record unkillable freezes and GPU hangs with it on some 16 GB Macs. A Mac with room for the game gains nothing from it. On a 16 GB Mac with many apps open, turn it on by hand with **Sharp**: under a 5 GB ballast the 720p file-mode run kept 54 fps against 52 fps and a far worse 99th percentile for the default mode at Potato.
 
@@ -303,7 +303,7 @@ The stops are a game's `presets.tsv` ([Quality presets](frontends.md#quality-pre
 
 ### Display mode
 
-**Window** or **Fullscreen**: how the game's window opens. ⌃⌘F or the green button changes it while you play. In an `env.txt`: `DM_FULLSCREEN=1` or `0`.
+**Window** or **Fullscreen**: how the game's window opens. Ocarina of Time starts in **Fullscreen** (no Quality stop sets it, so a choice of **Window** stays yours). ⌃⌘F or the green button changes it while you play. In an `env.txt`: `DM_FULLSCREEN=1` or `0`.
 
 ### Cloud saves folder
 
