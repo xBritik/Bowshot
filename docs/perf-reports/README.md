@@ -18,7 +18,6 @@ How the measurements are made, and the tools: [Tests and benchmarks](../testing-
 | Path | Content |
 |---|---|
 | `screening-table.md`, `finalists-table.md`, `rerun-table.md`, `low-memory-table.md`, `file-mode-ladder-table.md`, `ballast-table.md` | The tables of medians the report is written from (`analyse.py` output): the screening, the finalists, and the same-day redo of c1 with the full-screen check |
-| `crops-plain-run-night.png`, `crops-village-camera.png` | The same region of each finalist's picture, side by side |
 | `screening/`, `frame-rate/`, `finalists/`, `rerun-c1/`, `rerun-fullscreen/`, `low-memory/`, `file-mode-first-runs/`, `file-mode-ladder/`, `ballast/` | One folder per phase of the battery: `index.tsv` (configuration, route, run folder), one `.env` per configuration (the complete launch environment), `util/<configuration>/<route>.tsv` (samples taken each second) |
 | `runs/<date_time>/` | One run: `report.json` (the test's report: per segment frame time, GPU time, memory, settings, the Mac) and `<route>/mem.tsv` (the game's memory over the run) |
 

@@ -37,7 +37,7 @@ Every run ended well (status ok), every configuration held 56.5 to 58.5 fps in t
 
 ## Rankings
 
-**Visual quality** (detail against the reference and the crops in `data/`): c2 (100 % + MetalFX) > c1 (720p + MetalFX) > c5 (c1 with lower texture detail) > c3 (16x only) > c0 (base). The MetalFX final image gives clearly crisper foliage and stone edges at 720p and 1.0; it over-sharpens a little at high-contrast edges and in dark grass (visible in `crops-plain-run-night.png`), so a detail ratio above 1 is partly sharpening, not extra real detail. 16x filtering is a real gain over the base for no cost.
+**Visual quality** (detail against the reference and side-by-side crops of the same region): c2 (100 % + MetalFX) > c1 (720p + MetalFX) > c5 (c1 with lower texture detail) > c3 (16x only) > c0 (base). The MetalFX final image gives clearly crisper foliage and stone edges at 720p and 1.0; it over-sharpens a little at high-contrast edges and in dark grass (seen in the crops; they show the game's own picture and are not kept in the repository), so a detail ratio above 1 is partly sharpening, not extra real detail. 16x filtering is a real gain over the base for no cost.
 
 **Smoothness** (frame p99, over-budget frames, GPU p50): c5 ≈ c1 ≈ c3 ≈ c0 (within 1.1 ms p99 and 0.1 ms GPU p50, below the noise of about 3 to 4 %) > c2 (+1.5 ms p99 running, +1 ms GPU p50). All finalists hold the 60 fps frame time except for a few over-budget frames per route.
 
