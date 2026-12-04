@@ -169,6 +169,10 @@ How far the camera turns for a movement of the mouse, 100 % by default (shown wh
 
 Off by default (shown while Mouse camera is on). On, moving the mouse up turns the camera down.
 
+### Keyboard and mouse
+
+Under **Advanced settings** (Mac). Two layouts of keys for the game: **Keyboard**, and **Keyboard and mouse**, which is used while Mouse camera is on and has the mouse buttons as keys. Click **Add key** beside an action and press the key, or give it a mouse button; the keys are positions on the keyboard, shown as the Mac's keyboard layout prints them, so the list holds on QWERTY, AZERTY and the others ([Keyboard and mouse](playing.md#keyboard-and-mouse-mac)). A layout you did not change leaves the game on its own defaults, and an `env.txt` that sets `DM_KBD_MAP` or `DM_KBD_MAP_MOUSE` wins.
+
 ## Performance
 
 These settings change how the app hands frames to the screen and how it prepares the GPU's work. The game's tested defaults are a good start; change them when a game stutters, runs hot, or you want less latency.

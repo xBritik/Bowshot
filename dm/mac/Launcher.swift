@@ -220,6 +220,7 @@ struct LauncherView: View {
                     }
                     settingSections(basic: false)
                     ModsSection()   // Bowshot: replacement game files, Mods.swift
+                    KeyMapSection()   // Bowshot: the keyboard and mouse layouts, KeyMap.swift
                     if let runPerf = runPerf {
                         Section {
                             Button("Run performance test…", action: runPerf)
@@ -302,6 +303,7 @@ struct LauncherView: View {
         let cloud = SearchMatch.matches(query, in: ["cloud saves icloud drive folder sync"])
         let backups = SearchMatch.matches(query, in: ["save backups restore"])
         let mods = SearchMatch.matches(query, in: ["mods import replacement game files romfs"])
+        let keymap = SearchMatch.matches(query, in: ["keyboard keys remap remapping mouse buttons layout azerty qwerty bindings"])
         let perf = runPerf != nil && SearchMatch.matches(query, in: ["performance test route report frame rate benchmark"])
         let keys = SearchMatch.matches(query, in: ["while you play keyboard shortcuts performance hud memory use render scale"])
         let reset = m.changed && SearchMatch.matches(query, in: ["reset tested defaults"])
@@ -325,10 +327,11 @@ struct LauncherView: View {
             if cloud { CloudSavesSection() }
             if backups { SaveBackupsSection() }
             if mods { ModsSection() }
+            if keymap { KeyMapSection() }
             if perf, let runPerf { Section { Button("Run performance test…", action: runPerf) } header: { GroupLabel("Performance test") } }
             if keys { whilePlayingSection }
             if reset { resetSection }
-            if !quality && groups.isEmpty && !mic && !cloud && !backups && !mods && !perf && !keys && !reset {
+            if !quality && groups.isEmpty && !mic && !cloud && !backups && !mods && !keymap && !perf && !keys && !reset {
                 Section { Text("No setting matches \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}.").foregroundStyle(.secondary) }
             }
         }
@@ -811,6 +814,7 @@ public func dmMacLauncher(_ showWindow: Int32) -> Int32 {
     if showWindow == 0 {
         LauncherModel(settings, presets: launcherPresets()).apply(persist: false)
         ModStore.applyEnv()
+        KeyMapStore.applyEnv()
         return 1
     }
     if (UserDefaults.standard.object(forKey: "window.show") as? Bool) == false && !NSEvent.modifierFlags.contains(.option) {
@@ -818,6 +822,7 @@ public func dmMacLauncher(_ showWindow: Int32) -> Int32 {
         guard SaveCheck.withoutWindow() else { return 0 }
         LauncherModel(settings, presets: launcherPresets()).apply(persist: false)
         ModStore.applyEnv()
+        KeyMapStore.applyEnv()
         return 1
     }
     let model = LauncherModel(settings, presets: launcherPresets())
@@ -834,9 +839,11 @@ public func dmMacLauncher(_ showWindow: Int32) -> Int32 {
     if launcher.perf {   // the test applies the window's settings without keeping them: Play's choice stays what it was
         model.apply(persist: false)
         ModStore.applyEnv()
+        KeyMapStore.applyEnv()
         return 2
     }
     model.apply(persist: true)
     ModStore.applyEnv()
+    KeyMapStore.applyEnv()
     return 1
 }

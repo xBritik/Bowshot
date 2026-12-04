@@ -37,6 +37,8 @@ static void merge_rumble_to(void (*sink)(const dm_haptic_state *));
 #include "home_quit_mac.h"
 #include "ctrl_prompt.h"
 #include "user_select_mac.h"
+#include "kbd_names.h"
+#include <IOKit/hidsystem/IOLLEvent.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <math.h>
@@ -390,55 +392,49 @@ static void push(void) {
     if (!ry) ry = g_mcam_ry;
     dm_input_set(g_btn, lx, ly, rx, ry);
 }
-// Keyboard map: one entry per (key, action). A key is a macOS virtual key code, which is a physical position (the same key on QWERTY and AZERTY).
-// Actions 0 to 15 are the buttons' bits (key_bit's order), then the left stick, the right stick and the shake
-#define MOUSE_CODE 0x100   // a mouse button's code in the map: MOUSE_CODE + 0 left, 1 right, 2 middle
-enum { KA_LUP = 16, KA_LLEFT, KA_LDOWN, KA_LRIGHT, KA_RUP, KA_RLEFT, KA_RDOWN, KA_RRIGHT, KA_SHAKE, KA_COUNT };
+// Keyboard map: one entry per (key, action), in two layers: 0 for the keyboard alone and 1 while the mouse camera holds the pointer, so the hand on the mouse
+// has its buttons under the other hand. A key is a macOS virtual key code, a position on the keyboard and not a letter: the same key whatever layout the Mac is set to
+// (QWERTY, AZERTY, QWERTZ, Dvorak). kbd_names.h holds the names, the actions and the defaults; the launcher's Keyboard section writes DM_KBD_MAP / DM_KBD_MAP_MOUSE
 typedef struct { unsigned short code; unsigned char act; } key_entry;
-static key_entry g_keymap[96]; static int g_keymap_n;
-static const char *const k_act_names[KA_COUNT] = {"A", "B", "X", "Y", "LS", "RS", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "LEFT", "UP", "RIGHT", "DOWN",
-                                                   "LUP", "LLEFT", "LDOWN", "LRIGHT", "RUP", "RLEFT", "RDOWN", "RRIGHT", "SHAKE"};
-// Names by the key's position on a US keyboard (what the game's defaults are written in), or #<code> for a virtual key code
-static const struct { const char *name; unsigned short code; } k_key_names[] = {
-    {"A", 0}, {"S", 1}, {"D", 2}, {"F", 3}, {"H", 4}, {"G", 5}, {"Z", 6}, {"X", 7}, {"C", 8}, {"V", 9}, {"B", 11}, {"Q", 12}, {"W", 13}, {"E", 14}, {"R", 15},
-    {"Y", 16}, {"T", 17}, {"1", 18}, {"2", 19}, {"3", 20}, {"4", 21}, {"6", 22}, {"5", 23}, {"=", 24}, {"9", 25}, {"7", 26}, {"-", 27}, {"8", 28}, {"0", 29},
-    {"]", 30}, {"O", 31}, {"U", 32}, {"[", 33}, {"I", 34}, {"P", 35}, {"RETURN", 36}, {"L", 37}, {"J", 38}, {"'", 39}, {"K", 40}, {";", 41}, {"\\", 42},
-    {"MOUSE1", MOUSE_CODE}, {"MOUSE2", MOUSE_CODE + 1}, {"MOUSE3", MOUSE_CODE + 2}, {",", 43}, {"/", 44}, {"N", 45}, {"M", 46}, {".", 47}, {"TAB", 48}, {"SPACE", 49}, {"`", 50}, {"LEFT", 123}, {"RIGHT", 124}, {"DOWN", 125}, {"UP", 126},
-};
-static void keymap_add(unsigned short code, int act) { if (g_keymap_n < (int)(sizeof g_keymap / sizeof *g_keymap)) g_keymap[g_keymap_n++] = (key_entry){code, (unsigned char)act}; }
-static void keymap_defaults(void) {
-    static const unsigned short d[KA_COUNT] = {38, 40, 32, 34, 3, 5, 12, 14, 6, 8, 36, 48, 123, 126, 124, 125,   // J K U I → A B X Y; F G → press stick; Q E Z C → L R ZL ZR; Return Tab → + −; arrows
-                                               13, 0, 1, 2, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 49};               // W A S D → the left stick; the right stick is Shift + arrows; Space → shake
-    g_keymap_n = 0;
-    for (int i = 0; i < KA_COUNT; i++) if (d[i] != 0xFFFF) keymap_add(d[i], i);
-    keymap_add(MOUSE_CODE, 8); keymap_add(MOUSE_CODE + 1, 1);   // mouse camera: left button ZL, right button B
+static key_entry g_keymap[2][96]; static int g_keymap_n[2];
+static void keymap_add(int layer, int code, int act) {
+    if (g_keymap_n[layer] < (int)(sizeof g_keymap[0] / sizeof *g_keymap[0])) g_keymap[layer][g_keymap_n[layer]++] = (key_entry){(unsigned short)code, (unsigned char)act};
 }
+// -1: not a key; -2: NONE (the action has no key)
 static int keymap_code(const char *s) {
     char u[16]; size_t n = strlen(s); if (!n || n >= sizeof u) return -1;
     for (size_t i = 0; i <= n; i++) u[i] = (char)toupper((unsigned char)s[i]);
-    if (u[0] == '#') { char *end; long v = strtol(u + 1, &end, 10); return *end || v < 0 || v > 126 ? -1 : (int)v; }
+    if (!strcmp(u, "NONE")) return -2;
+    if (u[0] == '#') { char *end; long v = strtol(u + 1, &end, 10); return *end || v < 0 || v > KBD_MOUSE_CODE + 2 ? -1 : (int)v; }
     for (size_t i = 0; i < sizeof k_key_names / sizeof *k_key_names; i++) if (!strcmp(u, k_key_names[i].name)) return k_key_names[i].code;
     return -1;
 }
-// DM_KBD_MAP="A=K,B=J,LUP=UP,LLEFT=LEFT,LDOWN=DOWN,LRIGHT=RIGHT": the first entry for an action drops its default keys, more entries for it add keys. A key given to
-// an action leaves the actions that had it by default (unless those were given keys in the same map). An entry it cannot read is logged and skipped
-static void keymap_load(void) {
-    keymap_defaults();
-    const char *env = getenv("DM_KBD_MAP"); if (!env || !*env) return;
-    char *dup = strdup(env), *save = NULL; unsigned seen = 0;
+// "A=K,B=J,LUP=UP": the first entry for an action drops the keys it had, more entries for it add keys (A=NONE leaves it without one). A key given to an action leaves the
+// actions that had it before, unless this text gave them keys of their own. An entry it cannot read is logged and skipped
+static void keymap_apply(int layer, const char *text, const char *what) {
+    char *dup = strdup(text), *save = NULL; unsigned seen = 0;
     for (char *tok = strtok_r(dup, ", ", &save); tok; tok = strtok_r(NULL, ", ", &save)) {
-        char *eq = strchr(tok, '='); if (!eq) { LOG("front end: DM_KBD_MAP: '%s' is not NAME=KEY, skipped", tok); continue; }
+        char *eq = strchr(tok, '='); if (!eq) { LOG("front end: %s: '%s' is not NAME=KEY, skipped", what, tok); continue; }
         *eq = 0; int act = -1; for (int i = 0; i < KA_COUNT; i++) if (!strcasecmp(tok, k_act_names[i])) act = i;
         int code = keymap_code(eq + 1);
-        if (act < 0 || code < 0) { LOG("front end: DM_KBD_MAP: '%s=%s' is not a known action and key, skipped", tok, eq + 1); continue; }
-        if (!(seen & 1u << act)) { seen |= 1u << act; int k = 0; for (int i = 0; i < g_keymap_n; i++) if (g_keymap[i].act != act) g_keymap[k++] = g_keymap[i]; g_keymap_n = k; }
-        int k = 0;   // the key leaves the actions it had by default, unless the map already gave them keys of their own
-        for (int i = 0; i < g_keymap_n; i++) if (g_keymap[i].code != code || g_keymap[i].act == act || (seen & 1u << g_keymap[i].act)) g_keymap[k++] = g_keymap[i];
-        g_keymap_n = k;
-        keymap_add((unsigned short)code, act);
+        if (act < 0 || code == -1) { LOG("front end: %s: '%s=%s' is not a known action and key, skipped", what, tok, eq + 1); continue; }
+        key_entry *m = g_keymap[layer]; int *n = &g_keymap_n[layer], k = 0;
+        if (!(seen & 1u << act)) { seen |= 1u << act; for (int i = 0; i < *n; i++) if (m[i].act != act) m[k++] = m[i]; *n = k; }
+        if (code == -2) continue;
+        k = 0;   // the key leaves the actions that had it
+        for (int i = 0; i < *n; i++) if (m[i].code != code || m[i].act == act || (seen & 1u << m[i].act)) m[k++] = m[i];
+        *n = k;
+        keymap_add(layer, code, act);
     }
     free(dup);
-    LOG("front end: keyboard map from DM_KBD_MAP, %d keys", g_keymap_n);
+}
+static void keymap_load(void) {
+    for (int layer = 0; layer < 2; layer++) {
+        g_keymap_n[layer] = 0;
+        keymap_apply(layer, layer ? DM_KBD_DEFAULT_MOUSE : DM_KBD_DEFAULT, "default keyboard map");
+        const char *name = layer ? "DM_KBD_MAP_MOUSE" : "DM_KBD_MAP", *env = getenv(name);
+        if (env && *env) { keymap_apply(layer, env, name); LOG("front end: %s sets the %s map, %d keys", name, layer ? "mouse camera" : "keyboard", g_keymap_n[layer]); }
+    }
 }
 
 static int key_apply(unsigned short c, int down, int shift);
@@ -452,7 +448,8 @@ static void mouse_cam_sync(void) {
     CGAssociateMouseAndMouseCursorPosition(!want);
     if (want) [NSCursor hide]; else [NSCursor unhide];
     g_mcam_dx = g_mcam_dy = g_mcam_sx = g_mcam_sy = 0; g_mcam_rx = g_mcam_ry = 0;
-    if (!want) { for (int b = 0; b < 3; b++) if (g_mbtn_down & 1u << b) { g_mbtn_down &= ~(1u << b); key_apply((unsigned short)(MOUSE_CODE + b), 0, 0); } push(); }
+    // The other map takes over: whatever the old one holds goes up (a key still down would come up as the other map's action, or none)
+    g_btn = 0; g_w = g_a = g_s = g_d = 0; g_rl = g_ru = g_rr = g_rd = 0; g_mbtn_down = 0; push();
 }
 // 125 Hz: the pointer's travel in this tick sets the stick. 12 points in a tick (1500 points a second) is full deflection at sensitivity 1; the first part of the range skips
 // the game's stick dead zone (a mouse's small steps would otherwise be ignored), and the stick is smoothed over about three ticks so a slow drift does not stutter
@@ -475,12 +472,12 @@ static int fn_shortcut(NSEvent *e) {
 }
 static ctrl_prompt g_cp; static int g_cp_confirm, g_cp_cancel;   // the controller applet's prompt (front_ctrl_support) and a key pressed in it since its last step
 static int cp_poll(void);
-// A key or a mouse button (code MOUSE_CODE + button) goes down or up: the map's actions for it. Returns whether the map has it; the caller pushes
+// A key or a mouse button (code KBD_MOUSE_CODE + button) goes down or up: the map's actions for it. Returns whether the map has it; the caller pushes
 static int key_apply(unsigned short c, int down, int shift) {
-    uint64_t m = 0; int taken = 0;
-    for (int i = 0; i < g_keymap_n; i++) {
-        if (g_keymap[i].code != c) continue;
-        int act = g_keymap[i].act; taken = 1;
+    uint64_t m = 0; int taken = 0, layer = g_mcam_held ? 1 : 0;
+    for (int i = 0; i < g_keymap_n[layer]; i++) {
+        if (g_keymap[layer][i].code != c) continue;
+        int act = g_keymap[layer][i].act; taken = 1;
         if (act >= KA_LUP && act <= KA_LRIGHT) { int *p = act == KA_LUP ? &g_w : act == KA_LLEFT ? &g_a : act == KA_LDOWN ? &g_s : &g_d; *p = down; continue; }
         // A D-pad key pressed with Shift held is the right stick until it is released; without Shift, the D-pad. The keyboard had no right stick: a 3D game's camera
         // could be turned only with a controller (Donkey Kong Bananza)
@@ -503,11 +500,23 @@ static void on_key(NSEvent *e, int down) {
     if (down && taken) cursor_hide_for_input();   // a key the game takes
     push();
 }
-// Mouse buttons, while the mouse camera holds the pointer: the left button is ZL (Z-targeting in Ocarina of Time) and the right button B, as in Mupen64Plus (Z and B)
+// Shift, Control and Option change no key state the usual way: each side is a key of the map (LSHIFT, RCTRL, ...), down while its device bit is set
+static void on_modifier(NSEvent *e) {
+    if (!g_input_on || cp_blocks_input(g_cp.phase)) return;
+    NSUInteger f = e.modifierFlags; int code = e.keyCode, down;
+    switch (code) {
+        case 56: down = (f & NX_DEVICELSHIFTKEYMASK) != 0; break;   case 60: down = (f & NX_DEVICERSHIFTKEYMASK) != 0; break;
+        case 59: down = (f & NX_DEVICELCTLKEYMASK) != 0; break;     case 62: down = (f & NX_DEVICERCTLKEYMASK) != 0; break;
+        case 58: down = (f & NX_DEVICELALTKEYMASK) != 0; break;     case 61: down = (f & NX_DEVICERALTKEYMASK) != 0; break;
+        default: return;
+    }
+    if (key_apply((unsigned short)code, down, 0)) push();
+}
+// Mouse buttons, while the mouse camera holds the pointer: the mouse layer's (by default the left button is ZL, the Z-targeting of Ocarina of Time, the right button B and the middle one ZR)
 static void mouse_button(int button, int down) {
     if (button < 0 || button > 2 || !g_mcam_held || !g_input_on) return;
     if (down) g_mbtn_down |= 1u << button; else g_mbtn_down &= ~(1u << button);
-    key_apply((unsigned short)(MOUSE_CODE + button), down, 0); push();
+    key_apply((unsigned short)(KBD_MOUSE_CODE + button), down, 0); push();
 }
 
 // Physical controllers (GameController) go to dm_pad_set_player, mapped as the iPhone's (DmGamepad.m read_pad, same layout); player 1's is ORed with the keyboard, a stick takes
@@ -2361,6 +2370,10 @@ void front_run(void (*guest)(void)) {
             return e;
         }];
         [NSTimer scheduledTimerWithTimeInterval:1.0 / 125 repeats:YES block:^(NSTimer *t) { (void)t; mouse_cam_tick(); }];
+        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged handler:^NSEvent *(NSEvent *e) {   // Shift, Control and Option as keys of the map
+            if (e.window == win) on_modifier(e);
+            return e;
+        }];
         [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskKeyUp handler:^NSEvent *(NSEvent *e) {
             if (e.window != win) return e;   // Only swallow keys for the game window; other windows such as the software keyboard input box receive typing as usual
             if (e.type == NSEventTypeKeyDown && (e.modifierFlags & NSEventModifierFlagCommand)) return e;   // ⌘ shortcuts go to the menu; a key released while ⌘ is held still reaches the game, or it would stay pressed

@@ -100,6 +100,7 @@ enum GroupStyle {
         case "Controls": return ("gamecontroller.fill", .orange)
         case "Cloud saves": return ("icloud.fill", .cyan)
         case "While you play": return ("keyboard.fill", .gray)
+        case "Keyboard": return ("keyboard", advanced)
         case "Quality details": return ("slider.horizontal.3", advanced)
         case "Performance": return ("gauge.with.dots.needle.67percent", advanced)
         case "Performance test": return ("stopwatch.fill", advanced)
