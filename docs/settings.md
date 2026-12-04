@@ -157,21 +157,21 @@ Off by default: each controller is a player as soon as it connects, in the order
 
 **Off** by default. On, the game takes Joy-Con 2 and Pro Controller 2 over Bluetooth: hold the small Sync button on one during the game, until its player lights sweep, to pair it. On the Mac it pairs with this Mac, and after that a press of any of its buttons connects it ([Switch 2 controllers](playing.md#switch-2-controllers-mac)); macOS asks for Bluetooth access the first time, and again after the app is packed again. On iPhone and iPad it is used without pairing, so hold Sync again after each start of the game ([on iPhone and iPad](playing.md#switch-2-controllers-iphone-and-ipad)); iOS asks for Bluetooth access the first time. In an `env.txt`: `DM_SW2=1`.
 
-### Mouse camera
+### Keyboard and mouse
 
-**Off** by default (Mac). On, the mouse is the right stick, the camera in most games: the pointer is hidden and held in the game window, and its movement turns the camera. ⌥⌘M (Controls menu) turns it on and off in play, and the pointer comes back when the game window loses focus. The left button is ZL (Z-targeting) and the right button B while it is on, and neither touches the screen. The keys are remapped with `DM_KBD_MAP` ([Keyboard and mouse](playing.md#keyboard-and-mouse-mac)).
+**Off** by default (Mac): a gamepad is played and the keyboard is not read. On, the game is played with the keyboard and mouse: the mouse is the right stick, the camera in most games (the pointer is hidden and held in the game window, and its movement turns the camera), and the keyboard is read with the map below. ⌥⌘M (Controls menu) switches in play, and the pointer comes back when the game window loses focus. The left button is ZL (Z-targeting) and the right button B while it is on, and neither touches the screen. In an `env.txt`: `DM_MOUSE_CAMERA=1`.
 
 ### Mouse sensitivity
 
-How far the camera turns for a movement of the mouse, 100 % by default (shown while Mouse camera is on).
+How far the camera turns for a movement of the mouse, 100 % by default (shown while Keyboard and mouse is on).
 
 ### Invert mouse vertical
 
-Off by default (shown while Mouse camera is on). On, moving the mouse up turns the camera down.
+Off by default (shown while Keyboard and mouse is on). On, moving the mouse up turns the camera down.
 
-### Keyboard and mouse
+### Keyboard and mouse keys
 
-Under **Advanced settings** (Mac). Two layouts of keys for the game: **Keyboard**, and **Keyboard and mouse**, which is used while Mouse camera is on and has the mouse buttons as keys. Click **Add key** beside an action and press the key, or give it a mouse button; the keys are positions on the keyboard, shown as the Mac's keyboard layout prints them, so the list holds on QWERTY, AZERTY and the others ([Keyboard and mouse](playing.md#keyboard-and-mouse-mac)). A layout you did not change leaves the game on its own defaults, and an `env.txt` that sets `DM_KBD_MAP` or `DM_KBD_MAP_MOUSE` wins.
+Under **Advanced settings** (Mac). The keys of the game when it is played with the keyboard and mouse. Click **Add key** beside an action and press the key, or give it a mouse button; the keys are positions on the keyboard, shown as the Mac's keyboard layout prints them, so the list holds on QWERTY, AZERTY and the others ([Keyboard and mouse](playing.md#keyboard-and-mouse-mac)). A map you did not change leaves the game on its own defaults, and an `env.txt` that sets `DM_KBD_MAP` wins.
 
 ## Performance
 

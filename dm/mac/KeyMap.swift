@@ -1,6 +1,6 @@
-// Keyboard and mouse remapping in the settings window (Advanced settings, Keyboard and mouse). The host reads the result as DM_KBD_MAP (the keyboard alone) and
-// DM_KBD_MAP_MOUSE (while the mouse camera holds the pointer), set at Play (KeyMapStore.applyEnv) only when the player changed a layout; an unchanged layout leaves the
-// host on its own defaults. An env.txt that sets one of them wins, and its layout is shown but not editable.
+// Keyboard and mouse remapping in the settings window (Advanced settings, Keyboard and mouse). The host reads the result as DM_KBD_MAP, set at Play
+// (KeyMapStore.applyEnv) only when the player changed the map; an unchanged map leaves the host on its own defaults. An env.txt that sets it wins, and its map is shown
+// but not editable. The map is used while the game is played with the keyboard and mouse (the Keyboard and mouse setting, Controls menu in play); with a gamepad the keyboard is not read.
 //
 // A key is a macOS virtual key code: a position on the keyboard, the same key on QWERTY, AZERTY, QWERTZ or Dvorak, so a map holds for every layout the Mac is set to.
 // The section shows each key as the layout in use prints it (the Y key reads Z on a French keyboard) and follows a change of layout while the window is open.
@@ -8,15 +8,6 @@
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
-
-enum KeyMapLayer: Int, CaseIterable, Identifiable {
-    case keyboard = 0, mouse = 1
-    var id: Int { rawValue }
-    var env: String { self == .keyboard ? "DM_KBD_MAP" : "DM_KBD_MAP_MOUSE" }
-    var title: String { self == .keyboard ? "Keyboard" : "Keyboard and mouse" }
-    var defaultText: String { self == .keyboard ? KeyTables.defaultKeyboard : KeyTables.defaultMouse }
-    var defaultsKey: String { "keys.map.\(rawValue)" }
-}
 
 enum KeyTables {
     static let mouseCode = 256   // KBD_MOUSE_CODE: 256 left, 257 right, 258 middle
@@ -31,6 +22,14 @@ enum KeyTables {
         "LUP": "Move up", "LLEFT": "Move left", "LDOWN": "Move down", "LRIGHT": "Move right",
         "RUP": "Camera up", "RLEFT": "Camera left", "RDOWN": "Camera down", "RRIGHT": "Camera right", "SHAKE": "Shake the controller",
     ]
+    // What each button does in Ocarina of Time (Switch 2), worded as the game's Basic Controls screen (the D-pad up and down from the Vulkk controls guide)
+    static let actionRoles: [String: String] = [
+        "A": "Actions; Dash (Hold)", "B": "Put Away", "X": "Jump", "Y": "Attack", "RS": "Reset Camera (Press)",
+        "L": "Quick Select Items", "R": "Quick Select Items", "ZL": "Target", "ZR": "Use Item", "PLUS": "Open Menu", "MINUS": "Open Map",
+        "LEFT": "Play Ocarina", "UP": "Equip Accessory", "RIGHT": "Talk to Navi", "DOWN": "Equip Boots",
+        "LUP": "Move", "LLEFT": "Move", "LDOWN": "Move", "LRIGHT": "Move",
+        "RUP": "Rotate Camera", "RLEFT": "Rotate Camera", "RDOWN": "Rotate Camera", "RRIGHT": "Rotate Camera",
+    ]
     static let keyNames: [(String, Int)] = [
         ("A", 0), ("S", 1), ("D", 2), ("F", 3), ("H", 4), ("G", 5), ("Z", 6), ("X", 7), ("C", 8), ("V", 9), ("B", 11), ("Q", 12), ("W", 13), ("E", 14), ("R", 15),
         ("Y", 16), ("T", 17), ("1", 18), ("2", 19), ("3", 20), ("4", 21), ("6", 22), ("5", 23), ("=", 24), ("9", 25), ("7", 26), ("-", 27), ("8", 28), ("0", 29),
@@ -40,8 +39,9 @@ enum KeyTables {
         ("LEFT", 123), ("RIGHT", 124), ("DOWN", 125), ("UP", 126),
         ("MOUSE1", 256), ("MOUSE2", 257), ("MOUSE3", 258),
     ]
-    static let defaultKeyboard = "A=J,B=K,X=U,Y=I,LS=F,RS=G,L=Q,R=E,ZL=Z,ZR=C,PLUS=RETURN,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,SHAKE=SPACE"
-    static let defaultMouse = "A=SPACE,B=MOUSE2,X=E,Y=Q,L=F,R=R,ZL=MOUSE1,ZR=MOUSE3,PLUS=ESC,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,SHAKE=C"
+    static let defaultKeys = "A=SPACE,B=MOUSE2,X=E,Y=Q,RS=V,L=F,R=R,ZL=MOUSE1,ZR=MOUSE3,PLUS=ESC,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,SHAKE=C"
+    static let env = "DM_KBD_MAP"
+    static let defaultsKey = "keys.map"
 
     static func code(named name: String) -> Int? {
         let u = name.uppercased()
@@ -88,27 +88,26 @@ struct KeyMap: Equatable {
 
 final class KeyMapStore: ObservableObject {
     static let shared = KeyMapStore()
-    @Published private(set) var maps: [KeyMap]
+    @Published private(set) var map: KeyMap
     @Published var message: String?
-    let fixedByEnv: [Bool]   // env.txt (or the launch environment) sets the layer's variable: it is shown, not edited
+    let fixedByEnv: Bool   // env.txt (or the launch environment) sets DM_KBD_MAP: the map is shown, not edited
 
     init() {
-        maps = KeyMapLayer.allCases.map { Self.saved($0) }
-        fixedByEnv = KeyMapLayer.allCases.map { getenv($0.env) != nil }
+        map = Self.saved()
+        fixedByEnv = getenv(KeyTables.env) != nil
     }
 
-    private static func saved(_ layer: KeyMapLayer) -> KeyMap {
-        if let text = UserDefaults.standard.string(forKey: layer.defaultsKey) { return KeyMap.parse(text) }
-        return KeyMap.parse(layer.defaultText)
+    private static func saved() -> KeyMap {
+        if let text = UserDefaults.standard.string(forKey: KeyTables.defaultsKey) { return KeyMap.parse(text) }
+        return KeyMap.parse(KeyTables.defaultKeys)
     }
-    private static func isDefault(_ map: KeyMap, _ layer: KeyMapLayer) -> Bool { map.sameKeys(as: KeyMap.parse(layer.defaultText)) }
+    private static func isDefault(_ map: KeyMap) -> Bool { map.sameKeys(as: KeyMap.parse(KeyTables.defaultKeys)) }
 
-    func map(_ layer: KeyMapLayer) -> KeyMap { maps[layer.rawValue] }
-    func isDefault(_ layer: KeyMapLayer) -> Bool { Self.isDefault(map(layer), layer) }
+    var isDefault: Bool { Self.isDefault(map) }
 
     /// Gives the action the key; the action that had it loses it (as in the host's map). An action keeps at most three keys, the oldest going first
-    func assign(_ layer: KeyMapLayer, _ action: String, code: Int) {
-        var m = map(layer)
+    func assign(_ action: String, code: Int) {
+        var m = map
         if let other = m.action(of: code, except: action) {
             m.keys[other]?.removeAll { $0 == code }
             message = "\(KeyLabel.text(code)) moved from \(KeyTables.actionTitles[other] ?? other) to \(KeyTables.actionTitles[action] ?? action)."
@@ -117,30 +116,27 @@ final class KeyMapStore: ObservableObject {
         if !list.contains(code) { list.append(code) }
         if list.count > 3 { list.removeFirst(list.count - 3) }
         m.keys[action] = list
-        set(layer, m)
+        set(m)
     }
-    func remove(_ layer: KeyMapLayer, _ action: String, code: Int) {
-        var m = map(layer); m.keys[action]?.removeAll { $0 == code }; message = nil; set(layer, m)
+    func remove(_ action: String, code: Int) {
+        var m = map; m.keys[action]?.removeAll { $0 == code }; message = nil; set(m)
     }
-    func reset(_ layer: KeyMapLayer) { message = nil; set(layer, KeyMap.parse(layer.defaultText)) }
+    func reset() { message = nil; set(KeyMap.parse(KeyTables.defaultKeys)) }
 
-    private func set(_ layer: KeyMapLayer, _ m: KeyMap) {
-        maps[layer.rawValue] = m
-        if Self.isDefault(m, layer) { UserDefaults.standard.removeObject(forKey: layer.defaultsKey) }
-        else { UserDefaults.standard.set(m.text, forKey: layer.defaultsKey) }
+    private func set(_ m: KeyMap) {
+        map = m
+        if Self.isDefault(m) { UserDefaults.standard.removeObject(forKey: KeyTables.defaultsKey) }
+        else { UserDefaults.standard.set(m.text, forKey: KeyTables.defaultsKey) }
     }
 
-    /// DM_KBD_MAP and DM_KBD_MAP_MOUSE for the host: only for a layer the player changed, and not over one an env file sets
+    /// DM_KBD_MAP for the host: only when the player changed the map, and not over one an env file sets
     @discardableResult static func applyEnv() -> Int {
-        var changed = 0
-        for layer in KeyMapLayer.allCases {
-            guard getenv(layer.env) == nil, UserDefaults.standard.string(forKey: layer.defaultsKey) != nil else { continue }
-            let m = saved(layer)
-            if isDefault(m, layer) { continue }
-            setenv(layer.env, m.text, 1); changed += 1
-        }
-        fputs("launcher: \(changed) keyboard layout(s) changed\n", stderr)
-        return changed
+        guard getenv(KeyTables.env) == nil, UserDefaults.standard.string(forKey: KeyTables.defaultsKey) != nil else { return 0 }
+        let m = saved()
+        if isDefault(m) { return 0 }
+        setenv(KeyTables.env, m.text, 1)
+        fputs("launcher: keyboard map changed\n", stderr)
+        return 1
     }
 }
 
@@ -189,12 +185,11 @@ enum KeyLabel {
 final class KeyCapture: ObservableObject {
     @Published private(set) var action: String?
     private var monitor: Any?
-    private var layer: KeyMapLayer = .keyboard
     private var done: ((Int) -> Void)?
 
-    func begin(_ action: String, layer: KeyMapLayer, done: @escaping (Int) -> Void) {
+    func begin(_ action: String, done: @escaping (Int) -> Void) {
         stop()
-        self.action = action; self.layer = layer; self.done = done
+        self.action = action; self.done = done
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .otherMouseDown]) { [weak self] e in
             guard let self else { return e }
             switch e.type {
@@ -206,7 +201,7 @@ final class KeyCapture: ObservableObject {
                 if let bit = bits[Int(e.keyCode)], e.modifierFlags.rawValue & bit != 0 { self.finish(Int(e.keyCode)) }
                 return e
             case .otherMouseDown:
-                guard self.layer == .mouse, e.buttonNumber == 2 else { return e }
+                guard e.buttonNumber == 2 else { return e }
                 self.finish(KeyTables.mouseCode + 2); return nil
             default: return e
             }
@@ -224,57 +219,56 @@ struct KeyMapSection: View {
     var tint: Color?   // the row background of the group, when it sits under Advanced settings
     @ObservedObject private var store = KeyMapStore.shared
     @StateObject private var capture = KeyCapture()
-    @State private var layer: KeyMapLayer = .keyboard
     @State private var layoutChanged = 0   // bumped when the keyboard layout changes, so the labels are read again
 
     var body: some View {
-        let editable = !store.fixedByEnv[layer.rawValue]
+        let editable = !store.fixedByEnv
         Section {
-            Picker("Layout", selection: $layer) { ForEach(KeyMapLayer.allCases) { Text($0.title).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().rowTint(tint)
             if !editable {
-                Text("\(layer.env) is set in env.txt, which wins over this list.").font(.footnote).foregroundStyle(.secondary).rowTint(tint)
+                Text("\(KeyTables.env) is set in env.txt, which wins over this list.").font(.footnote).foregroundStyle(.secondary).rowTint(tint)
             }
             ForEach(KeyTables.actionNames, id: \.self) { action in row(action, editable: editable) }
             if let m = store.message { Text(m).font(.footnote).foregroundStyle(.secondary).rowTint(tint) }
-            Button("Reset \(layer.title.lowercased()) keys") { capture.stop(); store.reset(layer) }
-                .disabled(!editable || store.isDefault(layer)).rowTint(tint)
+            Button("Reset keys") { capture.stop(); store.reset() }
+                .disabled(!editable || store.isDefault).rowTint(tint)
         } header: {
             GroupLabel("Keyboard and mouse", symbolTitle: "Keyboard", tint: tint == nil ? nil : GroupStyle.advanced)
         } footer: {
-            Text("Keys are positions on the keyboard, shown as your layout prints them\(KeyLabel.layoutName.isEmpty ? "" : " (now \(KeyLabel.layoutName))"), so a layout holds on QWERTY, AZERTY and the others. \"Keyboard\" is used by default; \"Keyboard and mouse\" while Mouse camera is on, with the mouse buttons as keys. Changes apply when you press Play.")
+            Text("Used when you play with the keyboard and mouse (the Keyboard and mouse setting under Controls, also in the Controls menu in play); with a gamepad the keyboard is not read. Keys are positions on the keyboard, shown as your layout prints them\(KeyLabel.layoutName.isEmpty ? "" : " (now \(KeyLabel.layoutName))"), so the map holds on QWERTY, AZERTY and the others. Changes apply when you press Play.")
         }
         .id(layoutChanged)
         .onReceive(NotificationCenter.default.publisher(for: NSTextInputContext.keyboardSelectionDidChangeNotification)) { _ in layoutChanged += 1 }
-        .onChange(of: layer) { _, _ in capture.stop() }
         .onDisappear { capture.stop() }
     }
 
     @ViewBuilder private func row(_ action: String, editable: Bool) -> some View {
-        let codes = store.map(layer).keys[action] ?? []
+        let codes = store.map.keys[action] ?? []
         let listening = capture.action == action
         HStack(spacing: 6) {
-            Text(KeyTables.actionTitles[action] ?? action)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(KeyTables.actionTitles[action] ?? action)
+                if let role = KeyTables.actionRoles[action] { Text(role).font(.caption).foregroundStyle(.secondary) }
+            }
             Spacer(minLength: 8)
             ForEach(codes, id: \.self) { code in
                 HStack(spacing: 2) {
                     Text(KeyLabel.text(code)).font(.callout.monospaced())
-                    if editable { Button { store.remove(layer, action, code: code) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless).help("Remove this key").foregroundStyle(.secondary) }
+                    if editable { Button { store.remove(action, code: code) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless).help("Remove this key").foregroundStyle(.secondary) }
                 }
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.18)))
             }
-            if layer == .mouse && editable {
+            if editable {
                 Menu {
-                    Button("Left click") { store.assign(layer, action, code: KeyTables.mouseCode) }
-                    Button("Right click") { store.assign(layer, action, code: KeyTables.mouseCode + 1) }
-                    Button("Middle click") { store.assign(layer, action, code: KeyTables.mouseCode + 2) }
+                    Button("Left click") { store.assign(action, code: KeyTables.mouseCode) }
+                    Button("Right click") { store.assign(action, code: KeyTables.mouseCode + 1) }
+                    Button("Middle click") { store.assign(action, code: KeyTables.mouseCode + 2) }
                 } label: { Image(systemName: "computermouse") }
                 .menuStyle(.borderlessButton).fixedSize().help("Give this action a mouse button")
             }
             Button(listening ? "Press a key\u{2026}" : (codes.isEmpty ? "Set key" : "Add key")) {
                 if listening { capture.stop() }
-                else { capture.begin(action, layer: layer) { store.assign(layer, action, code: $0) } }
+                else { capture.begin(action) { store.assign(action, code: $0) } }
             }
             .disabled(!editable)
         }

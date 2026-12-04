@@ -7,7 +7,7 @@
 // keyboards. A key without a name is written #<code>.
 #pragma once
 
-#define KBD_MOUSE_CODE 256   // a mouse button's code: 256 left, 257 right, 258 middle (only the mouse layer reads them)
+#define KBD_MOUSE_CODE 256   // a mouse button's code: 256 left, 257 right, 258 middle (the map reads them while the mouse is the camera)
 
 // Actions 0 to 15 are the buttons' bits (DM_BTN_* order), then the left stick, the right stick and the shake
 enum { KA_LUP = 16, KA_LLEFT, KA_LDOWN, KA_LRIGHT, KA_RUP, KA_RLEFT, KA_RDOWN, KA_RRIGHT, KA_SHAKE, KA_COUNT };
@@ -26,7 +26,6 @@ static const struct { const char *name; unsigned short code; } k_key_names[] = {
     {"MOUSE1", 256}, {"MOUSE2", 257}, {"MOUSE3", 258},
 };
 
-// The map in use when the mouse camera is off (DM_KBD_MAP rewrites it) and while it holds the pointer (DM_KBD_MAP_MOUSE): the second keeps the hand on the mouse
-// free of the right-hand keys, so everything is under the left hand and the three mouse buttons (left ZL, the Z-targeting of Ocarina of Time; right B; middle ZR)
-#define DM_KBD_DEFAULT "A=J,B=K,X=U,Y=I,LS=F,RS=G,L=Q,R=E,ZL=Z,ZR=C,PLUS=RETURN,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,SHAKE=SPACE"
-#define DM_KBD_DEFAULT_MOUSE "A=SPACE,B=MOUSE2,X=E,Y=Q,L=F,R=R,ZL=MOUSE1,ZR=MOUSE3,PLUS=ESC,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,SHAKE=C"
+// The map in use while the game is played with the keyboard and mouse (DM_KBD_MAP rewrites it): everything is under the left hand and the three mouse buttons (left ZL,
+// the Z-targeting of Ocarina of Time; right B; middle ZR). With a gamepad the keyboard is not read.
+#define DM_KBD_DEFAULT "A=SPACE,B=MOUSE2,X=E,Y=Q,RS=V,L=F,R=R,ZL=MOUSE1,ZR=MOUSE3,PLUS=ESC,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,SHAKE=C"

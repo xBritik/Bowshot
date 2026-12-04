@@ -55,28 +55,28 @@ A Mac app shows the game's settings in a window before the game starts ([The Mac
 
 ### Keyboard and mouse (Mac)
 
-The keyboard plays as player 1. A key is a **position** on the keyboard, not a letter: the map below holds on QWERTY, AZERTY, QWERTZ, Dvorak and the other layouts, and on ANSI, ISO and JIS keyboards, and the launcher shows each key as your layout prints it (the key written W below reads Z on a French keyboard, so the left hand moves with ZQSD there). The names in this page are the positions of a US keyboard.
+With **Keyboard and mouse** on (a gamepad is played otherwise), the keyboard plays as player 1. A key is a **position** on the keyboard, not a letter: the map below holds on QWERTY, AZERTY, QWERTZ, Dvorak and the other layouts, and on ANSI, ISO and JIS keyboards, and the launcher shows each key as your layout prints it (the key written W below reads Z on a French keyboard, so the left hand moves with ZQSD there). The names in this page are the positions of a US keyboard.
 
-| | Keyboard alone | Keyboard and mouse (Mouse camera on) |
-|---|---|---|
-| Left stick | **W A S D** | **W A S D** |
-| D-pad | **arrow keys** | **arrow keys** |
-| Right stick (camera) | **Shift + arrow keys** | the mouse |
-| A, B | **J**, **K** | **Space**, right click |
-| X, Y | **U**, **I** | **E**, **Q** |
-| L, R | **Q**, **E** | **F**, **R** |
-| ZL (Z-targeting), ZR | **Z**, **C** | left click, middle click |
-| Stick buttons | **F**, **G** | none |
-| + and − | **Return**, **Tab** | **Esc**, **Tab** |
-| Shake the controller | **Space** | **C** |
+| Action | Key |
+|---|---|
+| Left stick | **W A S D** |
+| D-pad | **arrow keys** |
+| Right stick (camera) | the mouse |
+| A, B | **Space**, right click |
+| X, Y | **E**, **Q** |
+| L, R | **F**, **R** |
+| ZL (Z-targeting), ZR | left click, middle click |
+| Right stick press (reset the camera) | **V** |
+| + and − | **Esc**, **Tab** |
+| Shake the controller | **C** |
 
-The second column keeps everything under the left hand and the three mouse buttons, since the right hand is on the mouse. It is used while **Mouse camera** holds the pointer, and a key held when the mouse camera turns on or off is released.
+Everything is under the left hand and the three mouse buttons, since the right hand is on the mouse. The keyboard is read only in this mode: with a gamepad it does nothing. A key held when the mode turns on or off is released.
 
-**Remap the keys in the launcher.** Under **Advanced settings, Keyboard and mouse**, pick a layout, click **Add key** beside an action and press the key (a Shift, Control or Option key, or the middle mouse button, works too), or give it a mouse button with the mouse icon. A key given to an action leaves the one that had it; the cross removes a key and **Reset** goes back to the defaults. The choice applies at Play, and the list follows a change of the Mac's keyboard layout while the window is open. An env file that sets `DM_KBD_MAP` or `DM_KBD_MAP_MOUSE` wins over the list.
+**Remap the keys in the launcher.** Under **Advanced settings, Keyboard and mouse**, click **Add key** beside an action and press the key (a Shift, Control or Option key, or the middle mouse button, works too), or give it a mouse button with the mouse icon. A key given to an action leaves the one that had it; the cross removes a key and **Reset** goes back to the defaults. The choice applies at Play, and the list follows a change of the Mac's keyboard layout while the window is open. An env file that sets `DM_KBD_MAP` wins over the list.
 
-**Remap the keys in a file.** `DM_KBD_MAP=` (the keyboard alone) and `DM_KBD_MAP_MOUSE=` (the keyboard and mouse layout) in `env.txt` take `NAME=KEY` entries separated by commas, for example `DM_KBD_MAP=A=K,B=J,LUP=UP,LLEFT=LEFT,LDOWN=DOWN,LRIGHT=RIGHT` (the arrow keys move, J and K swap). The names are the buttons `A B X Y LS RS L R ZL ZR PLUS MINUS LEFT UP RIGHT DOWN`, the left stick `LUP LLEFT LDOWN LRIGHT`, the right stick `RUP RLEFT RDOWN RRIGHT` (not mapped by default) and `SHAKE`. A key is written by its position on a US keyboard: a letter, a digit, a punctuation key, `RETURN TAB SPACE ESC DELETE UP DOWN LEFT RIGHT`, `LSHIFT RSHIFT LCTRL RCTRL LOPTION ROPTION`, a mouse button (`MOUSE1` left, `MOUSE2` right, `MOUSE3` middle, in the keyboard and mouse layout), or `#<virtual key code>`. `NONE` leaves an action without a key. The first entry for a name drops its default keys, more entries add keys, and a key you give leaves the name that had it. The log says which variable set a map and names any entry it could not read.
+**Remap the keys in a file.** `DM_KBD_MAP=` in `env.txt` takes `NAME=KEY` entries separated by commas, for example `DM_KBD_MAP=A=K,B=J,LUP=UP,LLEFT=LEFT,LDOWN=DOWN,LRIGHT=RIGHT` (the arrow keys move, J and K swap). The names are the buttons `A B X Y LS RS L R ZL ZR PLUS MINUS LEFT UP RIGHT DOWN`, the left stick `LUP LLEFT LDOWN LRIGHT`, the right stick `RUP RLEFT RDOWN RRIGHT` (not mapped by default) and `SHAKE`. A key is written by its position on a US keyboard: a letter, a digit, a punctuation key, `RETURN TAB SPACE ESC DELETE UP DOWN LEFT RIGHT`, `LSHIFT RSHIFT LCTRL RCTRL LOPTION ROPTION`, a mouse button (`MOUSE1` left, `MOUSE2` right, `MOUSE3` middle), or `#<virtual key code>`. `NONE` leaves an action without a key. The first entry for a name drops its default keys, more entries add keys, and a key you give leaves the name that had it. The log says which variable set a map and names any entry it could not read.
 
-**Mouse camera.** **Mouse camera** in the settings (or **Controls, Mouse Camera**, ⌥⌘M, in play) makes the mouse the right stick: the pointer is held and hidden in the game window, and moving the mouse turns the camera as long as it moves, as a stick pushed that far. **Mouse sensitivity** sets how far it turns, and **Invert mouse vertical** turns the up and down around. While it is on, the keyboard and mouse layout is in use and the mouse buttons are its keys (left click ZL, right click B, middle click ZR by default) and do not touch the screen. Turn it off with ⌥⌘M, or switch to another window, to get the pointer back.
+**Keyboard and mouse, or a gamepad.** Turn on **Keyboard and mouse** in the settings (or **Controls, Keyboard and Mouse**, ⌥⌘M, in play) to play with the keyboard and mouse; leave it off to play with a gamepad, and the keyboard is then not read. In this mode the mouse is the right stick: the pointer is held and hidden in the game window, and moving the mouse turns the camera as long as it moves, as a stick pushed that far. **Mouse sensitivity** sets how far it turns, and **Invert mouse vertical** turns the up and down around. The mouse buttons are keys of the map (left click ZL, right click B, middle click ZR by default) and do not touch the screen. Turn it off with ⌥⌘M, or switch to another window, to get the pointer back.
 
 **Match the labels on an Xbox controller.** By default, the game uses Switch button positions, so the Xbox pad's right-hand B presses the game's A. To use the printed Xbox letters in play, connect the controller, open **System Settings → Game Controllers**, and select the controller. In its button settings, map **A to B**, **B to A**, **X to Y** and **Y to X**. Leave the other buttons on **Standard**. Changing the controller's default mapping can affect other apps. The Home quit prompt reads macOS's A and B directly, so its buttons may differ from the game's. [Apple's controller settings guide](https://support.apple.com/en-us/111099)
 
