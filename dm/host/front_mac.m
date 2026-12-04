@@ -381,6 +381,7 @@ static int g_mcam_held;               // the pointer is frozen and hidden right 
 static double g_mcam_dx, g_mcam_dy;   // pointer movement since the last tick, in points
 static double g_mcam_sx, g_mcam_sy;   // the smoothed stick, -1 to 1
 static double g_mcam_sens = 1.0;      // DM_MOUSE_SENS
+static int g_mcam_invert_y;           // DM_MOUSE_INVERT_Y
 static int32_t g_mcam_rx, g_mcam_ry;  // what push() adds
 static void push(void) {
     int32_t lx = (g_d - g_a) * 32767, ly = (g_w - g_s) * 32767;
@@ -391,6 +392,7 @@ static void push(void) {
 }
 // Keyboard map: one entry per (key, action). A key is a macOS virtual key code, which is a physical position (the same key on QWERTY and AZERTY).
 // Actions 0 to 15 are the buttons' bits (key_bit's order), then the left stick, the right stick and the shake
+#define MOUSE_CODE 0x100   // a mouse button's code in the map: MOUSE_CODE + 0 left, 1 right, 2 middle
 enum { KA_LUP = 16, KA_LLEFT, KA_LDOWN, KA_LRIGHT, KA_RUP, KA_RLEFT, KA_RDOWN, KA_RRIGHT, KA_SHAKE, KA_COUNT };
 typedef struct { unsigned short code; unsigned char act; } key_entry;
 static key_entry g_keymap[96]; static int g_keymap_n;
@@ -401,7 +403,7 @@ static const struct { const char *name; unsigned short code; } k_key_names[] = {
     {"A", 0}, {"S", 1}, {"D", 2}, {"F", 3}, {"H", 4}, {"G", 5}, {"Z", 6}, {"X", 7}, {"C", 8}, {"V", 9}, {"B", 11}, {"Q", 12}, {"W", 13}, {"E", 14}, {"R", 15},
     {"Y", 16}, {"T", 17}, {"1", 18}, {"2", 19}, {"3", 20}, {"4", 21}, {"6", 22}, {"5", 23}, {"=", 24}, {"9", 25}, {"7", 26}, {"-", 27}, {"8", 28}, {"0", 29},
     {"]", 30}, {"O", 31}, {"U", 32}, {"[", 33}, {"I", 34}, {"P", 35}, {"RETURN", 36}, {"L", 37}, {"J", 38}, {"'", 39}, {"K", 40}, {";", 41}, {"\\", 42},
-    {",", 43}, {"/", 44}, {"N", 45}, {"M", 46}, {".", 47}, {"TAB", 48}, {"SPACE", 49}, {"`", 50}, {"LEFT", 123}, {"RIGHT", 124}, {"DOWN", 125}, {"UP", 126},
+    {"MOUSE1", MOUSE_CODE}, {"MOUSE2", MOUSE_CODE + 1}, {"MOUSE3", MOUSE_CODE + 2}, {",", 43}, {"/", 44}, {"N", 45}, {"M", 46}, {".", 47}, {"TAB", 48}, {"SPACE", 49}, {"`", 50}, {"LEFT", 123}, {"RIGHT", 124}, {"DOWN", 125}, {"UP", 126},
 };
 static void keymap_add(unsigned short code, int act) { if (g_keymap_n < (int)(sizeof g_keymap / sizeof *g_keymap)) g_keymap[g_keymap_n++] = (key_entry){code, (unsigned char)act}; }
 static void keymap_defaults(void) {
@@ -409,6 +411,7 @@ static void keymap_defaults(void) {
                                                13, 0, 1, 2, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 49};               // W A S D → the left stick; the right stick is Shift + arrows; Space → shake
     g_keymap_n = 0;
     for (int i = 0; i < KA_COUNT; i++) if (d[i] != 0xFFFF) keymap_add(d[i], i);
+    keymap_add(MOUSE_CODE, 8); keymap_add(MOUSE_CODE + 1, 1);   // mouse camera: left button ZL, right button B
 }
 static int keymap_code(const char *s) {
     char u[16]; size_t n = strlen(s); if (!n || n >= sizeof u) return -1;
@@ -438,6 +441,8 @@ static void keymap_load(void) {
     LOG("front end: keyboard map from DM_KBD_MAP, %d keys", g_keymap_n);
 }
 
+static int key_apply(unsigned short c, int down, int shift);
+static unsigned g_mbtn_down;   // mouse buttons held (bit per button)
 // Freeze and hide the pointer while the mouse camera is on, the game takes the input and its window is key; give it back otherwise. Movement still arrives as deltas
 static void mouse_cam_sync(void) {
     int want = g_mcam && g_input_on && g_win.isKeyWindow && NSApp.isActive;
@@ -447,7 +452,7 @@ static void mouse_cam_sync(void) {
     CGAssociateMouseAndMouseCursorPosition(!want);
     if (want) [NSCursor hide]; else [NSCursor unhide];
     g_mcam_dx = g_mcam_dy = g_mcam_sx = g_mcam_sy = 0; g_mcam_rx = g_mcam_ry = 0;
-    if (!want) push();
+    if (!want) { for (int b = 0; b < 3; b++) if (g_mbtn_down & 1u << b) { g_mbtn_down &= ~(1u << b); key_apply((unsigned short)(MOUSE_CODE + b), 0, 0); } push(); }
 }
 // 125 Hz: the pointer's travel in this tick sets the stick. 12 points in a tick (1500 points a second) is full deflection at sensitivity 1; the first part of the range skips
 // the game's stick dead zone (a mouse's small steps would otherwise be ignored), and the stick is smoothed over about three ticks so a slow drift does not stutter
@@ -456,7 +461,7 @@ static void mouse_cam_tick(void) {
     double dx = g_mcam_dx, dy = g_mcam_dy; g_mcam_dx = g_mcam_dy = 0;
     double k = g_mcam_sens / 12.0;
     g_mcam_sx += (fmax(-1, fmin(1, dx * k)) - g_mcam_sx) * 0.5;
-    g_mcam_sy += (fmax(-1, fmin(1, -dy * k)) - g_mcam_sy) * 0.5;   // pointer up is the stick up
+    g_mcam_sy += (fmax(-1, fmin(1, (g_mcam_invert_y ? dy : -dy) * k)) - g_mcam_sy) * 0.5;   // pointer up is the stick up, unless inverted
     double mag = hypot(g_mcam_sx, g_mcam_sy), out = mag < 0.01 ? 0 : fmin(1, 0.15 + 0.85 * mag) / mag;
     if (mag < 0.01) { g_mcam_sx = g_mcam_sy = 0; }
     int32_t rx = (int32_t)lround(g_mcam_sx * out * 32767), ry = (int32_t)lround(g_mcam_sy * out * 32767);
@@ -470,13 +475,8 @@ static int fn_shortcut(NSEvent *e) {
 }
 static ctrl_prompt g_cp; static int g_cp_confirm, g_cp_cancel;   // the controller applet's prompt (front_ctrl_support) and a key pressed in it since its last step
 static int cp_poll(void);
-static void on_key(NSEvent *e, int down) {
-    if (!g_input_on) return;
-    unsigned short c = e.keyCode;
-    if (cp_blocks_input(g_cp.phase)) {   // the prompt has the keyboard: Return or J (A) is done, Escape or K (B) closes it, no key reaches the game
-        if (down && g_cp.phase == CP_OPEN) { if (c == 53 || c == 40) g_cp_cancel = 1; else if (c == 36 || c == 38) g_cp_confirm = 1; cp_poll(); }
-        return;
-    }
+// A key or a mouse button (code MOUSE_CODE + button) goes down or up: the map's actions for it. Returns whether the map has it; the caller pushes
+static int key_apply(unsigned short c, int down, int shift) {
     uint64_t m = 0; int taken = 0;
     for (int i = 0; i < g_keymap_n; i++) {
         if (g_keymap[i].code != c) continue;
@@ -485,13 +485,29 @@ static void on_key(NSEvent *e, int down) {
         // A D-pad key pressed with Shift held is the right stick until it is released; without Shift, the D-pad. The keyboard had no right stick: a 3D game's camera
         // could be turned only with a controller (Donkey Kong Bananza)
         int *rs = act == 12 ? &g_rl : act == 13 ? &g_ru : act == 14 ? &g_rr : act == 15 ? &g_rd : NULL;
-        if (rs && (down ? (e.modifierFlags & NSEventModifierFlagShift) != 0 : *rs)) { *rs = down; continue; }
+        if (rs && (down ? shift : *rs)) { *rs = down; continue; }
         if (act >= KA_RUP && act <= KA_RRIGHT) { *(act == KA_RUP ? &g_ru : act == KA_RLEFT ? &g_rl : act == KA_RDOWN ? &g_rd : &g_rr) = down; continue; }
         m |= act == KA_SHAKE ? DM_BTN_SHAKE : 1ull << act;   // Space: shaken while held
     }
     g_btn = down ? (g_btn | m) : (g_btn & ~m);
+    return taken;
+}
+static void on_key(NSEvent *e, int down) {
+    if (!g_input_on) return;
+    unsigned short c = e.keyCode;
+    if (cp_blocks_input(g_cp.phase)) {   // the prompt has the keyboard: Return or J (A) is done, Escape or K (B) closes it, no key reaches the game
+        if (down && g_cp.phase == CP_OPEN) { if (c == 53 || c == 40) g_cp_cancel = 1; else if (c == 36 || c == 38) g_cp_confirm = 1; cp_poll(); }
+        return;
+    }
+    int taken = key_apply(c, down, (e.modifierFlags & NSEventModifierFlagShift) != 0);
     if (down && taken) cursor_hide_for_input();   // a key the game takes
     push();
+}
+// Mouse buttons, while the mouse camera holds the pointer: the left button is ZL (Z-targeting in Ocarina of Time) and the right button B, as in Mupen64Plus (Z and B)
+static void mouse_button(int button, int down) {
+    if (button < 0 || button > 2 || !g_mcam_held || !g_input_on) return;
+    if (down) g_mbtn_down |= 1u << button; else g_mbtn_down &= ~(1u << button);
+    key_apply((unsigned short)(MOUSE_CODE + button), down, 0); push();
 }
 
 // Physical controllers (GameController) go to dm_pad_set_player, mapped as the iPhone's (DmGamepad.m read_pad, same layout); player 1's is ORed with the keyboard, a stick takes
@@ -1099,6 +1115,7 @@ static void pads_start(void) {
     const char *e = getenv("DM_PAD_MERGE"); g_merge = e && atoi(e);
     keymap_load();
     e = getenv("DM_MOUSE_CAMERA"); g_mcam = e && !strcmp(e, "1");
+    e = getenv("DM_MOUSE_INVERT_Y"); g_mcam_invert_y = e && !strcmp(e, "1");
     e = getenv("DM_MOUSE_SENS"); if (e && atof(e) > 0) g_mcam_sens = fmin(atof(e), 5);
     e = getenv("DM_KBD_PLAYER"); g_kbd_own = !g_merge && e && !strcmp(e, "own");
     e = getenv("DM_PAD_PRESS_TO_JOIN"); g_press_to_join = !g_merge && e && atoi(e);
@@ -2334,8 +2351,13 @@ void front_run(void (*guest)(void)) {
         dm_haptics_apple_init();
         pads_start();
         // Mouse camera: the pointer's movement (the pointer itself is frozen) and a drag with any button feed the right stick, 125 times a second
-        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged | NSEventMaskOtherMouseDragged handler:^NSEvent *(NSEvent *e) {
-            if (g_mcam_held && e.window == win) { g_mcam_dx += e.deltaX; g_mcam_dy += e.deltaY; }
+        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged | NSEventMaskOtherMouseDragged |
+            NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskRightMouseDown | NSEventMaskRightMouseUp | NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp handler:^NSEvent *(NSEvent *e) {
+            if (g_mcam_held && e.window == win) {
+                if (e.type == NSEventTypeLeftMouseDown || e.type == NSEventTypeRightMouseDown || e.type == NSEventTypeOtherMouseDown) mouse_button(e.type == NSEventTypeLeftMouseDown ? 0 : e.type == NSEventTypeRightMouseDown ? 1 : (int)e.buttonNumber == 2 ? 2 : -1, 1);
+                else if (e.type == NSEventTypeLeftMouseUp || e.type == NSEventTypeRightMouseUp || e.type == NSEventTypeOtherMouseUp) mouse_button(e.type == NSEventTypeLeftMouseUp ? 0 : e.type == NSEventTypeRightMouseUp ? 1 : (int)e.buttonNumber == 2 ? 2 : -1, 0);
+                else { g_mcam_dx += e.deltaX; g_mcam_dy += e.deltaY; }
+            }
             return e;
         }];
         [NSTimer scheduledTimerWithTimeInterval:1.0 / 125 repeats:YES block:^(NSTimer *t) { (void)t; mouse_cam_tick(); }];
