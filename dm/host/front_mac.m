@@ -435,6 +435,7 @@ static void keymap_load(void) {
     if (env && *env) { keymap_apply(env, "DM_KBD_MAP"); LOG("front end: DM_KBD_MAP sets the keyboard and mouse map, %d keys", g_keymap_n); }
 }
 
+#include "front_mac_keys.h"   // the in-game window that remaps the keys (Controls > Keyboard Map)
 static int key_apply(unsigned short c, int down, int shift);
 static unsigned g_mbtn_down;   // mouse buttons held (bit per button)
 // Freeze and hide the pointer while the mouse camera is on, the game takes the input and its window is key; give it back otherwise. Movement still arrives as deltas
@@ -1157,6 +1158,7 @@ void front_picture_shape(int w, int h) { if (w > 0 && h > 0) g_picture_aspect = 
     sender.state = g_mcam ? NSControlStateValueOn : NSControlStateValueOff;
     LOG("front end: keyboard and mouse %s (Controls menu)", g_mcam ? "on" : "off");
 }
+- (void)showKeyMap:(NSMenuItem *)sender { (void)sender; keys_panel_show(); }
 - (void)toggleStickMotion:(NSMenuItem *)sender {
     int enabled = !dm_stick_motion_enabled();
     dm_stick_motion_set(enabled);
@@ -2322,6 +2324,9 @@ void front_run(void (*guest)(void)) {
         mouseCam.target = v;
         mouseCam.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
         mouseCam.state = g_mcam ? NSControlStateValueOn : NSControlStateValueOff;
+        NSMenuItem *keyMap = [controls addItemWithTitle:@"Keyboard Map\u2026" action:@selector(showKeyMap:) keyEquivalent:@"k"];
+        keyMap.target = v;
+        keyMap.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
         [[bar insertItemWithTitle:@"Controls" action:nil keyEquivalent:@"" atIndex:bar.numberOfItems - 1] setSubmenu:controls];
         NSApp.mainMenu = bar;
         if (want_fs) {

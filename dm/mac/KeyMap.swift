@@ -1,6 +1,6 @@
-// Keyboard and mouse remapping in the settings window (Advanced settings, Keyboard and mouse). The host reads the result as DM_KBD_MAP, set at Play
+// Keyboard and mouse remapping in the settings window (Controls, the Keyboard and mouse tab). The host reads the result as DM_KBD_MAP, set at Play
 // (KeyMapStore.applyEnv) only when the player changed the map; an unchanged map leaves the host on its own defaults. An env.txt that sets it wins, and its map is shown
-// but not editable. The map is used while the game is played with the keyboard and mouse (the Keyboard and mouse setting, Controls menu in play); with a gamepad the keyboard is not read.
+// but not editable. The map is used while the game is played with the keyboard and mouse (Play with, Controls menu in play); with a gamepad the keyboard is not read.
 //
 // A key is a macOS virtual key code: a position on the keyboard, the same key on QWERTY, AZERTY, QWERTZ or Dvorak, so a map holds for every layout the Mac is set to.
 // The section shows each key as the layout in use prints it (the Y key reads Z on a French keyboard) and follows a change of layout while the window is open.
@@ -89,7 +89,7 @@ struct KeyMap: Equatable {
 final class KeyMapStore: ObservableObject {
     static let shared = KeyMapStore()
     @Published private(set) var map: KeyMap
-    @Published var message: String?
+    @Published var warning: (action: String, text: String)?   // a key the player gave to an action that another action has: shown under the action, nothing changes
     let fixedByEnv: Bool   // env.txt (or the launch environment) sets DM_KBD_MAP: the map is shown, not edited
 
     init() {
@@ -105,23 +105,21 @@ final class KeyMapStore: ObservableObject {
 
     var isDefault: Bool { Self.isDefault(map) }
 
-    /// Gives the action the key; the action that had it loses it (as in the host's map). An action keeps at most three keys, the oldest going first
+    /// Gives the action the key, its only one. A key another action has is refused with a warning under the action: it is taken off that one first
     func assign(_ action: String, code: Int) {
+        if let other = map.action(of: code, except: action) {
+            warning = (action, "\(KeyLabel.text(code)) is already used by \(KeyTables.actionTitles[other] ?? other). Remove it there first.")
+            return
+        }
+        warning = nil
         var m = map
-        if let other = m.action(of: code, except: action) {
-            m.keys[other]?.removeAll { $0 == code }
-            message = "\(KeyLabel.text(code)) moved from \(KeyTables.actionTitles[other] ?? other) to \(KeyTables.actionTitles[action] ?? action)."
-        } else { message = nil }
-        var list = m.keys[action] ?? []
-        if !list.contains(code) { list.append(code) }
-        if list.count > 3 { list.removeFirst(list.count - 3) }
-        m.keys[action] = list
+        m.keys[action] = [code]
         set(m)
     }
     func remove(_ action: String, code: Int) {
-        var m = map; m.keys[action]?.removeAll { $0 == code }; message = nil; set(m)
+        var m = map; m.keys[action]?.removeAll { $0 == code }; warning = nil; set(m)
     }
-    func reset() { message = nil; set(KeyMap.parse(KeyTables.defaultKeys)) }
+    func reset() { warning = nil; set(KeyMap.parse(KeyTables.defaultKeys)) }
 
     private func set(_ m: KeyMap) {
         map = m
@@ -215,7 +213,8 @@ final class KeyCapture: ObservableObject {
     deinit { if let m = monitor { NSEvent.removeMonitor(m) } }
 }
 
-struct KeyMapSection: View {
+/// The keys of the keyboard and mouse, as rows: the content of the Keyboard and mouse tab of Controls (and of a search's result)
+struct KeyMapRows: View {
     var tint: Color?   // the row background of the group, when it sits under Advanced settings
     @ObservedObject private var store = KeyMapStore.shared
     @StateObject private var capture = KeyCapture()
@@ -223,18 +222,15 @@ struct KeyMapSection: View {
 
     var body: some View {
         let editable = !store.fixedByEnv
-        Section {
+        Group {
             if !editable {
                 Text("\(KeyTables.env) is set in env.txt, which wins over this list.").font(.footnote).foregroundStyle(.secondary).rowTint(tint)
             }
             ForEach(KeyTables.actionNames, id: \.self) { action in row(action, editable: editable) }
-            if let m = store.message { Text(m).font(.footnote).foregroundStyle(.secondary).rowTint(tint) }
             Button("Reset keys") { capture.stop(); store.reset() }
                 .disabled(!editable || store.isDefault).rowTint(tint)
-        } header: {
-            GroupLabel("Keyboard and mouse", symbolTitle: "Keyboard", tint: tint == nil ? nil : GroupStyle.advanced)
-        } footer: {
-            Text("Used when you play with the keyboard and mouse (the Keyboard and mouse setting under Controls, also in the Controls menu in play); with a gamepad the keyboard is not read. Keys are positions on the keyboard, shown as your layout prints them\(KeyLabel.layoutName.isEmpty ? "" : " (now \(KeyLabel.layoutName))"), so the map holds on QWERTY, AZERTY and the others. Changes apply when you press Play.")
+            Text("One key for each action. Keys are positions on the keyboard, shown as your layout prints them\(KeyLabel.layoutName.isEmpty ? "" : " (now \(KeyLabel.layoutName))"), so the map holds on QWERTY, AZERTY and the others. With a gamepad the keyboard is not read. Changes apply when you press Play.")
+                .font(.footnote).foregroundStyle(.secondary).rowTint(tint)
         }
         .id(layoutChanged)
         .onReceive(NotificationCenter.default.publisher(for: NSTextInputContext.keyboardSelectionDidChangeNotification)) { _ in layoutChanged += 1 }
@@ -242,36 +238,59 @@ struct KeyMapSection: View {
     }
 
     @ViewBuilder private func row(_ action: String, editable: Bool) -> some View {
-        let codes = store.map.keys[action] ?? []
+        let code = store.map.keys[action]?.first
         let listening = capture.action == action
-        HStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(KeyTables.actionTitles[action] ?? action)
-                if let role = KeyTables.actionRoles[action] { Text(role).font(.caption).foregroundStyle(.secondary) }
-            }
-            Spacer(minLength: 8)
-            ForEach(codes, id: \.self) { code in
-                HStack(spacing: 2) {
-                    Text(KeyLabel.text(code)).font(.callout.monospaced())
-                    if editable { Button { store.remove(action, code: code) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless).help("Remove this key").foregroundStyle(.secondary) }
+        let title = KeyTables.actionTitles[action] ?? action
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(title)
+                    if let role = KeyTables.actionRoles[action] { Text(role).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
                 }
-                .padding(.horizontal, 7).padding(.vertical, 2)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.18)))
+                Spacer(minLength: 8)
+                if let code {
+                    HStack(spacing: 2) {
+                        Text(KeyLabel.text(code)).font(.callout.monospaced())
+                        if editable { Button { store.remove(action, code: code) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless).help("Remove this key").accessibilityLabel("Remove \(KeyLabel.text(code)) from \(title)").foregroundStyle(.secondary) }
+                    }
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.18)))
+                } else {   // a light mark that the action has no key: a dashed, quiet chip
+                    Text("No key").font(.callout).foregroundStyle(.tertiary)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                }
+                if editable {
+                    Menu {
+                        Button("Left click") { store.assign(action, code: KeyTables.mouseCode) }
+                        Button("Right click") { store.assign(action, code: KeyTables.mouseCode + 1) }
+                        Button("Middle click") { store.assign(action, code: KeyTables.mouseCode + 2) }
+                    } label: { Image(systemName: "computermouse") }
+                    .menuStyle(.borderlessButton).fixedSize().help("Give this action a mouse button").accessibilityLabel("Give \(title) a mouse button")
+                }
+                Button(listening ? "Press a key\u{2026}" : (code == nil ? "Set key" : "Change key")) {
+                    if listening { capture.stop() }
+                    else { capture.begin(action) { store.assign(action, code: $0) } }
+                }
+                .accessibilityLabel(listening ? "Press a key for \(title)" : "\(code == nil ? "Set" : "Change") key for \(title)")
+                .disabled(!editable)
             }
-            if editable {
-                Menu {
-                    Button("Left click") { store.assign(action, code: KeyTables.mouseCode) }
-                    Button("Right click") { store.assign(action, code: KeyTables.mouseCode + 1) }
-                    Button("Middle click") { store.assign(action, code: KeyTables.mouseCode + 2) }
-                } label: { Image(systemName: "computermouse") }
-                .menuStyle(.borderlessButton).fixedSize().help("Give this action a mouse button")
+            if let w = store.warning, w.action == action {
+                Label(w.text, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
             }
-            Button(listening ? "Press a key\u{2026}" : (codes.isEmpty ? "Set key" : "Add key")) {
-                if listening { capture.stop() }
-                else { capture.begin(action) { store.assign(action, code: $0) } }
-            }
-            .disabled(!editable)
         }
         .rowTint(tint)
+    }
+}
+
+/// The same rows as a group of their own, for a search that finds them
+struct KeyMapSection: View {
+    var tint: Color?
+    var body: some View {
+        Section {
+            KeyMapRows(tint: tint)
+        } header: {
+            GroupLabel("Keyboard and mouse keys", symbolTitle: "Keyboard", tint: tint == nil ? nil : GroupStyle.advanced)
+        }
     }
 }

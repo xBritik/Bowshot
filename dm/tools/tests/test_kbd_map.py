@@ -12,6 +12,10 @@ SWIFT = (ROOT / 'dm/mac/KeyMap.swift').read_text(encoding='utf-8')
 STR = r'"((?:[^"\\]|\\.)*)"'
 
 
+def c_string(s):   # a C string literal's text: \xE2\x88\x92 as the character it spells
+    return re.sub(r'(?:\\x[0-9A-Fa-f]{2})+', lambda m: bytes(int(h, 16) for h in re.findall(r'\\x([0-9A-Fa-f]{2})', m.group(0))).decode('utf-8'), s)
+
+
 def unescape(s):
     return s.replace('\\\\', '\\')
 
@@ -41,6 +45,18 @@ class KbdMapTests(unittest.TestCase):
         self.assertEqual(h[2], s[2], 'the keyboard and mouse defaults differ')
         titles = re.findall(r'"([A-Z]+)": "', between(SWIFT, 'static let actionTitles', ']\n'))
         self.assertEqual(sorted(titles), sorted(h[0]), 'an action has no title in the launcher')
+
+    def test_titles_and_roles_agree(self):
+        acts = self.header()[0]
+        c_titles = [c_string(m) for m in re.findall(STR, between(HEADER, 'k_act_titles[KA_COUNT] = {', '};'))]
+        c_roles = [m for m in re.findall(STR, between(HEADER, 'k_act_roles[KA_COUNT] = {', '};'))]
+        pairs = lambda block: dict((a, b.replace('\\u{2212}', '\u2212')) for a, b in re.findall(STR + r':\s*' + STR, block))
+        s_titles = pairs(between(SWIFT, 'static let actionTitles', ']\n'))
+        s_roles = pairs(between(SWIFT, 'static let actionRoles', ']\n'))
+        self.assertEqual(len(c_titles), len(acts)); self.assertEqual(len(c_roles), len(acts))
+        for act, title, role in zip(acts, c_titles, c_roles):
+            self.assertEqual(title, s_titles.get(act), f'the title of {act} differs')
+            self.assertEqual(role, s_roles.get(act, ''), f'the role of {act} differs')
 
     def test_defaults_are_a_valid_map(self):
         acts, names, text = self.header()

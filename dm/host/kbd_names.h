@@ -16,6 +16,17 @@ static const char *const k_act_names[KA_COUNT] = {
     "LUP", "LLEFT", "LDOWN", "LRIGHT", "RUP", "RLEFT", "RDOWN", "RRIGHT", "SHAKE",
 };
 
+// What the in-game key window (front_mac_keys.h) shows for each action: its title and what it does in Ocarina of Time as the game's Basic Controls screen words it ("" for none).
+// The launcher's copies (KeyTables.actionTitles and actionRoles in dm/mac/KeyMap.swift) must agree: test_kbd_map.py
+static const char *const k_act_titles[KA_COUNT] = {
+    "A", "B", "X", "Y", "Left stick press", "Right stick press", "L", "R", "ZL (Z-targeting)", "ZR", "+ (Plus)", "\xE2\x88\x92 (Minus)", "D-pad left", "D-pad up", "D-pad right", "D-pad down",
+    "Move up", "Move left", "Move down", "Move right", "Camera up", "Camera left", "Camera down", "Camera right", "Shake the controller",
+};
+static const char *const k_act_roles[KA_COUNT] = {
+    "Actions; Dash (Hold)", "Put Away", "Jump", "Attack", "", "Reset Camera (Press)", "Quick Select Items", "Quick Select Items", "Target", "Use Item", "Open Menu", "Open Map",
+    "Play Ocarina", "Equip Accessory", "Talk to Navi", "Equip Boots", "Move", "Move", "Move", "Move", "Rotate Camera", "Rotate Camera", "Rotate Camera", "Rotate Camera", "",
+};
+
 static const struct { const char *name; unsigned short code; } k_key_names[] = {
     {"A", 0}, {"S", 1}, {"D", 2}, {"F", 3}, {"H", 4}, {"G", 5}, {"Z", 6}, {"X", 7}, {"C", 8}, {"V", 9}, {"B", 11}, {"Q", 12}, {"W", 13}, {"E", 14}, {"R", 15},
     {"Y", 16}, {"T", 17}, {"1", 18}, {"2", 19}, {"3", 20}, {"4", 21}, {"6", 22}, {"5", 23}, {"=", 24}, {"9", 25}, {"7", 26}, {"-", 27}, {"8", 28}, {"0", 29},

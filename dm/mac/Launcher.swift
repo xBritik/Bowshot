@@ -220,7 +220,6 @@ struct LauncherView: View {
                     }
                     settingSections(basic: false)
                     ModsSection()   // Bowshot: replacement game files, Mods.swift
-                    KeyMapSection()   // Bowshot: the keyboard and mouse layouts, KeyMap.swift
                     if let runPerf = runPerf {
                         Section {
                             Button("Run performance test…", action: runPerf)
@@ -327,7 +326,7 @@ struct LauncherView: View {
             if cloud { CloudSavesSection() }
             if backups { SaveBackupsSection() }
             if mods { ModsSection() }
-            if keymap { KeyMapSection() }
+            if keymap && m.values["DM_MOUSE_CAMERA"] == "1" { KeyMapSection() }
             if perf, let runPerf { Section { Button("Run performance test…", action: runPerf) } header: { GroupLabel("Performance test") } }
             if keys { whilePlayingSection }
             if reset { resetSection }
@@ -365,6 +364,7 @@ struct LauncherView: View {
                     ForEach(rows) { row in
                         SettingRow(s: row, m: m)
                     }
+                    if basic && section == "Controls" && m.values["DM_MOUSE_CAMERA"] == "1" { KeyMapRows() }   // Bowshot: the keyboard and mouse tab's keys, KeyMap.swift
                 } header: {
                     HStack(spacing: 14) {
                         GroupLabel(section, tint: basic ? nil : GroupStyle.advanced, suffix: basic ? nil : "Advanced")

@@ -38,6 +38,24 @@ struct SettingRow: View {
     var body: some View {
         Group {
             switch s.kind {
+            case "choice" where s.env == "DM_MOUSE_CAMERA":   // Bowshot: how the game is played, the tabs of the Controls group (the gamepad's rows or the keyboard and mouse's), as two equal full-width segments: the system segmented control keeps its own width in a Form row
+                let options = offeredOptions(s, current: m.values[s.env])
+                let selection = m.binding(s)
+                HStack(spacing: 2) {
+                    ForEach(options, id: \.[0]) { option in
+                        let on = selection.wrappedValue == option[0]
+                        Button { selection.wrappedValue = option[0] } label: {
+                            Text(option[1]).fontWeight(on ? .semibold : .regular).frame(maxWidth: .infinity, minHeight: 26)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color.accentColor : Color.clear))
+                                .foregroundStyle(on ? Color.white : Color.primary)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(2).background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.2)))
+                .accessibilityElement(children: .contain).accessibilityLabel(s.label)
             case "choice":
                 Picker(selection: m.binding(s)) {
                     ForEach(offeredOptions(s, current: m.values[s.env]), id: \.[0]) { Text($0[1]).tag($0[0]) }
