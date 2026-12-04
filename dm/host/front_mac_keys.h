@@ -29,26 +29,66 @@ static NSString *keys_label(int code) {
             out = [[[NSString stringWithCharacters:chars length:len] uppercaseString] stringByTrimmingCharactersInSet:NSCharacterSet.controlCharacterSet];
     }
     if (src) CFRelease(src);
-    return out.length ? out : [NSString stringWithFormat:@"Key %d", code];
+    if (out.length) {   // a mark that needs a letter before it is no label
+        BOOL base = NO; for (NSUInteger i = 0; i < out.length; i++) if (![NSCharacterSet.nonBaseCharacterSet characterIsMember:[out characterAtIndex:i]]) base = YES;
+        if (base) return out;
+    }
+    for (size_t i = 0; i < sizeof k_key_names / sizeof *k_key_names; i++) if (k_key_names[i].code == code) return [NSString stringWithUTF8String:k_key_names[i].name];   // the key's place on a US keyboard
+    return [NSString stringWithFormat:@"Key %d", code];
 }
 
 static int keys_of(int act) { for (int i = 0; i < g_keymap_n; i++) if (g_keymap[i].act == act) return g_keymap[i].code; return -1; }   // the action's key, -1 for none
 static int keys_holder(int code, int except) { for (int i = 0; i < g_keymap_n; i++) if (g_keymap[i].code == code && g_keymap[i].act != except) return g_keymap[i].act; return -1; }
 static void keys_drop(int act) { int k = 0; for (int i = 0; i < g_keymap_n; i++) if (g_keymap[i].act != act) g_keymap[k++] = g_keymap[i]; g_keymap_n = k; }
-static void keys_save(void) {   // every action as NAME=#code or NAME=NONE, as KeyMap.text in the launcher writes it
+// Whether a space-separated list (DM_ENV_FILE_KEYS, DM_ENV_LAUNCH_KEYS: the settings an env file or the launch environment set) names the variable
+static int keys_listed(const char *list, const char *name) {
+    size_t n = strlen(name);
+    for (const char *p = list; p && (p = strstr(p, name)); p += n) if ((p == list || p[-1] == ' ') && (p[n] == ' ' || !p[n])) return 1;
+    return 0;
+}
+// The launch environment fixes DM_KBD_MAP: a change lasts until the game ends (the launcher cannot write the launch environment)
+static int keys_launch_pinned(void) { return keys_listed(getenv("DM_ENV_LAUNCH_KEYS"), "DM_KBD_MAP"); }
+// A DM_KBD_MAP in an env file wins over the saved choice at the next start (launcher.c: the launch environment, the player's env.txt, the bundle's, saved choices). The change is
+// written into the player's env.txt too, as its DM_KBD_MAP line (the first file read, so over the bundle's): replaced where there is one, added where there is none
+static void keys_env_file(NSString *text) {
+    const char *root = getenv("DM_ROOT");
+    if (!root || keys_launch_pinned() || !keys_listed(getenv("DM_ENV_FILE_KEYS"), "DM_KBD_MAP")) return;
+    NSString *path = [[NSString stringWithUTF8String:root] stringByAppendingPathComponent:@"env.txt"];
+    NSString *old = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] ?: @"";
+    NSMutableArray<NSString *> *lines = [[old componentsSeparatedByString:@"\n"] mutableCopy];
+    if (lines.count && [lines.lastObject length] == 0) [lines removeLastObject];
+    NSString *line = [@"DM_KBD_MAP=" stringByAppendingString:text];
+    BOOL done = NO;
+    for (NSUInteger i = 0; i < lines.count; i++) {
+        NSString *t = [lines[i] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (![t hasPrefix:@"DM_KBD_MAP"]) continue;
+        NSString *rest = [[t substringFromIndex:10] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if (![rest hasPrefix:@"="]) continue;
+        lines[i] = line; done = YES; break;
+    }
+    if (!done) [lines addObject:line];
+    NSError *err = nil;
+    if (![[[lines componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"] writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:&err])
+        LOG("front end: key map: %s not written: %s", path.UTF8String, err.localizedDescription.UTF8String);
+}
+// Keeps the map for the next start: as the launcher's choice (every action as NAME=#code or NAME=NONE, as KeyMap.text writes it; none when it is the default), and in the env file that fixes it
+static void keys_save(int is_default) {
     NSMutableArray *parts = [NSMutableArray array];
     for (int act = 0; act < KA_COUNT; act++) {
         int code = keys_of(act);
         [parts addObject:code < 0 ? [NSString stringWithFormat:@"%s=NONE", k_act_names[act]] : [NSString stringWithFormat:@"%s=#%d", k_act_names[act], code]];
     }
-    [NSUserDefaults.standardUserDefaults setObject:[parts componentsJoinedByString:@","] forKey:@"keys.map"];
+    NSString *text = [parts componentsJoinedByString:@","];
+    if (is_default) [NSUserDefaults.standardUserDefaults removeObjectForKey:@"keys.map"];
+    else [NSUserDefaults.standardUserDefaults setObject:text forKey:@"keys.map"];
     [NSUserDefaults.standardUserDefaults synchronize];
+    keys_env_file(text);
 }
 // Gives the action the key, its only one; a key another action has is refused (nil when it was given, else the warning for the action)
 static NSString *keys_assign(int act, int code) {
     int other = keys_holder(code, act);
     if (other >= 0) return [NSString stringWithFormat:@"%@ is already used by %s. Remove it there first.", keys_label(code), k_act_titles[other]];
-    keys_drop(act); keymap_add(code, act); keys_save();
+    keys_drop(act); keymap_add(code, act); keys_save(0);
     return nil;
 }
 
@@ -80,7 +120,9 @@ static NSString *keys_assign(int act, int code) {
     doc.translatesAutoresizingMaskIntoConstraints = NO;
     [doc.widthAnchor constraintEqualToAnchor:sv.contentView.widthAnchor].active = YES;
     NSButton *reset = [NSButton buttonWithTitle:@"Reset keys" target:self action:@selector(reset:)];
-    NSTextField *note = [NSTextField wrappingLabelWithString:@"One key for each action. Keys are positions on the keyboard, shown as your layout prints them, so the map holds on QWERTY, AZERTY and the others. With a gamepad the keyboard is not read. Changes apply at once and are kept for the next start."];
+    NSString *text = @"One key for each action. Keys are positions on the keyboard, shown as your layout prints them, so the map holds on QWERTY, AZERTY and the others. With a gamepad the keyboard is not read. Changes apply at once and are kept for the next start.";
+    if (keys_launch_pinned()) text = [text stringByAppendingString:@" DM_KBD_MAP is set by the way the game was launched, so changes last until the game ends."];
+    NSTextField *note = [NSTextField wrappingLabelWithString:text];
     note.font = [NSFont systemFontOfSize:11]; note.textColor = NSColor.secondaryLabelColor;
     NSStackView *bottom = [NSStackView stackViewWithViews:@[reset, note]];
     bottom.orientation = NSUserInterfaceLayoutOrientationHorizontal; bottom.alignment = NSLayoutAttributeCenterY; bottom.spacing = 12;
@@ -93,6 +135,8 @@ static NSString *keys_assign(int act, int code) {
         [bottom.trailingAnchor constraintEqualToAnchor:content.trailingAnchor], [bottom.bottomAnchor constraintEqualToAnchor:content.bottomAnchor]]];
     w.contentView = content;
     _window = w;
+    __weak DmKeysPanel *me = self;   // a change of the Mac's keyboard layout while the window is open: the keys are shown as the new layout prints them
+    [NSNotificationCenter.defaultCenter addObserverForName:NSTextInputContextKeyboardSelectionDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { (void)n; [me reload]; }];
     [w center];
     return self;
 }
@@ -149,12 +193,12 @@ static NSString *keys_assign(int act, int code) {
     LOG("front end: key map: %s %s", k_act_names[act], _warning ? "refused, the key is taken" : keys_label(code).UTF8String);
     [self reload];
 }
-- (void)clear:(NSButton *)s { keys_drop((int)s.tag); keys_save(); _warnAct = -1; _warning = nil; [self reload]; }
+- (void)clear:(NSButton *)s { keys_drop((int)s.tag); keys_save(0); _warnAct = -1; _warning = nil; [self reload]; }
 - (void)mouseItem:(NSMenuItem *)it { [self stopCapture]; [self assign:(int)it.tag / 4 code:KBD_MOUSE_CODE + (int)it.tag % 4]; }
 - (void)reset:(id)s {
     (void)s; [self stopCapture];
     g_keymap_n = 0; keymap_apply(DM_KBD_DEFAULT, "default keyboard map");
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"keys.map"]; [NSUserDefaults.standardUserDefaults synchronize];
+    keys_save(1);
     _warnAct = -1; _warning = nil; [self reload];
 }
 

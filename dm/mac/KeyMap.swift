@@ -76,6 +76,16 @@ struct KeyMap: Equatable {
         }.joined(separator: ",")
     }
 
+    /// The map the host builds from its defaults and a DM_KBD_MAP text: an action named there takes its keys, and a key given to an action leaves the others that the text does not name
+    static func effective(env: String) -> KeyMap {
+        var m = parse(KeyTables.defaultKeys)
+        let e = parse(env)
+        let given = Set(e.keys.values.flatMap { $0 })
+        for (action, keys) in e.keys { m.keys[action] = keys }
+        for (action, keys) in m.keys where e.keys[action] == nil { m.keys[action] = keys.filter { !given.contains($0) } }
+        return m
+    }
+
     /// The same keys whatever the order they were added in
     func sameKeys(as other: KeyMap) -> Bool {
         KeyTables.actionNames.allSatisfy { Set(keys[$0] ?? []) == Set(other.keys[$0] ?? []) }
@@ -93,8 +103,9 @@ final class KeyMapStore: ObservableObject {
     let fixedByEnv: Bool   // env.txt (or the launch environment) sets DM_KBD_MAP: the map is shown, not edited
 
     init() {
-        map = Self.saved()
         fixedByEnv = getenv(KeyTables.env) != nil
+        if let env = getenv(KeyTables.env) { map = KeyMap.effective(env: String(cString: env)) }   // an env file or the launch environment wins: its map is what is shown
+        else { map = Self.saved() }
     }
 
     private static func saved() -> KeyMap {
@@ -149,7 +160,8 @@ enum KeyLabel {
 
     static func text(_ code: Int) -> String {
         if let s = special[code] { return s }
-        return character(code) ?? "Key \(code)"
+        // A layout that prints nothing, or a mark that needs a letter before it, for this key (a few scripts' layouts): the key's place on a US keyboard names it
+        return character(code) ?? KeyTables.keyNames.first { $0.1 == code }?.0 ?? "Key \(code)"
     }
 
     /// The layout's name ("U.S.", "French") for the line under the list
@@ -174,7 +186,8 @@ enum KeyLabel {
             let status = UCKeyTranslate(layout, UInt16(code), UInt16(kUCKeyActionDisplay), 0, kbType, OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, chars.count, &length, &chars)
             guard status == noErr, length > 0 else { return nil }
             let s = String(utf16CodeUnits: chars, count: length).uppercased()
-            return s.trimmingCharacters(in: .controlCharacters).isEmpty ? nil : s
+            let t = s.trimmingCharacters(in: .controlCharacters)
+            return t.isEmpty || t.unicodeScalars.allSatisfy({ CharacterSet.nonBaseCharacters.contains($0) }) ? nil : s
         }
     }
 }
