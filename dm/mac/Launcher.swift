@@ -179,7 +179,7 @@ struct LauncherView: View {
                 Spacer()
             }
             .padding([.horizontal, .top], 20)
-            SettingsSearchField(text: $query, focused: $searchFocused).padding(.horizontal, 20).padding(.top, 12)
+            SettingsSearchField(text: $query, focused: $searchFocused).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8)   // the settings scroll under this gap, not against the field
             Form {
                 if !query.trimmingCharacters(in: .whitespaces).isEmpty { searchResults }
                 else {

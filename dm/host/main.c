@@ -118,8 +118,22 @@ static void pad_overlay_add(char *ov, size_t cap, const char *dir) {
 }
 // DM_PAD_LAYOUT=auto before the front end runs: the Mac front end (front_mac.m) overrides this with the connected pad's layout, -1 where it has no controllers to ask (iOS)
 __attribute__((weak)) int dm_pad_detect_layout(void) { return -1; }
+// Played with the keyboard and mouse (the Mac front end, front_mac.m): the game's button pictures show the keys of the player's map. The front end writes a romfs folder with the archive of
+// button textures and the font for those keys (kbd_icons.h) and returns 1 with its path; the rom mount serves it as it does a mod (DM_MODS, last, so a mod of the player's wins), without
+// counting it as one (DM_MODS_QUIET, hle_fs.c). 0: no (the pad's own icons, or the Switch's)
+__attribute__((weak)) int dm_kbd_icons(char *dir, size_t n) { (void)dir; (void)n; return 0; }
+static int kbd_icons_env(void) {
+    char dir[PATH_MAX];
+    if (!dm_kbd_icons(dir, sizeof dir)) return 0;
+    const char *cur = getenv("DM_MODS"); char list[4096];
+    snprintf(list, sizeof list, "%s%s%s", cur && *cur ? cur : "", cur && *cur ? ":" : "", dir);
+    setenv("DM_MODS", list, 1); setenv("DM_MODS_QUIET", dir, 1);
+    fprintf(stderr, "button pictures: the keys of the keyboard and mouse map (%s)\n", dir);
+    return 1;
+}
 static void pad_layout_env(void) {
     if (dm_pad_layout_setting() == DM_PAD_LAYOUT_AUTO && dm_pad_auto_layout < 0) dm_pad_auto_layout = dm_pad_detect_layout();
+    if (kbd_icons_env()) return;
     int layout = dm_pad_face_layout();
     if (layout == DM_PAD_LAYOUT_SWITCH) return;
     const char *lname = layout == DM_PAD_LAYOUT_PLAYSTATION ? "playstation" : "xbox", *cur = getenv("DM_ROMFS_OVERLAY"), *fd = getenv("DM_FONT_DIR"), *root = getenv("DM_ROOT");

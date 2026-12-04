@@ -74,7 +74,9 @@ static void keys_env_file(NSString *text) {
 // Keeps the map for the next start: as the launcher's choice (every action as NAME=#code or NAME=NONE, as KeyMap.text writes it; none when it is the default), and in the env file that fixes it
 static void keys_save(int is_default) {
     NSMutableArray *parts = [NSMutableArray array];
-    for (int act = 0; act < KA_COUNT; act++) {
+    for (int i = 0; k_act_at(i) >= 0; i++) {
+        int act = k_act_at(i);
+        if (!k_act_shown(act)) continue;
         int code = keys_of(act);
         [parts addObject:code < 0 ? [NSString stringWithFormat:@"%s=NONE", k_act_names[act]] : [NSString stringWithFormat:@"%s=#%d", k_act_names[act], code]];
     }
@@ -83,6 +85,7 @@ static void keys_save(int is_default) {
     else [NSUserDefaults.standardUserDefaults setObject:text forKey:@"keys.map"];
     [NSUserDefaults.standardUserDefaults synchronize];
     keys_env_file(text);
+    kbd_icons_refresh();   // the button pictures' folder for the new keys (front_mac.m)
 }
 // Gives the action the key, its only one; a key another action has is refused (nil when it was given, else the warning for the action)
 static NSString *keys_assign(int act, int code) {
@@ -110,9 +113,11 @@ static NSString *keys_assign(int act, int code) {
 - (instancetype)init {
     if (!(self = [super init])) return nil;
     _capturing = -1; _warnAct = -1;
-    NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 580, 640) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
+    NSPanel *w = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 580, 640) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
                                                 backing:NSBackingStoreBuffered defer:NO];
     w.title = @"Keyboard Map"; w.releasedWhenClosed = NO; w.delegate = self; w.minSize = NSMakeSize(540, 360);
+    w.floatingPanel = YES; w.hidesOnDeactivate = NO;   // above the game window, resized or not, until it is closed
+    w.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorMoveToActiveSpace;   // over the fullscreen game too, and never a fullscreen space of its own
     NSScrollView *sv = [[NSScrollView alloc] init];
     sv.hasVerticalScroller = YES; sv.drawsBackground = NO; sv.translatesAutoresizingMaskIntoConstraints = NO;
     DmKeysFlipped *doc = [[DmKeysFlipped alloc] init]; _doc = doc;
@@ -120,11 +125,13 @@ static NSString *keys_assign(int act, int code) {
     doc.translatesAutoresizingMaskIntoConstraints = NO;
     [doc.widthAnchor constraintEqualToAnchor:sv.contentView.widthAnchor].active = YES;
     NSButton *reset = [NSButton buttonWithTitle:@"Reset keys" target:self action:@selector(reset:)];
-    NSString *text = @"One key for each action. Keys are positions on the keyboard, shown as your layout prints them, so the map holds on QWERTY, AZERTY and the others. With a gamepad the keyboard is not read. Changes apply at once and are kept for the next start.";
-    if (keys_launch_pinned()) text = [text stringByAppendingString:@" DM_KBD_MAP is set by the way the game was launched, so changes last until the game ends."];
-    NSTextField *note = [NSTextField wrappingLabelWithString:text];
-    note.font = [NSFont systemFontOfSize:11]; note.textColor = NSColor.secondaryLabelColor;
-    NSStackView *bottom = [NSStackView stackViewWithViews:@[reset, note]];
+    NSMutableArray *bottomViews = [NSMutableArray arrayWithObject:reset];
+    if (keys_launch_pinned()) {   // the only note left: a change cannot be kept when the launch environment fixes the map
+        NSTextField *note = [NSTextField wrappingLabelWithString:@"DM_KBD_MAP is set by the way the game was launched, so changes last until the game ends."];
+        note.font = [NSFont systemFontOfSize:11]; note.textColor = NSColor.secondaryLabelColor;
+        [bottomViews addObject:note];
+    }
+    NSStackView *bottom = [NSStackView stackViewWithViews:bottomViews];
     bottom.orientation = NSUserInterfaceLayoutOrientationHorizontal; bottom.alignment = NSLayoutAttributeCenterY; bottom.spacing = 12;
     bottom.edgeInsets = NSEdgeInsetsMake(8, 20, 20, 20); bottom.translatesAutoresizingMaskIntoConstraints = NO;
     NSView *content = [[NSView alloc] init];
@@ -148,6 +155,7 @@ static NSString *keys_assign(int act, int code) {
     NSGridView *grid = [NSGridView gridViewWithNumberOfColumns:5 rows:0];   // one column each for the name, the key, Clear, Mouse and the button: they line up down the window
     grid.translatesAutoresizingMaskIntoConstraints = NO; grid.rowSpacing = 8; grid.columnSpacing = 8;
     for (int act = 0; act < KA_COUNT; act++) {
+        if (!k_act_shown(act)) continue;
         int code = keys_of(act);
         NSTextField *title = [NSTextField labelWithString:[NSString stringWithUTF8String:k_act_titles[act]]];
         NSStackView *name = [NSStackView stackViewWithViews:@[title]];

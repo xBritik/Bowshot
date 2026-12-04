@@ -3457,14 +3457,14 @@ def mac_host(py, repo, work, env, logs, g):
 
 
 def mac_pad_overlays(py, repo, work, game, env, logs, g):
-    """The PlayStation and Xbox RomFS overlays (scripts/oot_pad_overlay.py) into <id>_build/overlay_{playstation,xbox}, from the player's own RomFS, when the profile has the controller diagrams
+    """The PlayStation, Xbox and keyboard RomFS overlays (scripts/oot_pad_overlay.py) into <id>_build/overlay_{playstation,xbox,keyboard,keyboard_azerty}, from the player's own RomFS, when the profile has the controller diagrams
     (controller_dualsense.png, controller_xbox.png). Made again when the generator, the diagrams or the RomFS change. Returns the folders ((): the profile has none)"""
     ps_png, xb_png = g.dir / 'controller_dualsense.png', g.dir / 'controller_xbox.png'
     gen = repo / 'scripts/oot_pad_overlay.py'
     if not (ps_png.is_file() and xb_png.is_file() and gen.is_file()): return ()
     PROG.set(step='controller layout overlays')
     kf = work / 'pad_overlay.key'
-    ovs = (work / 'overlay_playstation', work / 'overlay_xbox')
+    ovs = (work / 'overlay_playstation', work / 'overlay_xbox', work / 'overlay_keys')
     src = rfs.source(game)   # an image is one file: its size and time stand for it, a folder is read as a tree
     key = fingerprint(('files', [gen, repo / 'dm/tools/oot_pad_overlay.m', ps_png, xb_png]), ('tree', src) if src.is_dir() else (src.name, src.stat().st_size, src.stat().st_mtime_ns))
     if not (all(d.is_dir() for d in ovs) and reused(kf, key) is not None):
@@ -3714,7 +3714,7 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx, 
                    ('--control-nacp', next((p for p in (control, game / 'control.nacp') if p and Path(p).is_file()), None))):
         if v: cmd += [opt, v]
     for n, r in (programs or {}).items(): cmd += ['--program', f'{n}\t{r["patched"]}\t{r["romfs"]}\t{r["msl"]}\t{r["tables"]}\t{r["html"]}']
-    for ov in (work / 'overlay_playstation', work / 'overlay_xbox', work / 'overlay_amiibo', work / 'overlay_mods'):   # mac_pad_overlays, mac_amiibo_overlay, mac_mods_rstb
+    for ov in (work / 'overlay_playstation', work / 'overlay_xbox', work / 'overlay_keys', work / 'overlay_amiibo', work / 'overlay_mods'):   # mac_pad_overlays, mac_amiibo_overlay, mac_mods_rstb
         if ov.is_dir(): cmd += ['--overlay', ov]
     if (game / 'html').is_dir(): cmd += ['--html', game / 'html']
     unchanged = False

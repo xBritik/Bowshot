@@ -59,24 +59,28 @@ With **Play with** set to **Keyboard and mouse** (a gamepad is played otherwise)
 
 | Action | Key |
 |---|---|
-| Left stick | **W A S D** |
+| Left stick | **W A S D** (Z Q S D on an AZERTY keyboard) |
+| Right stick (camera) | the mouse, or **I J K L** |
 | D-pad | **arrow keys** |
-| Right stick (camera) | the mouse |
-| A, B | **Space**, right click |
-| X, Y | **E**, **Q** |
-| L, R | **F**, **R** |
-| ZL (Z-targeting), ZR | left click, middle click |
-| Right stick press (reset the camera) | **V** |
-| + and − | **Esc**, **Tab** |
-| Shake the controller | **C** |
+| Y (attack) | left click |
+| B | **R** |
+| A (actions, dash when held) | **Left Shift** |
+| X (jump) | **Space** |
+| ZL (Z-targeting) | right click |
+| ZR | **E** |
+| L, R | **Q**, **F** (the keys at the same places as A and F on an AZERTY keyboard: the key written Q here reads A there) |
+| Left stick press | **Left Control** |
+| Right stick press (reset the camera) | middle click |
+| + | **Esc** |
+| − | **Tab** |
 
-Everything is under the left hand and the three mouse buttons, since the right hand is on the mouse. The keyboard is read only in this mode: with a gamepad it does nothing. A key held when the mode turns on or off is released.
+In Ocarina of Time the game's button pictures (the controller screen's prompts, the ocarina and item prompts, the icons in the text) show these keys while the keys are the defaults above: **Shift**, **R**, **Space**, a mouse, **Q** (**A** on an AZERTY keyboard) and the others. A remapped key, or a keyboard layout where the key left of W reads neither Q nor A, keeps the Switch pictures; the pictures follow the mode and the keys at the start of the game, not a change in play. The left hand has the movement and the buttons, the right hand stays on the mouse (a trackpad has no middle click: give the camera reset a key). The keyboard is read only in this mode: with a gamepad it does nothing. A key held when the mode turns on or off is released.
 
 **Remap the keys in the launcher.** Under **Controls**, with **Play with** on **Keyboard and mouse**, click **Set key** (or **Change key**) beside an action and press the key (a Shift, Control or Option key, or the middle mouse button, works too), or give it a mouse button with the mouse icon. Each action has one key; a key another action already has is refused with a warning under the action, so take it off that one first. The cross removes a key and **Reset** goes back to the defaults. The choice applies at Play, and the list follows a change of the Mac's keyboard layout while the window is open. An env file that sets `DM_KBD_MAP` wins over the list.
 
 **Remap the keys in play.** **Controls, Keyboard Map…** (⌥⌘K) opens the same list in the game: **Change Key** and press the key, **Mouse** for a mouse button, the cross to remove one. A change applies at once and is kept, so the launcher shows it and the next start uses it; where an env file sets `DM_KBD_MAP`, the change is written into your `env.txt`, so that file does not undo it (a `DM_KBD_MAP` set by the way the game was launched is the exception: the change lasts until the game ends). The game pauses while the window is in front.
 
-**Remap the keys in a file.** `DM_KBD_MAP=` in `env.txt` takes `NAME=KEY` entries separated by commas, for example `DM_KBD_MAP=A=K,B=J,LUP=UP,LLEFT=LEFT,LDOWN=DOWN,LRIGHT=RIGHT` (the arrow keys move, J and K swap). The names are the buttons `A B X Y LS RS L R ZL ZR PLUS MINUS LEFT UP RIGHT DOWN`, the left stick `LUP LLEFT LDOWN LRIGHT`, the right stick `RUP RLEFT RDOWN RRIGHT` (not mapped by default) and `SHAKE`. A key is written by its position on a US keyboard: a letter, a digit, a punctuation key, `RETURN TAB SPACE ESC DELETE UP DOWN LEFT RIGHT`, `LSHIFT RSHIFT LCTRL RCTRL LOPTION ROPTION`, a mouse button (`MOUSE1` left, `MOUSE2` right, `MOUSE3` middle), or `#<virtual key code>`. `NONE` leaves an action without a key. The first entry for a name drops its default keys, more entries add keys, and a key you give leaves the name that had it. The log says which variable set a map and names any entry it could not read.
+**Remap the keys in a file.** `DM_KBD_MAP=` in `env.txt` takes `NAME=KEY` entries separated by commas, for example `DM_KBD_MAP=A=K,B=J,LUP=UP,LLEFT=LEFT,LDOWN=DOWN,LRIGHT=RIGHT` (the arrow keys move, J and K swap). The names are the buttons `A B X Y LS RS L R ZL ZR PLUS MINUS LEFT UP RIGHT DOWN`, the left stick `LUP LLEFT LDOWN LRIGHT`, the right stick `RUP RLEFT RDOWN RRIGHT` (I J K L by default) and `SHAKE` (not mapped, and the key lists do not offer it: the game does not read a shake). A key is written by its position on a US keyboard: a letter, a digit, a punctuation key, `RETURN TAB SPACE ESC DELETE UP DOWN LEFT RIGHT`, `LSHIFT RSHIFT LCTRL RCTRL LOPTION ROPTION`, a mouse button (`MOUSE1` left, `MOUSE2` right, `MOUSE3` middle), or `#<virtual key code>`. `NONE` leaves an action without a key. The first entry for a name drops its default keys, more entries add keys, and a key you give leaves the name that had it. The log says which variable set a map and names any entry it could not read.
 
 **Keyboard and mouse, or a gamepad.** Set **Play with** to **Keyboard and mouse** in the settings (or **Controls, Keyboard and Mouse**, ⌥⌘M, in play) to play with the keyboard and mouse; leave it on **Gamepad** to play with one, and the keyboard is then not read. In this mode the mouse is the right stick: the pointer is held and hidden in the game window, and moving the mouse turns the camera as long as it moves, as a stick pushed that far. **Mouse sensitivity** sets how far it turns, and **Invert mouse vertical** turns the up and down around. The mouse buttons are keys of the map (left click ZL, right click B, middle click ZR by default) and do not touch the screen. Turn it off with ⌥⌘M, or switch to another window, to get the pointer back.
 

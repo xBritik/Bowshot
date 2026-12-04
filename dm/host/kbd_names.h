@@ -24,8 +24,13 @@ static const char *const k_act_titles[KA_COUNT] = {
 };
 static const char *const k_act_roles[KA_COUNT] = {
     "Actions; Dash (Hold)", "Put Away", "Jump", "Attack", "", "Reset Camera (Press)", "Quick Select Items", "Quick Select Items", "Target", "Use Item", "Open Menu", "Open Map",
-    "Play Ocarina", "Equip Accessory", "Talk to Navi", "Equip Boots", "Move", "Move", "Move", "Move", "Rotate Camera", "Rotate Camera", "Rotate Camera", "Rotate Camera", "",
+    "Play Ocarina", "Equip Accessory", "Talk to Navi", "Equip Boots", "", "", "", "", "", "", "", "", "",
 };
+
+// The shake stays valid in DM_KBD_MAP but is not offered in the key window (the game does not read a shake)
+static inline int k_act_shown(int act) { return act != KA_SHAKE; }
+// The order of the key lists: the left stick, the camera, then the buttons
+static inline int k_act_at(int i) { return i < 8 ? KA_LUP + i : i < 24 ? i - 8 : -1; }
 
 static const struct { const char *name; unsigned short code; } k_key_names[] = {
     {"A", 0}, {"S", 1}, {"D", 2}, {"F", 3}, {"H", 4}, {"G", 5}, {"Z", 6}, {"X", 7}, {"C", 8}, {"V", 9}, {"B", 11}, {"Q", 12}, {"W", 13}, {"E", 14}, {"R", 15},
@@ -37,6 +42,6 @@ static const struct { const char *name; unsigned short code; } k_key_names[] = {
     {"MOUSE1", 256}, {"MOUSE2", 257}, {"MOUSE3", 258},
 };
 
-// The map in use while the game is played with the keyboard and mouse (DM_KBD_MAP rewrites it): everything is under the left hand and the three mouse buttons (left ZL,
-// the Z-targeting of Ocarina of Time; right B; middle ZR). With a gamepad the keyboard is not read.
-#define DM_KBD_DEFAULT "A=SPACE,B=MOUSE2,X=E,Y=Q,RS=V,L=F,R=R,ZL=MOUSE1,ZR=MOUSE3,PLUS=ESC,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,SHAKE=C"
+// The map in use while the game is played with the keyboard and mouse (DM_KBD_MAP rewrites it): the left hand moves and holds the buttons, the three mouse buttons are Y (attack), ZL (Z-targeting) and the camera reset, the arrow keys are the D-pad and I J K L turn the camera
+// with the mouse. With a gamepad the keyboard is not read.
+#define DM_KBD_DEFAULT "A=LSHIFT,B=R,X=SPACE,Y=MOUSE1,LS=LCTRL,RS=MOUSE3,L=Q,R=F,ZL=MOUSE2,ZR=E,PLUS=ESC,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,RUP=I,RLEFT=J,RDOWN=K,RRIGHT=L"

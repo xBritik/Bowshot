@@ -593,7 +593,156 @@ static const TexMeta *find_meta(const TexMeta *metas, int nm, const char *name) 
     exit(1);
 }
 
+
+// ---- Keyboard icons (--keys-library): the same textures drawn with the keys the game is played with. A label is text ("Shift", "R"), or @LMB / @RMB / @MMB for a mouse button.
+// OOT_DUMP_DIR=<dir> also writes each drawn image there as a PNG, to look at
+
+static void dump_png(const ImgBuf *img, const char *name) {
+    const char *dir = getenv("OOT_DUMP_DIR");
+    if (!dir || !*dir) return;
+    CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGDataProviderRef prov = CGDataProviderCreateWithData(NULL, img->rgba, (size_t)img->w * img->h * 4, NULL);
+    CGImageRef im = CGImageCreate(img->w, img->h, 8, 32, img->w * 4, cs, kCGBitmapByteOrderDefault | kCGImageAlphaLast, prov, NULL, false, kCGRenderingIntentDefault);
+    NSString *path = [[NSString stringWithUTF8String:dir] stringByAppendingPathComponent:[NSString stringWithFormat:@"%s.png", name]];
+    CGImageDestinationRef d = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], CFSTR("public.png"), 1, NULL);
+    CGImageDestinationAddImage(d, im, NULL); CGImageDestinationFinalize(d);
+    CFRelease(d); CGImageRelease(im); CGDataProviderRelease(prov); CGColorSpaceRelease(cs);
+}
+
+// A mouse seen from above: the body, the line under the buttons, and the button the label names filled
+static void draw_mouse_icon(CGContextRef ctx, CGFloat cx, CGFloat cy, CGFloat h, int button, CGFloat r, CGFloat g, CGFloat b) {
+    CGFloat w = h * 0.62, x0 = cx - w / 2, y0 = cy - h / 2, rad = w * 0.46, lw = h * 0.075;
+    CGContextSaveGState(ctx);
+    CGContextSetRGBStrokeColor(ctx, r, g, b, 1); CGContextSetRGBFillColor(ctx, r, g, b, 1); CGContextSetLineWidth(ctx, lw);
+    CGPathRef body = CGPathCreateWithRoundedRect(CGRectMake(x0, y0, w, h), rad, rad, NULL);
+    CGContextAddPath(ctx, body); CGContextStrokePath(ctx);
+    CGFloat split = y0 + h * 0.52;   // y grows upward in this context: the buttons are the upper part
+    CGContextMoveToPoint(ctx, x0, split); CGContextAddLineToPoint(ctx, x0 + w, split); CGContextStrokePath(ctx);
+    CGRect part = button == 0 ? CGRectMake(x0, split, w / 2, y0 + h - split) : button == 1 ? CGRectMake(cx, split, w / 2, y0 + h - split) : CGRectMake(cx - w * 0.09, split + (y0 + h - split) * 0.22, w * 0.18, (y0 + h - split) * 0.56);
+    CGContextSaveGState(ctx); CGContextAddPath(ctx, body); CGContextClip(ctx);
+    if (button == 2) { CGPathRef wheel = CGPathCreateWithRoundedRect(part, w * 0.09, w * 0.09, NULL); CGContextAddPath(ctx, wheel); CGContextFillPath(ctx); CGPathRelease(wheel); }
+    else CGContextFillRect(ctx, part);
+    CGContextRestoreGState(ctx);
+    CGPathRelease(body); CGContextRestoreGState(ctx);
+}
+
+// The label centred in a box of maxW by maxH at (cx, cy), its corners within rad of it when rad > 0 (the white of a round button): a mouse, or text shrunk until it fits
+static void draw_key_label(CGContextRef ctx, NSString *label, CGFloat cx, CGFloat cy, CGFloat maxW, CGFloat maxH, CGFloat rad, CGFloat r, CGFloat g, CGFloat b) {
+    if ([label hasPrefix:@"@"]) {
+        int btn = [label isEqualToString:@"@LMB"] ? 0 : [label isEqualToString:@"@RMB"] ? 1 : 2;
+        draw_mouse_icon(ctx, cx, cy, fmin(maxH, maxW / 0.62), btn, r, g, b);
+        return;
+    }
+    CGFloat size = maxH;
+    for (; size > 6; size -= 1.0) {
+        CTFontRef font = CTFontCreateWithName(CFSTR("DMSans-Bold"), size, NULL);   // DM Sans, bold, capitals; Arial Rounded where it is not installed
+        NSString *fam = (__bridge_transfer NSString *)CTFontCopyFamilyName(font);
+        if (![fam isEqualToString:@"DM Sans"]) { CFRelease(font); font = CTFontCreateWithName(CFSTR("ArialRoundedMTBold"), size, NULL); }
+        NSDictionary *attrs = @{(__bridge NSString *)kCTFontAttributeName: (__bridge id)font};
+        CFAttributedStringRef astr = CFAttributedStringCreate(NULL, (__bridge CFStringRef)label.uppercaseString, (__bridge CFDictionaryRef)attrs);
+        CTLineRef line = CTLineCreateWithAttributedString(astr);
+        CGRect bb = CTLineGetBoundsWithOptions(line, kCTLineBoundsUseGlyphPathBounds);
+        BOOL fits = bb.size.width <= maxW && bb.size.height <= maxH && (rad <= 0 || hypot(bb.size.width, bb.size.height) / 2 <= rad);
+        if (fits || size <= 7) {
+            CGContextSaveGState(ctx);
+            CGContextSetRGBFillColor(ctx, r, g, b, 1);
+            CGContextSetTextMatrix(ctx, CGAffineTransformIdentity);
+            CGContextSetTextPosition(ctx, cx - CGRectGetMidX(bb), cy - CGRectGetMidY(bb));
+            CTLineDraw(line, ctx);
+            CGContextRestoreGState(ctx);
+        }
+        CFRelease(line); CFRelease(astr); CFRelease(font);
+        if (fits || size <= 7) break;
+    }
+}
+
+// The silhouette of a game button (its alpha, kept) filled white with the label in black; the texture's own edges stay the game's
+static ImgBuf render_key_on_mask(const ImgBuf *mask, NSString *label) {
+    uint32_t w = mask->w, h = mask->h;
+    uint8_t *buf = calloc((size_t)w * h, 4);
+    CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef ctx = CGBitmapContextCreate(buf, w, h, 8, w * 4, cs, kCGBitmapByteOrderDefault | kCGImageAlphaPremultipliedLast);
+    CGContextSetRGBFillColor(ctx, 1, 1, 1, 1);
+    CGContextFillRect(ctx, CGRectMake(0, 0, w, h));
+    draw_key_label(ctx, label, w * 0.5, h * 0.5, w * 0.70, h * 0.50, w * 0.40, 0, 0, 0);
+    for (size_t i = 0; i < (size_t)w * h; i++) {
+        uint8_t a = mask->rgba[i * 4 + 3];
+        if (a == 0) { buf[i * 4] = buf[i * 4 + 1] = buf[i * 4 + 2] = 255; buf[i * 4 + 3] = 0; }
+        else { uint8_t gv = buf[i * 4]; buf[i * 4] = buf[i * 4 + 1] = buf[i * 4 + 2] = gv; buf[i * 4 + 3] = a; }
+    }
+    CGContextRelease(ctx); CGColorSpaceRelease(cs);
+    return img_alloc(w, h, buf);
+}
+
+// A 64 x 64 white mark on nothing (the game tints it): a keycap with the label cut out of it, as the pads' symbols are drawn
+static ImgBuf render_key_white(NSString *label) {
+    uint32_t w = 64, h = 64;
+    uint8_t *buf = calloc((size_t)w * h, 4);
+    CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef ctx = CGBitmapContextCreate(buf, w, h, 8, w * 4, cs, kCGBitmapByteOrderDefault | kCGImageAlphaPremultipliedLast);
+    draw_key_label(ctx, label, 32.0, 32.0, 54.0, 38.0, 0, 1, 1, 1);
+    unpremult_white_or_rgb(buf, (size_t)w * h, YES);
+    CGContextRelease(ctx); CGColorSpaceRelease(cs);
+    return img_alloc(w, h, buf);
+}
+
+
+// oot_pad_overlay --keys-library <common.bntx> <list.tsv> <labels.tsv> <out tex.lib>: every key label drawn into every texture that names a button, as the swizzled bytes that texture holds
+// (what the host splices into a copy of the archive for the keys of the player's map, dm/host/kbd_icons.h). labels.tsv: <the key's name in the host>\t<the text or @mark drawn>.
+// tex.lib: for each label in the file's order, each texture of KEYS_TEX in this order, its `sz` bytes
+static const char *const KEYS_TEX[11] = {"KeyTexFontA_00", "KeyTexFontB_00", "KeyTexFontX_00", "KeyTexFontY_00", "ActionGuidePlus_00",
+                                         "OcarinaButtonA_00", "OcarinaButtonB_00", "OcarinaButtonX_00", "OcarinaButtonY_00", "OcarinaButtonL_00", "OcarinaButtonR_00"};
+static int keys_library_main(int argc, char **argv) {
+    if (argc != 6) { fprintf(stderr, "usage: oot_pad_overlay --keys-library <common.bntx> <list.tsv> <labels.tsv> <out tex.lib>\n"); return 1; }
+    static TexMeta metas[256]; int nm = 0;
+    FILE *fp = fopen(argv[3], "r");
+    if (!fp) { fprintf(stderr, "[RED] oot_pad_overlay: cannot open %s\n", argv[3]); return 1; }
+    while (nm < 256 && fscanf(fp, "%63s %u %u %x %u %u %llu %u %u %u %u", metas[nm].name, &metas[nm].w, &metas[nm].h, &metas[nm].bfmt, &metas[nm].layout, &metas[nm].sz, &metas[nm].mip0,
+                              &metas[nm].s[0], &metas[nm].s[1], &metas[nm].s[2], &metas[nm].s[3]) == 11) nm++;
+    fclose(fp);
+    NSData *orig = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:argv[2]]];
+    NSString *labelText = [NSString stringWithContentsOfFile:[NSString stringWithUTF8String:argv[4]] encoding:NSUTF8StringEncoding error:nil];
+    if (!orig || !labelText) { fprintf(stderr, "[RED] oot_pad_overlay: cannot read the archive or %s\n", argv[4]); return 1; }
+    id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
+    if (!dev) { fprintf(stderr, "[RED] oot_pad_overlay: no Metal device\n"); return 1; }
+    id<MTLCommandQueue> q = [dev newCommandQueue];
+    NSString *msl = @"#include <metal_stdlib>\nusing namespace metal;\n"
+        "struct V { float4 p [[position]]; float2 uv; };\n"
+        "vertex V vs(uint id [[vertex_id]]) { float2 p = float2((id&1)?3:-1,(id&2)?-3:1); V o; o.p=float4(p,0,1); o.uv=float2((p.x+1)*0.5,(1-p.y)*0.5); return o; }\n"
+        "fragment float4 fs(V in [[stage_in]], texture2d<float> t [[texture(0)]]) { constexpr sampler s(filter::nearest); return t.sample(s, in.uv); }\n";
+    NSError *err = nil;
+    id<MTLLibrary> lib = [dev newLibraryWithSource:msl options:nil error:&err];
+    if (!lib) { fprintf(stderr, "[RED] oot_pad_overlay: Metal shader compile failed: %s\n", err.localizedDescription.UTF8String); return 1; }
+    ImgBuf masks[11] = {{0}}; const TexMeta *tm[11];
+    for (int i = 0; i < 11; i++) {
+        tm[i] = find_meta(metas, nm, KEYS_TEX[i]);
+        if (i >= 5) masks[i] = decode_bntx_tex(dev, q, lib, orig.bytes, tm[i]->mip0, tm[i]->w, tm[i]->h, (int)tm[i]->bfmt, (int)tm[i]->layout, tm[i]->s[0], tm[i]->s[1], tm[i]->s[2], tm[i]->s[3]);
+    }
+    FILE *out = fopen(argv[5], "wb");
+    if (!out) { fprintf(stderr, "[RED] oot_pad_overlay: cannot write %s\n", argv[5]); return 1; }
+    int n = 0;
+    for (NSString *line in [labelText componentsSeparatedByString:@"\n"]) {
+        NSArray *f = [line componentsSeparatedByString:@"\t"];
+        if (f.count < 2 || [f[0] length] == 0) continue;
+        NSString *text = f[1];
+        for (int i = 0; i < 11; i++) {
+            const TexMeta *m = tm[i];
+            ImgBuf img = i < 5 ? render_key_white(text) : render_key_on_mask(&masks[i], text);
+            if (getenv("OOT_DUMP_DIR")) dump_png(&img, [[NSString stringWithFormat:@"%d_%s", n, KEYS_TEX[i]] UTF8String]);
+            uint8_t *buf = calloc(1, (size_t)m->sz + 4096);
+            encode_img_into_bntx(&img, KEYS_TEX[i], buf, 0, m->w, m->h, (int)m->bfmt, (int)m->layout, i >= 5 && m->s[0] == 2 && m->s[1] == 2 && m->s[2] == 2);
+            fwrite(buf, 1, m->sz, out);
+            free(buf); free(img.rgba);
+        }
+        n++;
+    }
+    fclose(out);
+    printf("%d labels\n", n);
+    return 0;
+}
+
 int main(int argc, char **argv) { @autoreleasepool {
+    if (argc >= 2 && !strcmp(argv[1], "--keys-library")) return keys_library_main(argc, argv);
     if (argc != 7) {
         fprintf(stderr, "usage: oot_pad_overlay <common.bntx> <list.tsv> <dualsense.png> <xbox.png> <ps_out.bntx> <xb_out.bntx>\n");
         return 1;

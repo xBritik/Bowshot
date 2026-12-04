@@ -27,9 +27,9 @@ enum KeyTables {
         "A": "Actions; Dash (Hold)", "B": "Put Away", "X": "Jump", "Y": "Attack", "RS": "Reset Camera (Press)",
         "L": "Quick Select Items", "R": "Quick Select Items", "ZL": "Target", "ZR": "Use Item", "PLUS": "Open Menu", "MINUS": "Open Map",
         "LEFT": "Play Ocarina", "UP": "Equip Accessory", "RIGHT": "Talk to Navi", "DOWN": "Equip Boots",
-        "LUP": "Move", "LLEFT": "Move", "LDOWN": "Move", "LRIGHT": "Move",
-        "RUP": "Rotate Camera", "RLEFT": "Rotate Camera", "RDOWN": "Rotate Camera", "RRIGHT": "Rotate Camera",
-    ]
+            ]
+    // The shake stays valid in DM_KBD_MAP but is not offered (the game does not read a shake). The left stick and the camera come first in the list
+    static let shownActions = ["LUP", "LLEFT", "LDOWN", "LRIGHT", "RUP", "RLEFT", "RDOWN", "RRIGHT"] + actionNames.filter { !["LUP", "LLEFT", "LDOWN", "LRIGHT", "RUP", "RLEFT", "RDOWN", "RRIGHT", "SHAKE"].contains($0) }
     static let keyNames: [(String, Int)] = [
         ("A", 0), ("S", 1), ("D", 2), ("F", 3), ("H", 4), ("G", 5), ("Z", 6), ("X", 7), ("C", 8), ("V", 9), ("B", 11), ("Q", 12), ("W", 13), ("E", 14), ("R", 15),
         ("Y", 16), ("T", 17), ("1", 18), ("2", 19), ("3", 20), ("4", 21), ("6", 22), ("5", 23), ("=", 24), ("9", 25), ("7", 26), ("-", 27), ("8", 28), ("0", 29),
@@ -39,7 +39,7 @@ enum KeyTables {
         ("LEFT", 123), ("RIGHT", 124), ("DOWN", 125), ("UP", 126),
         ("MOUSE1", 256), ("MOUSE2", 257), ("MOUSE3", 258),
     ]
-    static let defaultKeys = "A=SPACE,B=MOUSE2,X=E,Y=Q,RS=V,L=F,R=R,ZL=MOUSE1,ZR=MOUSE3,PLUS=ESC,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,SHAKE=C"
+    static let defaultKeys = "A=LSHIFT,B=R,X=SPACE,Y=MOUSE1,LS=LCTRL,RS=MOUSE3,L=Q,R=F,ZL=MOUSE2,ZR=E,PLUS=ESC,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,RUP=I,RLEFT=J,RDOWN=K,RRIGHT=L"
     static let env = "DM_KBD_MAP"
     static let defaultsKey = "keys.map"
 
@@ -164,13 +164,6 @@ enum KeyLabel {
         return character(code) ?? KeyTables.keyNames.first { $0.1 == code }?.0 ?? "Key \(code)"
     }
 
-    /// The layout's name ("U.S.", "French") for the line under the list
-    static var layoutName: String {
-        guard let src = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
-              let raw = TISGetInputSourceProperty(src, kTISPropertyLocalizedName) else { return "" }
-        return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
-    }
-
     private static func character(_ code: Int) -> String? {
         var source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue()
         if source == nil || TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) == nil {
@@ -239,11 +232,9 @@ struct KeyMapRows: View {
             if !editable {
                 Text("\(KeyTables.env) is set in env.txt, which wins over this list.").font(.footnote).foregroundStyle(.secondary).rowTint(tint)
             }
-            ForEach(KeyTables.actionNames, id: \.self) { action in row(action, editable: editable) }
+            ForEach(KeyTables.shownActions, id: \.self) { action in row(action, editable: editable) }
             Button("Reset keys") { capture.stop(); store.reset() }
                 .disabled(!editable || store.isDefault).rowTint(tint)
-            Text("One key for each action. Keys are positions on the keyboard, shown as your layout prints them\(KeyLabel.layoutName.isEmpty ? "" : " (now \(KeyLabel.layoutName))"), so the map holds on QWERTY, AZERTY and the others. With a gamepad the keyboard is not read. Changes apply when you press Play.")
-                .font(.footnote).foregroundStyle(.secondary).rowTint(tint)
         }
         .id(layoutChanged)
         .onReceive(NotificationCenter.default.publisher(for: NSTextInputContext.keyboardSelectionDidChangeNotification)) { _ in layoutChanged += 1 }

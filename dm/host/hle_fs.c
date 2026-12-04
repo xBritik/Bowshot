@@ -216,7 +216,10 @@ static const char *rom_overlay_env(void) {
             LOG("fs mod %d: %s: %d files%s, %d bigger than the originals, %d size table entries raised, %d from its own table%s%s%s%s", i + 1, r, st[i].files, st[i].shadowed ? " (some under a mod above)" : "", st[i].bigger, st[i].raised, st[i].added,
                 st[i].untracked ? " [RED] some bigger files have no size table room" : "", st[i].own_table ? ", its own size table not served" : "", st[i].dropped ? " [RED] not served" : "", st[i].no_table && st[i].bigger ? " (no size table in this app)" : "");
         free(all);
-        { int served = 0; for (int j = 0; j < i && j < MODS_MAX; j++) served += st[j].files > 0 && !st[j].dropped; atomic_store(&g_mods_served, served); }
+        { int served = 0; const char *quiet = getenv("DM_MODS_QUIET");   // the host's own folder (kbd_icons.h) is no mod of the player's: it holds nothing back at the start
+          char *all2 = strdup(mods), *save2 = NULL; int j = 0;
+          for (char *r = all2 ? strtok_r(all2, ":", &save2) : NULL; r && j < MODS_MAX; r = strtok_r(NULL, ":", &save2), j++) served += st[j].files > 0 && !st[j].dropped && !(quiet && !strcmp(r, quiet));
+          free(all2); atomic_store(&g_mods_served, served); }
         LOG("fs rom overlay with %d mod%s: %s", n, n == 1 ? "" : "s", list);
     }
     pthread_mutex_unlock(&lock);

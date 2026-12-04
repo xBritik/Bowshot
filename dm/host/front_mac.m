@@ -48,7 +48,7 @@ static void merge_rumble_to(void (*sink)(const dm_haptic_state *));
 static CAMetalLayer *g_layer;
 static uint64_t g_btn;
 static int g_w, g_a, g_s, g_d;
-static int g_rl, g_ru, g_rr, g_rd;   // arrow keys pressed with Shift held: the right stick (each goes back up as it went down, whatever Shift does meanwhile)
+static int g_rl, g_ru, g_rr, g_rd;   // the camera keys (I J K L) held: the right stick
 static int g_input_on = 1;   // main thread: the game window is key, so its keyboard, mouse and controllers reach the game (input_release / input_resume)
 
 void *front_metal_layer(void) { return (__bridge void *)g_layer; }
@@ -435,8 +435,46 @@ static void keymap_load(void) {
     if (env && *env) { keymap_apply(env, "DM_KBD_MAP"); LOG("front end: DM_KBD_MAP sets the keyboard and mouse map, %d keys", g_keymap_n); }
 }
 
+static void kbd_icons_refresh(void);   // below: the button pictures follow a change of the map
 #include "front_mac_keys.h"   // the in-game window that remaps the keys (Controls > Keyboard Map)
-static int key_apply(unsigned short c, int down, int shift);
+#include "kbd_icons.h"
+static char g_ki_lib[1024], g_ki_dir[1024];   // the library and the folder, once the game started with them
+// The labels of the keys of the map now in use, one per button of the library (read on the main thread: the layout calls need it); NULL for a button without a key
+static void ki_labels(char *out[KI_ACTS]) {
+    static const int acts[KI_ACTS] = {0, 1, 2, 3, 6, 7, 8, 9, 10, 11};   // A B X Y L R ZL ZR PLUS MINUS
+    for (int i = 0; i < KI_ACTS; i++) { int c = keys_of(acts[i]); out[i] = c < 0 ? NULL : strdup(keys_label(c).UTF8String); }
+}
+static int ki_build(const char *lib, const char *dir, char *lab[KI_ACTS]) {
+    const char *rstb = getenv("DM_MODS_RSTB"), *l[KI_ACTS]; char why[256] = "";
+    for (int i = 0; i < KI_ACTS; i++) l[i] = lab[i];
+    if (!kbd_icons_build(lib, dir, l, rstb && *rstb, why, sizeof why)) { fprintf(stderr, "button pictures: not made (%s)\n", why); return 0; }
+    return 1;
+}
+// main.c kbd_icons_env: the romfs folder with the button pictures for the keys of the map the game starts with (kbd_icons.h), made in the player's folder. 1 and its path: it is there
+int dm_kbd_icons(char *dir, size_t n) {
+    const char *mc = getenv("DM_MOUSE_CAMERA"), *fd = getenv("DM_FONT_DIR"), *root = getenv("DM_ROOT"), *work = getenv("DM_MODS_WORK");
+    if (!mc || atoi(mc) != 1 || !fd || !*fd || !((root && *root) || (work && *work))) return 0;
+    char lib[1024]; snprintf(lib, sizeof lib, "%s", fd); char *sl = strrchr(lib, '/'); if (!sl) return 0;
+    snprintf(sl, sizeof lib - (size_t)(sl - lib), "/overlay_keys");   // the app's dm/overlay_keys, beside dm/font
+    struct stat sb; if (stat(lib, &sb) || !S_ISDIR(sb.st_mode)) return 0;
+    snprintf(dir, n, "%s/keys_romfs", work && *work ? work : root);
+    keymap_load();
+    snprintf(g_ki_lib, sizeof g_ki_lib, "%s", lib); snprintf(g_ki_dir, sizeof g_ki_dir, "%s", dir);
+    char *lab[KI_ACTS]; ki_labels(lab);
+    int ok = ki_build(g_ki_lib, g_ki_dir, lab);
+    for (int i = 0; i < KI_ACTS; i++) free(lab[i]);
+    return ok;
+}
+// The map changed in the key window: the folder is made again for the new keys, off the main thread. A game already running keeps the pictures it loaded; one it reads again
+// (a scene that loads the archive or the font) or the next start has the new ones. The files are replaced, never written in place, so a read in progress finishes on the old ones
+static void kbd_icons_refresh(void) {
+    if (!g_ki_dir[0]) return;
+    static dispatch_queue_t q; static dispatch_once_t once; dispatch_once(&once, ^{ q = dispatch_queue_create("dm.kbd_icons", DISPATCH_QUEUE_SERIAL); });
+    char *l = strdup(g_ki_lib), *d = strdup(g_ki_dir);
+    struct { char *v[KI_ACTS]; } *lab = malloc(sizeof *lab); ki_labels(lab->v);
+    dispatch_async(q, ^{ ki_build(l, d, lab->v); for (int i = 0; i < KI_ACTS; i++) free(lab->v[i]); free(lab); free(l); free(d); });
+}
+static int key_apply(unsigned short c, int down);
 static unsigned g_mbtn_down;   // mouse buttons held (bit per button)
 // Freeze and hide the pointer while the mouse camera is on, the game takes the input and its window is key; give it back otherwise. Movement still arrives as deltas
 static void mouse_cam_sync(void) {
@@ -472,17 +510,13 @@ static int fn_shortcut(NSEvent *e) {
 static ctrl_prompt g_cp; static int g_cp_confirm, g_cp_cancel;   // the controller applet's prompt (front_ctrl_support) and a key pressed in it since its last step
 static int cp_poll(void);
 // A key or a mouse button (code KBD_MOUSE_CODE + button) goes down or up: the map's actions for it. Returns whether the map has it; the caller pushes
-static int key_apply(unsigned short c, int down, int shift) {
+static int key_apply(unsigned short c, int down) {
     uint64_t m = 0; int taken = 0;
     if (!g_mcam_held) return 0;   // with a gamepad the keyboard is not read
     for (int i = 0; i < g_keymap_n; i++) {
         if (g_keymap[i].code != c) continue;
         int act = g_keymap[i].act; taken = 1;
         if (act >= KA_LUP && act <= KA_LRIGHT) { int *p = act == KA_LUP ? &g_w : act == KA_LLEFT ? &g_a : act == KA_LDOWN ? &g_s : &g_d; *p = down; continue; }
-        // A D-pad key pressed with Shift held is the right stick until it is released; without Shift, the D-pad. The keyboard had no right stick: a 3D game's camera
-        // could be turned only with a controller (Donkey Kong Bananza)
-        int *rs = act == 12 ? &g_rl : act == 13 ? &g_ru : act == 14 ? &g_rr : act == 15 ? &g_rd : NULL;
-        if (rs && (down ? shift : *rs)) { *rs = down; continue; }
         if (act >= KA_RUP && act <= KA_RRIGHT) { *(act == KA_RUP ? &g_ru : act == KA_RLEFT ? &g_rl : act == KA_RDOWN ? &g_rd : &g_rr) = down; continue; }
         m |= act == KA_SHAKE ? DM_BTN_SHAKE : 1ull << act;   // Space: shaken while held
     }
@@ -496,7 +530,7 @@ static void on_key(NSEvent *e, int down) {
         if (down && g_cp.phase == CP_OPEN) { if (c == 53 || c == 40) g_cp_cancel = 1; else if (c == 36 || c == 38) g_cp_confirm = 1; cp_poll(); }
         return;
     }
-    int taken = key_apply(c, down, (e.modifierFlags & NSEventModifierFlagShift) != 0);
+    int taken = key_apply(c, down);
     if (down && taken) cursor_hide_for_input();   // a key the game takes
     push();
 }
@@ -510,13 +544,13 @@ static void on_modifier(NSEvent *e) {
         case 58: down = (f & NX_DEVICELALTKEYMASK) != 0; break;     case 61: down = (f & NX_DEVICERALTKEYMASK) != 0; break;
         default: return;
     }
-    if (key_apply((unsigned short)code, down, 0)) push();
+    if (key_apply((unsigned short)code, down)) push();
 }
 // Mouse buttons, while the mouse camera holds the pointer: the map's (by default the left button is ZL, the Z-targeting of Ocarina of Time, the right button B and the middle one ZR)
 static void mouse_button(int button, int down) {
     if (button < 0 || button > 2 || !g_mcam_held || !g_input_on) return;
     if (down) g_mbtn_down |= 1u << button; else g_mbtn_down &= ~(1u << button);
-    key_apply((unsigned short)(KBD_MOUSE_CODE + button), down, 0); push();
+    key_apply((unsigned short)(KBD_MOUSE_CODE + button), down); push();
 }
 
 // Physical controllers (GameController) go to dm_pad_set_player, mapped as the iPhone's (DmGamepad.m read_pad, same layout); player 1's is ORed with the keyboard, a stick takes
