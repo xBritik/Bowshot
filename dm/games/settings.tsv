@@ -31,8 +31,8 @@ DM_PICTURE_FIT	choice	fit=Fit,fill=Fill	fit	platform:ios	Game	Picture	Fill crops
 DM_ROTATION	choice	auto=Automatic,landscape=Landscape,portrait=Portrait	auto	platform:ios	Game	Rotation
 DM_SHOW_FPS	toggle	-	build:DM_SHOW_FPS	platform:ios	Game	Frame-rate counter
 DM_TOUCH_HAPTICS	toggle	-	1	platform:ios	Controls	Touch feedback
-DM_MOUSE_CAMERA	choice	0=Gamepad,1=Keyboard and mouse	0	platform:mac	Controls	Play with	Gamepad: the game shows the Switch's button pictures. Keyboard and mouse: the game shows the keys of the map under Advanced settings, the mouse turns the camera (the right stick), and the pointer is hidden and held in the game window (Esc gives it back). The Controls menu (⌥⌘M) switches in play. The left button is ZL (Z-targeting) and the right button B, and neither touches the screen.	level=basic
-DM_MOUSE_SENS	range	0.25:3:0.25	1.75	platform:mac	Controls	Mouse sensitivity		level=basic;needs=DM_MOUSE_CAMERA=1
+DM_MOUSE_CAMERA	choice	0=Gamepad,1=Keyboard and mouse	0	platform:mac	Controls	Play with	Gamepad: the game shows the Switch's button pictures. Keyboard and mouse: the game shows the keys of the map under Advanced settings, the mouse turns the camera (the right stick), and the pointer is hidden and held in the game window (Esc gives it and the keyboard back). The Controls menu (⌥⌘M) switches in play. The left button is ZL (Z-targeting) and the right button B, and neither touches the screen.	level=basic
+DM_MOUSE_SENS	range	0.1:1.5:0.05	1	platform:mac	Controls	Mouse sensitivity		level=basic;needs=DM_MOUSE_CAMERA=1
 DM_MOUSE_INVERT_Y	toggle	-	0	platform:mac	Controls	Invert mouse vertical	Moving the mouse up turns the camera down.	level=basic;needs=DM_MOUSE_CAMERA=1
 DM_RUMBLE	toggle	-	1	always	Controls	Game rumble		level=basic;needs=DM_MOUSE_CAMERA=0
 DM_RUMBLE_GAIN	range	0:3:0.1	1.0	always	Controls	Rumble strength		needs=DM_RUMBLE=1

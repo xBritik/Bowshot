@@ -158,11 +158,11 @@ Off by default: each controller is a player as soon as it connects, in the order
 
 ### Play with
 
-**Gamepad** by default (Mac): the game shows the Switch's button pictures, and the gamepad settings (Game rumble, Controller layout) are shown. **Keyboard and mouse** shows the keys of the map below in the game's button pictures, and the mouse is the right stick, the camera in most games (the pointer is hidden and held in the game window, and its movement turns the camera). ⌥⌘M (Controls menu) switches in play, and the pointer comes back when the game window loses focus or when you press **Esc** (reserved for it; to reach the menu bar or another window: click in the game window, or press Esc again, and it is taken again). The left button is ZL (Z-targeting) and the right button B while it is on, and neither touches the screen. The settings of the other way are hidden. In an `env.txt`: `DM_MOUSE_CAMERA=1`.
+**Gamepad** by default (Mac): the game shows the Switch's button pictures, and the gamepad settings (Game rumble, Controller layout) are shown. **Keyboard and mouse** shows the keys of the map below in the game's button pictures, and the mouse is the right stick, the camera in most games (the pointer is hidden and held in the game window, and its movement turns the camera). The pointer comes back when the game window loses focus or when you press **Esc** (reserved for it), which gives back the keyboard too, to reach the menu bar, another window or a screenshot shortcut: click in the game window, or press Esc again, and they are taken again. The left button is ZL (Z-targeting) and the right button B while it is on, and neither touches the screen. The settings of the other way are hidden. In an `env.txt`: `DM_MOUSE_CAMERA=1`.
 
 ### Mouse sensitivity
 
-How far the camera turns for a movement of the mouse, 175 % by default (shown while Play with is Keyboard and mouse).
+How far the camera turns for a movement of the mouse, 100 % by default, from 10 % to 150 % (100 % turns as far as 225 % did in earlier builds; shown while Play with is Keyboard and mouse).
 
 ### Invert mouse vertical
 
