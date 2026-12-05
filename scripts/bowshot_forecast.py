@@ -13,13 +13,14 @@ ROOT = Path(__file__).resolve().parents[1]
 LIB = re.compile(r'b-([0-9a-f]{12})(\.img)?')   # a finished shader library: the folder b-<chain> or the one file b-<chain>.img (not .part, not .key)
 
 
-# Times are what recorded builds took on an Apple M3 Pro with 18 GB (docs/builds/steps.tsv: the cold builds 0.1.1 and 0.1.2-beta-6 and the warm 0.1.3): an estimate that another Mac scales.
+# Times are what builds take on an Apple M3 Pro with 18 GB: about 1 h 30 cold (shaders and pipelines made) and about 20 minutes warm (both reused), as the owner timed them with 0.2.0. The split between steps is approximate
+# (the earlier recorded builds in docs/builds/steps.tsv predate the prewarm of the pipelines' lists and the engine of 0.2.0): an estimate that another Mac scales.
 # They are told once, on the "total" line the builder shows beside the clock, not on each row
 EXTRACT_S = 60            # the check of the extracted game files
 SHADERS_KEPT_S = 6 * 60   # shaders kept: nothing to compile, or the split and the cache when a Bowshot tool changed
-SHADERS_S = 40 * 60       # shader split about 3 min and the Metal libraries about 34 min
-PIPELINES_S = 30 * 60     # pipeline archive about 25 min and prewarm about 2.5 min (3 min together when nothing changed)
-PIPELINES_KEPT_S = 3 * 60
+SHADERS_S = 40 * 60       # shader split and the Metal libraries
+PIPELINES_S = 46 * 60     # pipeline archive and prewarm when their inputs changed (cold total 1 h 30)
+PIPELINES_KEPT_S = 16 * 60  # the prewarm alone when nothing changed (warm total 20 min; beta-11's took about 15 min)
 APP_S = 3 * 60            # the Mac app, 1 to 2.5 min
 
 
