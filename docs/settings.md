@@ -120,14 +120,13 @@ iPhone and iPad. **Automatic**, the default, turns with the device as before: la
 
 Shows the frames per second at the top left.
 
+**Microphone (Mac).** Apps that support microphone input have this switch off by default. Turn it on and press Play to grant macOS access. The first enabled launch can ask even if the settings window is hidden. Choose an input device while the switch is on. Microphone gain is under Advanced settings.
+
+**Mic Sensitivity (Mac, greyed out until Microphone is on).** Ocarina of Time starts a note only when the microphone reaches a fixed level, and a Mac's built-in microphone leaves quiet humming under it. This slider (0 to 100 %, 60 % by default) raises quiet humming and whistling that stand out from the room's background so the game hears them as a note, by up to 40 dB across the slider. Higher hears quieter notes from farther away, but also more of the room and the game's own sound; 0 % gives the game the microphone as it is. Anything that is not clearly a voice, and anything loud, passes untouched, and nothing is turned down. Microphone gain still applies after it.
+
 ## Controls
 
 **Amiibo (Mac).** A game whose profile lists its amiibo (`amiibo.tsv`, for now Ocarina of Time) has an **Amiibo** menu in the menu bar while it runs. Turn on **System, Options, Use amiibo** in the game once (without it the game never starts a scan), pick a figure, then use amiibo in the game as usual (Ocarina of Time: Items, the amiibo icon, ZR): the game finds the figure the next time it scans, so it changes while you play. **None** takes the amiibo away. The figure's ID goes into `amiibo.txt` in the game's folder under `~/Library/Application Support/nxnative/<title ID>`, which `DM_AMIIBO` names. No amiibo file or key is read: the game sees the figure's ID, an owner and a nickname, and the application area it creates, which the host keeps in an `amiibo` folder beside the save.
-
-**Microphone (Mac).** Apps that support microphone input have this switch off by default. Turn it on and press Play to grant macOS access. The first enabled launch can ask even if the settings window is hidden. Choose an input device while the switch is on. Microphone gain is under Advanced settings.
-
-**Mic Sensitivity (Mac, while Microphone is on).** Ocarina of Time starts a note only when the microphone reaches a fixed level, and a Mac's built-in microphone leaves quiet humming under it. This slider (0 to 100 %, 60 % by default) raises quiet humming and whistling that stand out from the room's background so the game hears them as a note, by up to 40 dB across the slider. Higher hears quieter notes from farther away, but also more of the room and the game's own sound; 0 % gives the game the microphone as it is. Anything that is not clearly a voice, and anything loud, passes untouched, and nothing is turned down. Microphone gain still applies after it.
-
 
 ### Touch feedback
 
@@ -156,6 +155,22 @@ Off by default: each controller is a player as soon as it connects, in the order
 ### Switch 2 controllers
 
 **Off** by default. On, the game takes Joy-Con 2 and Pro Controller 2 over Bluetooth: hold the small Sync button on one during the game, until its player lights sweep, to pair it. On the Mac it pairs with this Mac, and after that a press of any of its buttons connects it ([Switch 2 controllers](playing.md#switch-2-controllers-mac)); macOS asks for Bluetooth access the first time, and again after the app is packed again. On iPhone and iPad it is used without pairing, so hold Sync again after each start of the game ([on iPhone and iPad](playing.md#switch-2-controllers-iphone-and-ipad)); iOS asks for Bluetooth access the first time. In an `env.txt`: `DM_SW2=1`.
+
+### Play with
+
+**Gamepad** by default (Mac): the game shows the Switch's button pictures, and the gamepad settings (Game rumble, Controller layout) are shown. **Keyboard and mouse** shows the keys of the map below in the game's button pictures, and the mouse is the right stick, the camera in most games (the pointer is hidden and held in the game window, and its movement turns the camera). ⌥⌘M (Controls menu) switches in play, and the pointer comes back when the game window loses focus or when you press **Esc** (reserved for it; to reach the menu bar or another window: click in the game window, or press Esc again, and it is taken again). The left button is ZL (Z-targeting) and the right button B while it is on, and neither touches the screen. The settings of the other way are hidden. In an `env.txt`: `DM_MOUSE_CAMERA=1`.
+
+### Mouse sensitivity
+
+How far the camera turns for a movement of the mouse, 175 % by default (shown while Play with is Keyboard and mouse).
+
+### Invert mouse vertical
+
+Off by default (shown while Play with is Keyboard and mouse). On, moving the mouse up turns the camera down.
+
+### Keyboard and mouse keys
+
+Under **Controls** (Mac), shown while Play with is Keyboard and mouse. The keys of the game when it is played with the keyboard and mouse. Click **Set key** beside an action and press the key, or give it a mouse button; each action has one key, and a key another action has is refused with a warning; the keys are positions on the keyboard, shown as the Mac's keyboard layout prints them, so the list holds on QWERTY, AZERTY and the others ([Keyboard and mouse](playing.md#keyboard-and-mouse-mac)). The same list opens in play from **Controls, Keyboard Map…** (⌥⌘K), and a change made there is kept for the launcher. A map you did not change leaves the game on its own defaults, and an `env.txt` that sets `DM_KBD_MAP` wins.
 
 ## Performance
 

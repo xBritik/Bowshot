@@ -18,9 +18,10 @@ import romfs as rfs
 
 from fontTools.cffLib.specializer import specializeProgram
 from fontTools.pens.areaPen import AreaPen
-from fontTools.pens.recordingPen import RecordingPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.pens.reverseContourPen import ReverseContourPen
 from fontTools.pens.t2CharStringPen import T2CharStringPen
+from fontTools.misc.psCharStrings import T2CharString
 from fontTools.ttLib import TTFont
 
 BFOTF_PATH = 'Font2/Scalable/External.Nin_Ounce_NVN2.bfotf.zs'
@@ -345,6 +346,287 @@ def _set_glyph_ops(otf: TTFont, glyph_name: str, ops) -> None:
     top.CharStrings[glyph_name] = cs
 
 
+# ---- Keyboard icons: the game's button pictures drawn with the keys it is played with. Packing writes a library (overlay_keys/): the archive of textures and the font as the game has them,
+# with the swizzled bytes of every key's picture in every button texture and the glyph of every key in every button glyph. The host (dm/host/kbd_icons.h) splices the keys of the player's
+# map into a copy of each, so the pictures follow a remapping without a drawing tool in the app. A key is named as the host names it (keys_label in dm/host/front_mac_keys.h).
+DM_SANS = ('DM_SANS_FONT', '~/Library/Fonts/DMSans-VariableFont_opsz,wght.ttf', '/Library/Fonts/DMSans-VariableFont_opsz,wght.ttf', '/System/Library/Fonts/Supplemental/DMSans-Bold.ttf')
+GLYPHS = (('A', 'uniE040'), ('B', 'uniE041'), ('X', 'uniE042'), ('Y', 'uniE043'), ('L', 'uniE044'), ('R', 'uniE045'), ('ZL', 'uniE046'), ('ZR', 'uniE047'), ('PLUS', 'uniE04B'), ('MINUS', 'uniE04C'))
+TEX_ORDER = ('KeyTexFontA_00', 'KeyTexFontB_00', 'KeyTexFontX_00', 'KeyTexFontY_00', 'ActionGuidePlus_00',
+             'OcarinaButtonA_00', 'OcarinaButtonB_00', 'OcarinaButtonX_00', 'OcarinaButtonY_00', 'OcarinaButtonL_00', 'OcarinaButtonR_00')   # the order of oot_pad_overlay --keys-library
+TEX_ACTIONS = ('A', 'B', 'X', 'Y', '-', 'A', 'B', 'X', 'Y', 'L', 'R')
+MARKS = {'shift', 'space', 'tab', 'return', 'lmb', 'rmb', 'mmb', 'left', 'right', 'up', 'down'}
+
+
+def key_labels() -> list:
+    """(the key's name in the host, the text or @mark the textures draw, the text or mark the font draws), in the order of the library"""
+    out = []
+    for c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789': out.append((c, c, c))
+    for c in "-=[];'\\,./`&\"()!*$<>:^_#@%+?{}|~": out.append((c, c, c))
+    for c in '\u00c9\u00c8\u00c7\u00c0\u00d9\u00a7\u00b2\u00b0\u00a3\u00b5': out.append((c, c, c))   # É È Ç À Ù § ² ° £ µ: the AZERTY keys
+    for i in range(1, 13): out.append((f'F{i}', f'F{i}', f'F{i}'))
+    out += [('Left Shift', 'Shift', 'shift'), ('Right Shift', 'Shift', 'shift'), ('Left Control', 'Ctrl', 'CTL'), ('Right Control', 'Ctrl', 'CTL'), ('Left Option', 'Opt', 'OPT'),
+            ('Right Option', 'Opt', 'OPT'), ('Tab', 'Tab', 'tab'), ('Space', 'Space', 'space'), ('Esc', 'Esc', 'ESC'), ('Return', 'Return', 'return'), ('Delete', 'Del', 'DEL'),
+            ('\u2190', '\u2190', 'left'), ('\u2192', '\u2192', 'right'), ('\u2191', '\u2191', 'up'), ('\u2193', '\u2193', 'down'),
+            ('Left click', '@LMB', 'lmb'), ('Right click', '@RMB', 'rmb'), ('Middle click', '@MMB', 'mmb')]
+    return out
+
+
+def _drawable(spec: str) -> bool:
+    if spec in MARKS: return True
+    try:
+        _text_ops(spec, 0.0, 0.0, 100.0, 200.0); return True
+    except (KeyError, ValueError):
+        return False
+
+
+def _dm_sans():
+    """DM Sans Bold as glyph outlines (the variable font at weight 700), or None where it is not installed"""
+    for cand in DM_SANS:
+        path = os.environ.get(cand) if cand == 'DM_SANS_FONT' else os.path.expanduser(cand)
+        if path and os.path.isfile(path):
+            from fontTools.varLib import instancer
+            f = TTFont(path)
+            if 'fvar' in f:
+                f = instancer.instantiateVariableFont(f, {'wght': 700, 'opsz': 14})
+            return f
+    return None
+
+
+_W, _T = 0.64, 0.2   # a block letter's width and stroke, in units of its height
+_BLOCK = {   # letter -> [(outline points, counter-clockwise)]: straight-edged capitals, a few bytes each (the font has room for 288 more bytes in all)
+    'E': [([(0, 0), (0, 1), (_W, 1), (_W, 1 - _T), (_T, 1 - _T), (_T, 0.6), (_W * 0.85, 0.6), (_W * 0.85, 0.4), (_T, 0.4), (_T, _T), (_W, _T), (_W, 0)], False)],
+    'F': [([(0, 0), (0, 1), (_W, 1), (_W, 1 - _T), (_T, 1 - _T), (_T, 0.6), (_W * 0.85, 0.6), (_W * 0.85, 0.4), (_T, 0.4), (_T, 0)], False)],
+    'R': [([(0, 0), (0, 1), (_W, 1), (_W, 0.5), (_W * 0.62, 0.42), (_W, 0), (_W - _T * 1.15, 0), (_W * 0.5, 0.38), (_T, 0.38), (_T, 0)], False),
+          ([(_T, 1 - _T), (_W - _T, 1 - _T), (_W - _T, 0.52), (_T, 0.52)], True)],
+    'A': [([(0, 0), (_W * 0.38, 1), (_W * 0.62, 1), (_W, 0), (_W - 0.2, 0), (_W - 0.26, 0.2), (0.26, 0.2), (0.2, 0)], False),
+          ([(_W * 0.5, 0.78), (0.36, 0.38), (_W - 0.36, 0.38)], True)],
+    'Q': [([(0.12, 0), (0, 0.12), (0, 0.88), (0.12, 1), (_W - 0.12, 1), (_W, 0.88), (_W, 0.12), (_W - 0.12, 0)], False),
+          ([(_T, 0.28), (_T, 0.72), (_T + 0.1, 0.8), (_W - _T - 0.1, 0.8), (_W - _T, 0.72), (_W - _T, 0.28), (_W - _T - 0.1, 0.2), (_T + 0.1, 0.2)], True),
+          ([(_W * 0.5, 0.3), (_W * 0.7, 0.3), (_W + 0.06, -0.08), (_W - 0.12, -0.12)], False)],
+    'S': [([(0, 1), (_W, 1), (_W, 0.8), (_T, 0.8), (_T, 0.6), (_W, 0.6), (_W, 0), (0, 0), (0, 0.2), (_W - _T, 0.2), (_W - _T, 0.4), (0, 0.4)], False)],
+    'C': [([(0, 0), (0, 1), (_W, 1), (_W, 0.8), (_T, 0.8), (_T, _T), (_W, _T), (_W, 0)], False)],
+}
+
+
+_DM = []
+
+
+def _block_text_ops(text: str, cx: float, cy: float, h: float, maxw: float):
+    """The block letters of the text `h` units high (narrower than maxw), centred on (cx, cy): where DM Sans is not installed"""
+    ops, x = [], 0.0
+    for ch in text:
+        for pts, ccw in _BLOCK[ch.upper()]:
+            ops += _poly_ops([(x + px, py) for px, py in pts], ccw=ccw)
+        x += _W + 0.12
+    xs = [p[0] for _, a in ops for p in a]; ys = [p[1] for _, a in ops for p in a]
+    h = min(h, maxw / (max(xs) - min(xs)))
+    return _transform_ops(ops, h, h, cx - h * (min(xs) + max(xs)) / 2.0, cy - h * (min(ys) + max(ys)) / 2.0)
+
+
+def _text_ops(text: str, cx: float, cy: float, h: float, maxw: float):
+    """The text in DM Sans Bold, capitals `h` units high and no wider than maxw, centred on (cx, cy) as cubic ops"""
+    if not _DM:
+        _DM.append(_dm_sans())
+        if _DM[0] is None:
+            print('[YELLOW] oot_pad_overlay: DM Sans is not installed (DM_SANS_FONT names its file): the key glyphs are block letters')
+    f = _DM[0]
+    if f is None:
+        return _block_text_ops(text, cx, cy, h, maxw)
+    from fontTools.pens.basePen import decomposeQuadraticSegment
+    from fontTools.pens.boundsPen import BoundsPen
+    gs, cmap, hmtx = f.getGlyphSet(), f.getBestCmap(), f['hmtx']
+    bp = BoundsPen(gs); gs[cmap[ord('H')]].draw(bp)
+    scale = h / float(bp.bounds[3])
+    ops, x = [], 0.0
+    for ch in text.upper():
+        g = cmap.get(ord(ch))
+        if g is None:
+            return _block_text_ops(text, cx, cy, h, maxw)
+        rec = DecomposingRecordingPen(gs); gs[g].draw(rec)   # an accented capital is a composite
+        cur = None
+        for op, args in rec.value:
+            if op == 'moveTo':
+                cur = args[0]; ops.append(('moveTo', ((cur[0] + x, cur[1]),)))
+            elif op == 'lineTo':
+                cur = args[0]; ops.append(('lineTo', ((cur[0] + x, cur[1]),)))
+            elif op == 'qCurveTo':
+                pts = list(args)
+                if pts[-1] is None:
+                    pts = pts[:-1] + [((pts[0][0] + pts[-1][0]) / 2, (pts[0][1] + pts[-1][1]) / 2)]
+                for c1, p1 in decomposeQuadraticSegment(pts):
+                    a = (cur[0] + 2 / 3 * (c1[0] - cur[0]), cur[1] + 2 / 3 * (c1[1] - cur[1])); b = (p1[0] + 2 / 3 * (c1[0] - p1[0]), p1[1] + 2 / 3 * (c1[1] - p1[1]))
+                    ops.append(('curveTo', ((a[0] + x, a[1]), (b[0] + x, b[1]), (p1[0] + x, p1[1])))); cur = p1
+            elif op == 'curveTo':
+                ops.append(('curveTo', tuple((q[0] + x, q[1]) for q in args))); cur = args[-1]
+            elif op == 'closePath':
+                ops.append(('closePath', ()))
+        x += hmtx[g][0]
+    xs = [p[0] for _, a in ops for p in a]; ys = [p[1] for _, a in ops for p in a]
+    scale = min(scale, maxw / (max(xs) - min(xs)))
+    return _transform_ops(ops, scale, scale, cx - scale * (min(xs) + max(xs)) / 2.0, cy - scale * (min(ys) + max(ys)) / 2.0)
+
+
+def _contours(ops):
+    out, cur = [], []
+    for op in ops:
+        cur.append(op)
+        if op[0] == 'closePath':
+            out.append(cur); cur = []
+    return out
+
+
+def _mark_ops(kind: str, cx: float, cy: float, h: float):
+    """A drawn key mark `h` units high: a mouse with a button filled, the shift arrow, the space bracket or the tab arrow"""
+    if kind in ('lmb', 'rmb', 'mmb'):
+        w = h * 0.62; x0, x1, y0, y1 = cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2; t = h * 0.075; split = y0 + h * 0.52
+        ops = list(_rrect_ops(x0, y0, x1, y1, w * 0.46, ccw=False)) + list(_rrect_ops(x0 + t, y0 + t, x1 - t, y1 - t, w * 0.46 - t, ccw=True))
+        ops += _poly_ops([(x0 + t, split - t / 2), (x1 - t, split - t / 2), (x1 - t, split + t / 2), (x0 + t, split + t / 2)], ccw=False)
+        if kind == 'mmb':   # the wheel
+            ops += _poly_ops([(cx - t * 0.9, split + t), (cx + t * 0.9, split + t), (cx + t * 0.9, y1 - w * 0.5), (cx - t * 0.9, y1 - w * 0.5)], ccw=False)
+        else:
+            bx0, bx1 = (x0 + t, cx - t / 2) if kind == 'lmb' else (cx + t / 2, x1 - t)
+            ops += _poly_ops([(bx0, split + t / 2), (bx1, split + t / 2), (bx1, y1 - w * 0.34), (bx0, y1 - w * 0.34)], ccw=False)
+        return ops
+    if kind == 'shift':   # an arrow pointing up, over a bar
+        w = h * 0.9; hw, sw = w / 2, w * 0.2
+        return _poly_ops([(cx, cy + h / 2), (cx - hw, cy + h * 0.02), (cx - sw, cy + h * 0.02), (cx - sw, cy - h * 0.2), (cx + sw, cy - h * 0.2), (cx + sw, cy + h * 0.02), (cx + hw, cy + h * 0.02)], ccw=False) + \
+               _poly_ops([(cx - sw, cy - h * 0.32), (cx + sw, cy - h * 0.32), (cx + sw, cy - h * 0.5), (cx - sw, cy - h * 0.5)], ccw=False)
+    if kind == 'space':   # the open box under a line of text
+        w, t = h * 1.5, h * 0.2
+        return _poly_ops([(cx - w / 2, cy + h * 0.2), (cx - w / 2 + t, cy + h * 0.2), (cx - w / 2 + t, cy - h * 0.2), (cx + w / 2 - t, cy - h * 0.2), (cx + w / 2 - t, cy + h * 0.2),
+                          (cx + w / 2, cy + h * 0.2), (cx + w / 2, cy - h * 0.4), (cx - w / 2, cy - h * 0.4)], ccw=False)
+    if kind == 'tab':     # an arrow to the right, against a bar
+        w, t = h * 1.1, h * 0.17
+        return _poly_ops([(cx - w / 2, cy + t / 2), (cx + w * 0.1, cy + t / 2), (cx + w * 0.1, cy + h * 0.28), (cx + w / 2 - t * 1.4, cy), (cx + w * 0.1, cy - h * 0.28), (cx + w * 0.1, cy - t / 2), (cx - w / 2, cy - t / 2)], ccw=False) + \
+               _poly_ops([(cx + w / 2 - t * 0.6, cy + h * 0.3), (cx + w / 2, cy + h * 0.3), (cx + w / 2, cy - h * 0.3), (cx + w / 2 - t * 0.6, cy - h * 0.3)], ccw=False)
+    if kind == 'return':  # the arrow of the Return key: down, then left
+        w, t = h * 1.0, h * 0.17
+        return _poly_ops([(cx - w / 2, cy - h * 0.1), (cx - w / 2 + h * 0.28, cy + h * 0.14), (cx - w / 2 + h * 0.28, cy - h * 0.1 + t / 2), (cx + w / 2 - t, cy - h * 0.1 + t / 2), (cx + w / 2 - t, cy + h * 0.4),
+                          (cx + w / 2, cy + h * 0.4), (cx + w / 2, cy - h * 0.1 - t / 2), (cx - w / 2 + h * 0.28, cy - h * 0.1 - t / 2), (cx - w / 2 + h * 0.28, cy - h * 0.34)], ccw=False)
+    if kind in ('left', 'right', 'up', 'down'):   # a plain arrow
+        a, t = h * 0.5, h * 0.17
+        pts = [(-a, 0), (-a * 0.1, a * 0.7), (-a * 0.1, t), (a, t), (a, -t), (-a * 0.1, -t), (-a * 0.1, -a * 0.7)]
+        rot = {'left': lambda p: p, 'right': lambda p: (-p[0], p[1]), 'up': lambda p: (p[1], -p[0]), 'down': lambda p: (p[1], p[0])}[kind]
+        return _poly_ops([(cx + rot(p)[0], cy + rot(p)[1]) for p in pts], ccw=False)
+    raise ValueError(kind)
+
+
+def _key_ops(label: str, cx: float, cy: float, h: float, maxw: float, radius: float = 0.0):
+    """The key's text or mark; with a radius, shrunk about (cx, cy) until its farthest point lies inside that circle (the white of a round button, less a margin)"""
+    ops = _mark_ops(label, cx, cy, h) if label in MARKS else _text_ops(label, cx, cy, h, maxw)
+    if radius:
+        far = max(math.hypot(x - cx, y - cy) for _, a in ops for x, y in a)
+        if far > radius:
+            k = radius / far
+            ops = _transform_ops(ops, k, k, cx * (1 - k), cy * (1 - k))
+    return ops
+
+
+def zstd_raw_frame(data: bytes, block: int = 131072) -> bytes:
+    """A zstd frame of raw (stored) blocks: single segment, 8-byte content size, no checksum, no dictionary. Any zstd decoder reads it (the game's too, as the mods' size table); the host
+    splices into it by position (dm/host/kbd_icons.h): block k's bytes start at 13 + k * (block + 3) + 3"""
+    out = bytearray(b'\x28\xb5\x2f\xfd\xe0' + struct.pack('<Q', len(data)))
+    for i in range(0, max(len(data), 1), block):
+        chunk = data[i:i + block]
+        last = i + block >= len(data)
+        out += struct.pack('<I', (len(chunk) << 3) | (1 if last else 0))[:3] + chunk
+    return bytes(out)
+
+
+def _compile_ops(otf: TTFont, glyph_name: str, ops) -> bytes:
+    """The charstring bytes of a glyph drawn as ops, as _set_glyph_ops would store them"""
+    cff = otf['CFF '].cff
+    top = cff.topDictIndex[0]
+    pen: Any = T2CharStringPen(otf['hmtx'][glyph_name][0], None)
+    rp = lambda pt: (int(round(pt[0])), int(round(pt[1])))
+    for op, args in ops:
+        if op == 'moveTo': pen.moveTo(rp(args[0]))
+        elif op == 'lineTo': pen.lineTo(rp(args[0]))
+        elif op == 'curveTo': pen.curveTo(*(rp(a) for a in args))
+        elif op == 'closePath': pen.closePath()
+    cs = pen.getCharString(private=top.Private, globalSubrs=cff.GlobalSubrs)
+    cs.decompile()
+    cs.program = specializeProgram(cs.program)
+    cs.compile()
+    return bytes(cs.bytecode)
+
+
+def _key_glyph_ops(gs, act: str, gname: str, spec: str):
+    """The glyph of a button with the key in it: the button's face, plate or ring, and the key's text or mark"""
+    mark = spec in MARKS
+    mh = {'lmb': 260.0, 'rmb': 260.0, 'mmb': 260.0, 'shift': 210.0, 'space': 170.0, 'tab': 190.0, 'return': 200.0, 'left': 220.0, 'right': 220.0, 'up': 220.0, 'down': 220.0}
+    if act in ('A', 'B', 'X', 'Y'):
+        face = _ensure_winding(_split_contours(gs[gname])[-1], ccw=True)
+        return list(face) + _key_ops(spec, 320.0, 301.0, mh.get(spec, 250.0), 330.0, 245.0)   # the default's letters are 250 high in a face of radius 282
+    if act in ('L', 'R', 'ZL', 'ZR'):
+        cx, cy = {'L': (396.0, 297.0), 'R': (344.0, 297.0), 'ZL': (378.0, 286.0), 'ZR': (342.0, 286.0)}[act]
+        plate = _ensure_winding(_split_contours(gs[gname])[-1], ccw=True)
+        return list(plate) + _key_ops(spec, cx, cy, mh.get(spec, 250.0), 330.0 if act in ('L', 'R') else 370.0)
+    ring = _ensure_winding(_split_contours(gs[gname])[0], ccw=True)
+    return list(ring) + _key_ops(spec, 300.0, 300.0, mh.get(spec, 220.0), 360.0, 205.0)
+
+
+def build_keys_library(out_dir: Path, orig_font_plain: bytes, orig_bntx: bytes, bntx_rel: str, list_path: Path, exe: Path, tmp: Path) -> None:
+    """overlay_keys/: the archive of textures (raw frame), the font base, and the pictures and glyphs of every key (see KEYS above)"""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    labels = [l for l in key_labels() if _drawable(l[2])]   # a key the font cannot draw keeps the Switch's picture
+    # the textures
+    (out_dir / 'common.bntx.zs').write_bytes(zstd_raw_frame(orig_bntx))
+    lab_file = tmp / 'labels.tsv'
+    lab_file.write_text(''.join(f'{k}\t{t}\n' for k, t, _ in labels), encoding='utf-8')
+    r = subprocess.run([str(exe), '--keys-library', str(orig_bntx_path_of(tmp)), str(list_path), str(lab_file), str(out_dir / 'tex.lib')], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f'[RED] oot_pad_overlay: key textures failed ({r.returncode}): {(r.stderr or r.stdout).strip()[-1500:]}')
+    meta = {}
+    for ln in list_path.read_text().splitlines():
+        f = ln.split()
+        if f: meta[f[0]] = (int(f[6]), int(f[5]))   # mip0, size
+    # the font
+    otf = TTFont(io.BytesIO(orig_font_plain[8:]))
+    gs = otf.getGlyphSet()
+    cs_table = otf['CFF '].cff.topDictIndex[0].CharStrings
+    blobs = {(k, act): _compile_ops(otf, g, _key_glyph_ops(gs, act, g, spec)) for k, _, spec in labels for act, g in GLYPHS}
+    origs = {}
+    for act, g in GLYPHS:
+        c = cs_table[g]; c.compile(); origs[act] = bytes(c.bytecode)
+    slot = max(max(len(b) for b in blobs.values()), max(len(b) for b in origs.values()))
+    pad = lambda b: b + b'\x0e' * (slot - len(b))   # padding after endchar: endchar again
+    for act, g in GLYPHS:
+        cs = T2CharString(bytecode=pad(origs[act]), private=otf['CFF '].cff.topDictIndex[0].Private, globalSubrs=otf['CFF '].cff.GlobalSubrs)
+        cs_table[g] = cs
+    name_tbl: object = otf['name']
+    name_tbl.names = [r for r in name_tbl.names if r.nameID in (1, 2, 4, 6) and r.platformID == 3]  # type: ignore[attr-defined]
+    if 'DSIG' in otf:
+        del otf['DSIG']
+    buf = io.BytesIO(); otf.save(buf); new_otf = buf.getvalue()
+    base = b'\x7f\x9a\x02\x18' + struct.pack('>I', len(new_otf)) + new_otf
+    (out_dir / 'bfotf_base.bin').write_bytes(base)
+    offs = {}
+    for act, g in GLYPHS:
+        o = base.find(pad(origs[act]))
+        if o < 0 or base.find(pad(origs[act]), o + 1) >= 0:
+            sys.exit(f'[RED] oot_pad_overlay: glyph slot of {g} not found once in the font')
+        offs[act] = o
+    with open(out_dir / 'font.lib', 'wb') as fh:
+        for k, _, _ in labels:
+            for act, _g in GLYPHS: fh.write(pad(blobs[(k, act)]))
+    # what is where
+    lines = ['paths\t' + bntx_rel + '\t' + BFOTF_PATH, f'font\t{len(GLYPHS)}\t{slot}\t{len(base)}']
+    pos = 0
+    for i, (name, act) in enumerate(zip(TEX_ORDER, TEX_ACTIONS)):
+        mip0, size = meta[name]
+        lines.append(f'tex\t{act}\t{pos}\t{mip0}\t{size}'); pos += size
+    lines.append(f'texlib\t{pos}')
+    for i, (act, _g) in enumerate(GLYPHS): lines.append(f'glyph\t{act}\t{i}\t{offs[act]}')
+    (out_dir / 'slots.tsv').write_text('\n'.join(lines) + '\n')
+    (out_dir / 'labels.tsv').write_text(''.join(f'{k}\n' for k, _, _ in labels), encoding='utf-8')
+
+
+def orig_bntx_path_of(tmp: Path) -> Path:
+    return tmp / 'common_orig.bntx'
+
+
+
 def patch_bfotf(orig_otf_bytes: bytes, rstb_limit: int, layout: str) -> bytes:
     orig_otf = TTFont(io.BytesIO(orig_otf_bytes))
     orig_gs = orig_otf.getGlyphSet()
@@ -479,7 +761,6 @@ def build(romfs: Path, out_root: Path, cache_dir: Path | None) -> None:
             out_f = out_root / f'overlay_{layout}' / BFOTF_PATH
             out_f.parent.mkdir(parents=True, exist_ok=True)
             out_f.write_bytes(zs.compress(enc, zsdic=zsdic, level=19))
-
         bntx_rel = find_romfs_file(romfs, 'UI/Layout2Archive', 'Common.Product.', '.bntx.zs')
         bntx_raw = zs.decompress(rfs.open(f'{romfs}/{bntx_rel}', 'rb').read(), zsdic=zsdic, max_size=512 << 20)
         orig_bntx_path = tmp / 'common_orig.bntx'
@@ -500,7 +781,9 @@ def build(romfs: Path, out_root: Path, cache_dir: Path | None) -> None:
             out_b.parent.mkdir(parents=True, exist_ok=True)
             out_b.write_bytes(zs.compress(path.read_bytes(), zsdic=zsdic, level=19))
 
-    print(f'oot_pad_overlay: wrote overlay_playstation and overlay_xbox in {out_root} ({len(WANT_TEXTURES)} textures + External.bfotf)')
+        build_keys_library(out_root / 'overlay_keys', orig_dec, bntx_raw, bntx_rel, list_path, exe, tmp)
+
+    print(f'oot_pad_overlay: wrote overlay_playstation, overlay_xbox and overlay_keys in {out_root} ({len(WANT_TEXTURES)} textures + External.bfotf)')
 
 
 def main(argv: list[str] | None = None) -> None:

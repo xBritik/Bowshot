@@ -130,7 +130,7 @@ class LauncherSettingsTests(unittest.TestCase):
         self.assertEqual(build(OOT, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
         self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_ROTATION', 'DM_PICTURE_FIT'})   # Picture is the iPhone's and iPad's: the Mac window has Picture shape
         self.assertIn('DM_RUMBLE', mac); self.assertIn('DM_METAL_HUD', mac)
-        self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO', 'DM_SW2', 'DM_GUEST_FILE'})   # Mac-only: Display mode, NVN texture filtering, Switch 2 controllers, Low-memory mode
+        self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO', 'DM_SW2', 'DM_GUEST_FILE', 'DM_MOUSE_CAMERA', 'DM_MOUSE_SENS', 'DM_MOUSE_INVERT_Y'})   # Mac-only: Display mode, NVN texture filtering, Switch 2 controllers, Low-memory mode, Mouse camera, its sensitivity and its vertical inversion
         self.assertNotIn('DM_NVN_ANISO', build(OOT, 'vulkan', 'mac'))   # the filtering row is NVN's
         s = mac['DM_FULLSCREEN']
         self.assertEqual((s['kind'], s['default'], s['options'], s['level']), ('choice', '1', [['0', 'Window'], ['1', 'Fullscreen']], 'basic'))   # Fullscreen from the profile's @defaults

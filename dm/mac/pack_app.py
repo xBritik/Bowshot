@@ -94,7 +94,7 @@ def min_os(host):   # the host's deployment target (LC_BUILD_VERSION minos): the
 
 
 def swift_sources():   # the settings window, with its model, rows and cloud-save report
-    return [HERE / 'Launcher.swift', HERE / 'LauncherSettings.swift', HERE / 'LauncherRow.swift', HERE / 'LauncherExtras.swift', HERE / 'SaveSyncReport.swift', HERE / 'UpdateCheck.swift', HERE / 'Mods.swift', HERE / 'PerfTest.swift']
+    return [HERE / 'Launcher.swift', HERE / 'LauncherSettings.swift', HERE / 'LauncherRow.swift', HERE / 'LauncherExtras.swift', HERE / 'SaveSyncReport.swift', HERE / 'UpdateCheck.swift', HERE / 'Mods.swift', HERE / 'KeyMap.swift', HERE / 'PerfTest.swift']
 
 
 def build_launcher(out, minos, clang, swiftc, sdk):   # launcher.c's main and the host's cloud-save / session-event code, linked by swiftc with the settings window (no Swift main: -parse-as-library)
