@@ -130,7 +130,7 @@ final class LauncherModel: ObservableObject {
 
     /// Bowshot: a setting whose saved choice is dropped once, when a player first starts a build that carries this reset generation: the next build's default takes over for everyone, and a
     /// choice made afterwards is saved as usual and kept by every later build. The generation is stored per setting (`reset.<env>`); raise it to reset the setting again.
-    /// DM_PRESENT_UPSCALE (the final image's MetalFX, Upscaling): 1 = Off for everyone, the first build after 0.2.0-beta-11 (it was on for players who had turned it on, and the picture got grain on hair)
+    /// DM_PRESENT_UPSCALE (the final image's MetalFX, Upscaling): 1 = Off for everyone at the first start of 0.2.1 (it was on for players who had turned it on, and the picture got grain on hair)
     static let oneTimeResets: [String: Int] = ["DM_PRESENT_UPSCALE": 1]
     static func applyOneTimeResets(_ settings: [Setting], _ defaults: UserDefaults) {
         for (env, generation) in oneTimeResets.sorted(by: { $0.key < $1.key }) where settings.contains(where: { $0.env == env }) {
