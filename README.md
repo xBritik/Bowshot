@@ -2,7 +2,7 @@
 
 <h1 align="center">Bowshot</h1>
 
-<p align="center"><strong>The Legend of Zelda: Ocarina of Time (Switch 2) as a native Mac app,<br>built on your Mac from your own game file, on <a href="https://github.com/seedds/nxnative">nxnative</a></strong></p>
+<p align="center"><strong>Play The Legend of Zelda: Ocarina of Time (Switch 2) as a native Mac app,<br>built on your Mac from your own game file.</strong></p>
 
 <p align="center">
   <a href="https://github.com/xBritik/Bowshot/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/xBritik/Bowshot?label=latest%20release"></a>
@@ -16,9 +16,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/xBritik/Bowshot/releases">Releases</a> &middot;
+  <a href="https://github.com/xBritik/Bowshot/releases/latest">Download</a> &middot;
   <a href="#features">Features</a> &middot;
-  <a href="#what-you-need">Requirements</a> &middot;
   <a href="#install">Install</a> &middot;
   <a href="#play">Play</a> &middot;
   <a href="#if-something-goes-wrong">Troubleshooting</a> &middot;
@@ -28,213 +27,100 @@
 
 ---
 
-Bowshot is a Mac app that builds the game **on your Mac, from your own game file**. It is based on [nxnative](https://github.com/seedds/nxnative) and the Ocarina of Time work from [kid-with-sword-remake](https://github.com/cheemu21/kid-with-sword-remake). **No game files are included.** You can only play the copy you build yourself.
+Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple's Metal, with MetalFX upscaling, controller support and a settings window, and you build it once with a few clicks. **No game files are included**: you can only play the copy you build yourself.
 
-> **Experimental preview.** Tested only with Ocarina of Time **update v131072**, on Apple silicon Macs.
->
-> 0.1.2 was **never released**. Its engine makes the game's GPU hang after a few minutes ([seedds/nxnative#3274](https://github.com/seedds/nxnative/issues/3274)). 0.1.3 keeps 0.1.1's engine, which plays. See the [changelog](CHANGELOG.md).
+**[Download the latest Bowshot](https://github.com/xBritik/Bowshot/releases/latest)** (currently 0.2.0) · [Changelog](CHANGELOG.md)
 
-**[Download the latest Bowshot](https://github.com/xBritik/Bowshot/releases/latest)** (currently 0.2.0)
+<br>
+
+<p align="center">
+  <img src="docs/images/builder.png" alt="The Bowshot builder: choose the folder with your game" height="420" align="middle">
+  &nbsp;&nbsp;<img src="docs/images/chevron.svg" alt="then" height="160" align="middle">&nbsp;&nbsp;
+  <img src="docs/images/launcher.png" alt="The game's settings window: Quality slider, language, display mode, controls" height="420" align="middle">
+</p>
+<p align="center"><em>The builder (left) turns your game file into an app. The game's settings window (right) opens before each play.</em></p>
 
 ## Features
 
-| Feature | What it does |
-|---|---|
-| 🧭 **Simplified install** | Four screens guide you: Your Mac, Game, Build, Done |
-| ⚡ **Fast rebuilds** | The first build takes 1 hour or more; a rebuild took about 10 minutes on an M3 Pro, and the Game screen says what is kept |
-| 🔎 **In-game resolution change** | **⌘=** and **⌘-** change the Render scale from 50 % to 100 % while you play |
-| 📐 **Dynamic resolution** | Works at 100 % Render scale |
-| ✨ **MetalFX upscaling** | Apple's MetalFX upscaler sharpens edges and text when the game renders below the screen's resolution |
-| 🧩 **Mods** | Import a mod's `romfs` folder or `.zip`, order it and switch it on or off in the settings window |
-| 🎮 **Controller layout** | Nintendo Switch, Xbox or PlayStation face buttons, with matching button icons in the game |
-| 📊 **Performance HUD** | **⌥⌘P** shows or hides it; **⌥⌘I** shows the memory the game uses |
-| 🔄 **Update check** | The builder and the game's settings window ask GitHub once a day at most; nothing about you is sent. In the builder, **Update…** installs the new Bowshot for you, and a failed install links to the release page |
-| 💾 **Light on disk** | Each build frees what it will not use; the builder is about 60 MB |
-
-## What's new in 0.2.0
-
-Everything since 0.1.4, the last release.
-
-**Quality slider.** Five stops, from Lightest to Best Picture, set the frame rate, memory mode, render scale, filtering and upscaling together. A Mac with less than 12 GB starts on the 8 GB Mac stop, any other on Balanced. The settings behind a stop stay in Advanced settings, and a setting you changed says so and can be reset. Details are in [which settings to choose](#which-settings-to-choose).
-
-**A newer engine, faster in Hyrule Field.** Bowshot now follows nxnative `1dae211a` and the Ocarina of Time work of kid-with-sword-remake up to L10.4. Measured against 0.1.4 on an Apple M3 Pro with 18 GB, plugged in, 1280x720, 60 fps and MetalFX, three runs each:
-
-| Part of the route | GPU time | Slowest frames (99th percentile) |
-|---|---|---|
-| Running in Hyrule Field | 14.34 to 13.98 ms (-2.5 %) | 26.1 to 20.3 ms (-22 %) |
-| Hyrule Field, camera moving | 14.41 to 13.76 ms (-4.5 %) | 30.9 to 21.2 ms (-32 %) |
-| The gate | 10.39 to 9.78 ms (-5.9 %) | |
-| Kakariko Village, camera moving | 10.00 to 9.66 ms (-3.4 %) | |
-
-The test's noise is 3 to 4 %. Area changes also do less memory work. Frame Generation (experimental) shows a 30 fps game at 60 and takes about 35 % less power than 60 fps. The Render scale slider goes down to Ultra Potato (400x225), much blurrier and only slightly lighter than half size. See [the reports](docs/perf-reports/).
-
-**Xbox and PlayStation pads.** A Controller layout setting picks Nintendo Switch, Xbox or PlayStation face buttons, and on the Mac Automatic reads the connected controller. In Ocarina of Time the controller screens, banners and prompts are redrawn for the pad, made by the builder from your own copy of the game. Seen in play with the PlayStation layout; the Xbox layout was not tried yet.
-
-**Amiibo.** An Amiibo menu lists the figures Ocarina of Time accepts. Turn on Use amiibo in the game once, pick a figure, scan as usual. The daily limit on the drops is lifted.
-
-**Cheats for Ocarina of Time.** A ready set: rupees, Deku Nuts, Bombchus, Bombs and Arrows that do not run out, plus No Damage or Refill Hearts. Copy it from [the game's note](dm/games/0400486024DEC000/README.md#cheats) and switch each on in the Cheats menu.
-
-**Mods.** The settings window imports a `.zip` or a folder with a `romfs` folder, and lets you switch mods on or off, order them and delete them. Bowshot ships none.
-
-**Updates from the builder.** When a newer Bowshot exists, Update... downloads it, checks it against the release's checksums and replaces the app, then guides you to build the game again. If anything fails, the window links to the release page.
-
-**A steadier build.** The builder keeps the Mac awake while it builds, can stop a build and keep the finished steps, reports a failure in a form you can copy to GitHub, and warns about battery and disk space beforehand. A Mac with 8 GB can build the game, though playing it needs more (see [which settings to choose](#which-settings-to-choose)).
-
-**Launcher.** Search settings (⌘F), restore a backup of your save, and see which controller is connected.
-
-Earlier highlights, from 0.1.4:
-
-- **Build tools install again** on a Mac without Homebrew. The setup screen's Install button failed on glslang and the build could not start.
-- **A broken tool is replaced.** The setup screen now runs each tool instead of trusting that its file exists, and installs its own copy of one that does not start.
-- **A failed install says so** on the Build tools line, with a pointer to the log.
-
-Earlier highlights, from 0.1.3:
-
-- **Forecast** before a build, with a time estimate.
-- **Dynamic resolution** works at 100 % render scale. It was read from the code, not yet measured in play.
-- **Safer builder.** Closing it during a build asks first.
-- **Game app in Applications** too, with no extra space.
-- **Update check** in the builder and in the game's settings window.
-- **Smaller builder.** 60 MB instead of 880 MB.
-- **In the game.** ⌘= and ⌘- show the render scale and the memory in use. The microphone's default gain is now 1x.
-- **Tidier source tree.** Only Ocarina of Time, no iPhone app.
-
-Everything from [0.1.1](CHANGELOG.md#011-20-nov-2026) and [0.1.0](CHANGELOG.md#010-21-nov-2026) is still there. **[Read the full changelog →](CHANGELOG.md)**
-
-## Contents
-
-- [Features](#features)
-- [What's new in 0.2.0](#whats-new-in-020)
-- [What you need](#what-you-need)
-- [Install](#install)
-- [Play](#play)
-- [Which settings to choose](#which-settings-to-choose)
-- [If something goes wrong](#if-something-goes-wrong)
-- [Disk space](#disk-space)
-- [Keep it private](#keep-it-private)
-- [For developers](#for-developers)
-- [Credits](#credits)
-- [Licence and project identity](#licence-and-project-identity)
+- **Easy install.** Four screens (Your Mac, Game, Build, Done) check your tools, build the game and open it. A rebuild takes about 10 minutes on an M3 Pro; the first build takes an hour or more.
+- **A picture that fits your Mac.** One **Quality** slider, from **Lightest** to **Best Picture**, sets the frame rate, memory mode, render scale, filtering and upscaling together. It has a stop for a Mac with 8 GB, and a Mac with less than 12 GB starts there.
+- **Sharper at lower cost.** MetalFX upscaling sharpens edges and text, dynamic resolution works at 100 % render scale, and ⌘= and ⌘- change the render scale while you play.
+- **Your controller.** Nintendo Switch, Xbox or PlayStation face buttons, with matching icons in the game.
+- **Amiibo.** Pick a figure in the Amiibo menu and scan as usual; the daily limit on drops is lifted.
+- **Cheats and mods.** A ready set of Ocarina of Time cheats (rupees, bombs, arrows, no damage) in the Cheats menu, and a mod manager that imports a `romfs` folder or `.zip`.
+- **Stays current.** The builder checks for a new release once a day and installs it for you; nothing about you is sent.
+- **Light on disk.** The builder is about 60 MB, and each build frees what it no longer needs.
 
 ## What you need
 
-- A Mac with an **Apple chip** (M1 or newer) and **8 GB of memory or more** to build the game. The game itself needs 13 to 16 GB while it runs, so it plays well on **16 GB or more**; on 8 to 15 GB it builds (with fewer builds running at once, so slower), and then swaps while it runs: see [which settings to choose](#which-settings-to-choose) for Texture Memory Saver and the `DM_GUEST_FILE=1` switch. A Mac with 8 GB was not tested.
-- **macOS 26.6 or later.**
-- **About 60 GB of free disk space.**
-- **Your own copy of Ocarina of Time (Switch 2), update v131072.** One `.nup` file, or the `.nsp` files (game and update). Bowshot does not provide it.
-- A Mac **plugged in**, and an internet connection. Allow a few hours.
+- A Mac with an **Apple chip** (M1 or newer) running **macOS 26.6 or later**.
+- **16 GB of memory or more** to play well. The game uses 13 to 16 GB while it runs. A Mac with 8 GB can build the game and plays it only with the settings under [Which settings to choose](#which-settings-to-choose), which were not tested on an 8 GB Mac.
+- About **60 GB of free disk space**, a plugged-in Mac and an internet connection. Allow a few hours for the first build.
+- **Your own copy of Ocarina of Time (Switch 2), update v131072**: one `.nup` file, or the `.nsp` files (game and update). Bowshot does not provide it.
 
 ## Install
 
-1. **Download.** On the [latest release page](https://github.com/xBritik/Bowshot/releases/latest), get **`Bowshot-<version>-macOS-arm64.zip`**. Not the files named *Source code*.
-2. **Install.** Open the zip. Drag **Bowshot** into **Applications**.
-3. **Open it.** Apple has not signed the app, so your Mac blocks it once. Open **Bowshot**, close the pop-up, then go to **System Settings → Privacy & Security**. Click **Open Anyway** next to Bowshot.
+1. **Download.** On the [latest release page](https://github.com/xBritik/Bowshot/releases/latest), get **`Bowshot-<version>-macOS-arm64.zip`**, not the files named *Source code*.
+2. **Install.** Open the zip and drag **Bowshot** into **Applications**.
+3. **Open it.** Apple has not signed the app, so your Mac blocks it once. Open **Bowshot**, close the pop-up, go to **System Settings → Privacy & Security** and click **Open Anyway**.
 4. **Follow the screens.**
-   - **Your Mac.** Bowshot checks Xcode 27.2, the Metal Toolchain and the build tools. Click the button next to each missing item. Xcode comes from the App Store.
-   - **Game.** Put your game file in a folder of its own, outside Desktop, Documents and iCloud Drive. Choose that folder, then click **Build My Local Game**. The screen warns you when the Mac runs on its battery or the disk has less than 60 GB free.
-   - **Build.** Wait. Bowshot keeps the Mac from going to sleep while it builds (the screen can still turn off), shows a progress bar on its Dock icon, and bounces the icon when the build ends or stops. **Stop Build…** (⌘.) ends it; the steps already finished are kept. If a build fails, **Copy Report** puts the versions, your Mac's model and the end of the log on the clipboard, with your home folder hidden, and **Report on GitHub…** opens a new issue to paste it into.
-   - **Done.** Click **Open Game**. The screen has a button to **Privacy & Security** for the first time your Mac blocks the game.
+   - **Your Mac.** Bowshot checks Xcode 27.2, the Metal Toolchain and the build tools. Click the button next to each missing item.
+   - **Game.** Put your game file in a folder of its own, outside Desktop, Documents and iCloud Drive, choose it, then click **Build My Local Game**.
+   - **Build.** Wait. The Mac stays awake, and **Stop Build…** (⌘.) keeps the finished steps. If a build fails, **Copy Report** and **Report on GitHub…** prepare an issue for you.
+   - **Done.** Click **Open Game**.
 
 ## Play
 
-1. Open **Ocarina of Time** (in Applications, or in the **Bowshot-build** folder inside your game folder). The first time, your Mac blocks it as it did Bowshot: go to **System Settings → Privacy & Security** and click **Open Anyway**.
+1. Open **Ocarina of Time** (in Applications). The first time, click **Open Anyway** again in **System Settings → Privacy & Security**.
 2. Allow access to a folder if your Mac asks. Saves need it.
-3. Click **Play** in the settings window.
-4. Use the **keyboard** or a **controller**.
-5. Press **⌘Q** to quit. **Save in the game first.**
+3. Click **Play** in the settings window, and use the keyboard or a controller.
+4. Press **⌘Q** to quit. **Save in the game first.**
 
 | Keys | What it does |
 |---|---|
-| **⌘ =** | Sharper picture (heavier) |
-| **⌘ −** | Lighter picture (smoother) |
+| **⌘ =** / **⌘ −** | Sharper picture / lighter picture |
 | **⌥ ⌘ P** | Show or hide the Performance HUD |
 | **⌥ ⌘ I** | Show the memory the game uses |
 
-**For smooth play:** play in a window, keep it visible, close other apps, stay plugged in. Short stutters in a new area are normal. If it stutters, lower the **Render scale**.
+For smooth play, use a window, keep it visible, close other apps and stay plugged in. Short stutters in a new area are normal; if it stutters often, lower the **Render scale**.
 
 ## Which settings to choose
 
-**The launcher's Quality slider does this for you.** Its five stops, from **Lightest** (30 fps, half size, memory in files) and **8 GB Mac** (a Mac with 8 GB) to **Best Picture**, are built from the measurements below; a Mac with less than 12 GB starts on **8 GB Mac**, any other on **Balanced**. [Settings, Quality](docs/settings.md#quality) lists each stop. The rest of this section is what the tests showed.
+**The Quality slider does it for you.** The stops are built from measurements on an Apple M3 Pro with 18 GB, so they have not been measured on a smaller Mac. If you prefer to choose:
 
-Measured on an Apple M3 Pro with 18 GB, plugged in, in the game's own window, on Ocarina of Time (update v131072): 19 settings tried once, the best five three times each over three routes, then the ladder below in file mode ([report](docs/perf-reports/2026-12-02-ocarina-of-time-best-settings.md), [every test and the ladder in detail](docs/perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md), [how it was done](dm/tools/perf/battery/README.md)). The game's default Render scale is Potato. Differences under 3 to 4 % are noise. **Nothing was tested on a Mac with less than 18 GB**: what is said for 8 GB below comes from tests on the 18 GB Mac, with and without memory held back, and is not a measurement on an 8 GB Mac.
+| You want | Choose |
+|---|---|
+| The best picture (16 GB or more, nothing else open) | Frame rate 60, Render scale Native, Upscaling MetalFX, Texture filtering 16x |
+| The best balance | Render scale 720p, Upscaling MetalFX, Texture filtering 16x |
+| The smoothest, lightest on memory | The balance above, plus Texture Memory Saver |
+| A Mac with 8 GB | Low-memory mode (Advanced settings), Render scale Potato, Texture Memory Saver, Texture filtering 16x, Upscaling MetalFX |
 
-| You want | Choose | What the test showed |
-|---|---|---|
-| **The best picture** (Mac with 16 GB or more, nothing else open) | **Frame rate** 60, **Render scale** Native, **Upscaling** MetalFX, **Texture filtering** 16x | The sharpest picture of all. It costs 1 ms more GPU time and 1.5 ms more on the slowest frames than 720p, and the most memory: up to 14.2 GB, with the most swap. MetalFX on the finished picture over-sharpens a little at high-contrast edges |
-| **The best balance** (what to pick by default) | **Render scale** 720p, **Upscaling** MetalFX, **Texture filtering** 16x | Nearly as sharp (fine detail 1.82 against Native's 1.97, the plain 720p default is 0.80), the same GPU time, frame time and memory as the plain 720p default |
-| **The smoothest and lightest on memory** | The balance above, plus **Texture Memory Saver** on | The fewest slow frames (99th percentile 20.1, 18.6 and 18.8 ms on the three routes) and the lowest memory. Every 720p setting held 60 fps; the gap between them is under 1.1 ms. Textures are slightly softer close up |
-| **A Mac with 8 GB of RAM** | **Low-memory mode** on (Advanced settings), **Render scale** Potato, **Texture Memory Saver** on, **Texture filtering** 16x, **Upscaling** MetalFX | The only combination that stayed under 8 GB in every route (7.9 GB in the village). See below |
-
-**The ladder: add settings one at a time, performance and memory first.** The order is what saves performance or memory first, what costs nothing next, and what costs GPU time last. Each cost is against the step before it, in file mode on the 18 GB Mac (the slowest frames are the 99th percentile in the plain):
-
-| Step | Add | GPU time | Game's memory | Picture |
-|---|---|---|---|---|
-| 0 | **Low-memory mode** (Advanced settings), at Potato | none | 13.0 to 7.1 GB in the plain | |
-| 1 | **Texture Memory Saver** | none | -350 to -450 MiB | a little softer close up |
-| 2 | **Render scale Potato**, the default | | | |
-| 3 | **Texture filtering 16x** | +0.1 to +0.2 ms | none | sharper textures |
-| 4 | **Upscaling MetalFX** | none | +0.1 GB at most | much sharper, a little over-sharpened |
-| 5 | **Render scale 720p** | +1.1 to +1.3 ms | +0.1 to +0.5 GB | sharper |
-| 6 | **Render scale Native** | +1.0 ms; the slowest frames in the plain +3 ms | up to +0.25 GB | the sharpest |
-
-Steps 0 to 4 are the picture and memory you can have for almost nothing; steps 5 and 6 are the ones that cost GPU time, and in the village they take the game over 8 GB.
-
-Leave these as they are: **Frame buffering** off (its slowest frames were 25 ms), **Metal 4 pipelines** on (off, the pipelines are rebuilt for 12 minutes at every start), **Encode thread** off (215 to 540 MiB more memory for no gain), **Game's upscaler** off (slower and less sharp than MetalFX), **HDR** off unless you want its brighter picture (it did not change speed). Full screen was no better than the window (a little slower).
-
-**For a Mac with less than 16 GB.**
-
-- **Without the switch, the game does not fit in 8 GB.** It used 12.6 to 14.2 GB on the 18 GB test Mac. With the memory cap an 8 GB Mac gets, 8 GB, it was closed during loading (frame 300 of the route).
-- **Low-memory mode** (Advanced settings, in Performance; `DM_GUEST_FILE=1` in an `env.txt`) puts the game's memory in files macOS can drop and reload. The game's counted memory fell from 13 GB to 6.6 to 7.2 GB in the plain and the gate and 7.8 to 8.8 GB in the village, and the Mac's memory pressure stayed normal. It costs slower frames in the plain (a 99th percentile of 23 to 28 ms against 19 ms). On an 8 GB Mac the pages given to files would be dropped and read again from the disk, which was not tested.
-- **Texture Memory Saver** lowers the peak by 350 to 450 MiB in file mode (150 to 600 MiB in the default mode); it is what brings the village under 8 GB at Potato. 16x and MetalFX added to it still fit (7.9 GB); 720p and Native do not (8.3 and 8.6 GB).
-- **A lower Render scale** saves GPU time, not much memory, and below half size the GPU time stops falling: Ultra Potato (28 %) takes 11.3 ms in the plain against 11.7 at half size and 12.6 at Potato.
-- **Memory held back on the test Mac** (about 13 GB left for everything, then about 10 GB): the Potato floor with Texture Memory Saver in file mode held at 13 GB (55.7 fps, 20 ms) and stuttered at 10 GB (49 fps, 68 ms), while the default mode at 13 GB already suffered (52 ms, critical memory pressure). A real 8 GB Mac has less than that.
-- **30 fps** takes about 17 W instead of 31 W for the whole Mac, so less heat, at the cost of a 99th percentile frame time of 48 ms. **Frame Generation** brings it to 39 ms while showing 60 pictures a second, for about 19 W; its input delay and artefacts were not measured.
-- Close other apps, keep the Mac plugged in and keep free space on the disk (swap lives there).
-- **Whether the game plays well on a Mac with 8 GB is not known.** 16 GB is the lowest that is expected to.
+Leave Frame buffering, Encode thread and Game's upscaler off, and keep Metal 4 pipelines on. Whether the game plays well on 8 GB is not known; 16 GB is the lowest expected to. Every measurement is in [the reports](docs/perf-reports/) and in [Settings](docs/settings.md).
 
 ## If something goes wrong
 
 | Problem | What to do |
 |---|---|
 | "The app cannot be opened" | Open **System Settings → Privacy & Security** and click **Open Anyway** next to the app. |
-| **Build My Local Game** stays grey | Read the line under the folder. Wrong folder, missing game file, or a folder in iCloud or a Git project. |
+| **Build My Local Game** stays grey | Read the line under the folder: wrong folder, missing game file, or a folder in iCloud or a Git project. |
 | A red line about a missing tool, **Xcode 27.2** or the **Metal Toolchain** | Go back to **Your Mac** and use the buttons there. |
-| `The supported Ocarina of Time v131072 RomFS image was not found` | Your folder lacks **update v131072**. This version needs it. |
-| The build stops | The red line says why. The full log is `Bowshot-build/build.log` in your game folder. Click **Try Again**: it resumes. |
+| `The supported Ocarina of Time v131072 RomFS image was not found` | Your folder lacks **update v131072**. |
+| The build stops | The red line says why, and the full log is `Bowshot-build/build.log` in your game folder. Click **Try Again** to resume. |
 | Black game window | Keep the window visible, not in full screen. Quit with ⌘Q and reopen. |
 
-Still stuck? [Open an issue](https://github.com/xBritik/Bowshot/issues) with your Mac model, macOS version and the error. **Never attach game files, saves or keys.**
+Still stuck? [Open an issue](https://github.com/xBritik/Bowshot/issues) with your Mac model, macOS version and the error. The game's log is `~/Library/Logs/nxnative/0400486024DEC000.log`.
 
-## Disk space
+**Never share, upload or publish** `Ocarina of Time.app`, the `Bowshot-build` folder, your game file or your saves, in an issue or anywhere else. They hold game material. Bowshot itself holds none.
 
-Each build frees what Bowshot made and nothing reads any more: old engine copies, the `obsolete` folder in `Bowshot-build`, and idle Metal build folders in your user cache. It never deletes your game files or what the next build reuses. To get that space back too, delete `Bowshot-build/build`. The next build then starts from zero.
-
-## Keep it private
-
-**Never share, upload or publish** `Ocarina of Time.app`, the `Bowshot-build` folder, your game file or your saves. They hold game material. Bowshot itself holds none.
+To free disk space, delete `Bowshot-build/build`; the next build then starts from zero.
 
 ---
 
 # For developers
 
-Everything below is for people who want to understand, build or contribute to Bowshot.
+### Build Bowshot from source
 
-### Where things are
-
-| What | Where |
-|---|---|
-| Your game app (private) | `/Applications/Ocarina of Time.app`, and the same app in `<game folder>/Bowshot-build/` (a clone on the same disk: no extra space; the next build reuses it) |
-| Build log | `<game folder>/Bowshot-build/build.log` |
-| Version of the last build (the Game screen's forecast reads it) | `<game folder>/Bowshot-build/last-build.txt` |
-| What the build did and how long each step took | `<game folder>/Bowshot-build/build-report.md` |
-| Settings chosen for your build | `<game folder>/Bowshot-build/runtime.env` |
-| Game settings file (overrides) | `~/Library/Application Support/nxnative/0400486024DEC000/env.txt` |
-| Game log (attach to bug reports; its `perf:` lines give the frame rate every 10 seconds) | `~/Library/Logs/nxnative/0400486024DEC000.log` |
-| Builder's engine copy and Python | `~/Library/Application Support/Bowshot/` |
-
-### Building Bowshot from source
-
-This makes the **game-free builder**, not a game. The Python tools need Python 3.14, which `uv` installs. Install the build tools first (the builder's first screen does it), then:
+This makes the **game-free builder**, not a game. It needs Python 3.14, which `uv` installs, and the build tools (the builder's first screen installs them).
 
 ```sh
 git clone https://github.com/xBritik/Bowshot.git
@@ -244,60 +130,34 @@ uv run --no-project --python 3.14 -m unittest discover -s tests -v
 uv run --no-project --python 3.14 tools/package_builder.py
 ```
 
-`dist/<version>/` then holds `Bowshot <version>.app`, the builder ZIP, a source ZIP, `SHA256SUMS.txt` and `CONTENT-CHECK.json` (one folder a version, so earlier builds stay); `dist/` is ignored by Git. Publish only the builder ZIP as a release asset, not the app bundle; GitHub adds the source archives itself. To make it again, delete `dist/` first. `python3 tools/package_builder.py --beta N` makes a local test build, `Bowshot <VERSION>-beta-N.app`: the name, the window title and the "Built with Bowshot" line of the games it builds say the beta, and the `VERSION` file does not change.
+`dist/<version>/` holds the builder app and ZIP, a source ZIP, `SHA256SUMS.txt` and `CONTENT-CHECK.json`. Publish only the builder ZIP as a release asset. `--beta N` makes a local test build. Run `python3 tools/check_content.py --staged` before staging changes: game files, saves, keys and anything generated from them never belong in the repository.
 
-To see the game's settings window without a game or a build (about a minute):
-
-```sh
-uv run --no-project --python 3.14 scripts/preview_launcher.py
-```
-
-For a local game build without the builder window:
-
-```sh
-bash scripts/bowshot_build.sh --doctor
-bash scripts/bowshot_build.sh --build /path/to/your/game-folder
-```
-
-### What belongs on GitHub
-
-| Shareable project material | Keep private and outside the repository |
-|---|---|
-| This source snapshot and its original licence notices | NUP, NSP, NSZ, XCI, XCZ and extracted game modules |
-| Bowshot's game-free builder ZIP | Any locally generated game app (`Ocarina of Time.app`) or game IPA |
-| Source ZIP, content-check report and SHA-256 checksums | RomFS images, game models, textures, audio and overlays |
-| Build instructions and upstream acknowledgements | Translated game shader libraries, pipeline caches, saves and console keys |
-
-Run `python3 tools/check_content.py --staged` before staging changes. Ignore rules do not remove files already committed. This snapshot starts without upstream Git history; its origin and revision are in `UPSTREAM-REVISION`, [CREDITS.md](CREDITS.md) and [AUTHORS.md](AUTHORS.md).
+To see the settings window without a game, run `scripts/preview_launcher.py`; for a build without the builder window, run `bash scripts/bowshot_build.sh --build <game folder>`. The internals are in [docs/development.md](docs/development.md).
 
 ### Known limitations
 
-- This is a builder, not a prebuilt copy of Zelda. Each player builds from their own files.
+- Bowshot is a builder, not a prebuilt copy of the game.
 - Performance and visual issues can come from the underlying engine. There is no guarantee of 60 FPS or glitch-free lighting.
-- A fresh machine needs Xcode and the build tools of the first screen. The .NET SDK is not needed.
-- The first local build is lengthy. Don't run a compiler-heavy build while judging gameplay performance.
-- The game's memory limit is your Mac's memory minus 2 GB (minus 1 GB on a 16 GB Mac), between 8 and 48 GB. The game itself needs 13 to 16 GB while it runs, with short peaks when an area loads, so on a 16 GB Mac it can still close itself. Bowshot refuses to build on a Mac with less than 8 GB.
-- Upstream gameplay screenshots are omitted from this snapshot; some historical documentation still refers to that gallery.
+- The game's memory limit is your Mac's memory minus 2 GB (minus 1 GB on a 16 GB Mac). On a 16 GB Mac the game can still close itself when an area loads. Bowshot refuses to build on a Mac with less than 8 GB.
 - Apple silicon Macs only.
 
 ## Credits
 
-The original developers deserve the credit for the runtime, graphics and game support:
+The original developers deserve the credit for the runtime, graphics and game support.
 
 | People / project | Contribution |
 |---|---|
-| [seedds / nxnative](https://github.com/seedds/nxnative) | Base project, host/runtime, Metal integration, rewriter and continuing fixes. Original MIT copyright retained. |
-| [Motion_Viz / GreenKid-MV](https://github.com/adi0900/GreenKid-MV) | The project Bowshot is forked from: the local-builder launcher, content checks and packaging, the Normal / Potato resolution presets and game-file overlays, the GPU-hang watchdog and the dispatch and texel-fetch clamps. |
-| [cheemu21 / kid-with-sword-remake](https://github.com/cheemu21/kid-with-sword-remake) | The fork GreenKid-MV 0.1.0 was built on: Ocarina-specific integration, presets, upscaling work and documented Mac/iPhone experiments. |
-| Xipzer | Performance work credited in the imported history and fork documentation. |
-| Pedro Nascimento | Imported graphics-scale work and other contributions, as recorded in the upstream history. |
-| [All recorded upstream contributors](AUTHORS.md) | The complete author list from the pinned source snapshot, with example commit links. |
+| [seedds / nxnative](https://github.com/seedds/nxnative) | Base project, host and runtime, Metal integration, rewriter and continuing fixes. Original MIT copyright retained. |
+| [Motion_Viz / GreenKid-MV](https://github.com/adi0900/GreenKid-MV) | The project Bowshot is forked from: the local-builder launcher, content checks and packaging, resolution presets, game-file overlays, the GPU-hang watchdog and the dispatch and texel-fetch clamps. |
+| [cheemu21 / kid-with-sword-remake](https://github.com/cheemu21/kid-with-sword-remake) | The fork GreenKid-MV 0.1.0 was built on: Ocarina-specific integration, presets and upscaling work. |
+| Xipzer, Pedro Nascimento | Performance and graphics-scale work credited in the imported history. |
+| [All recorded upstream contributors](AUTHORS.md) | The complete author list from the pinned source snapshot. |
 | [jhaizhou-ops / d2r-mobile](https://github.com/jhaizhou-ops/d2r-mobile) | The native-execution foundation acknowledged by nxnative. |
 | Ryujinx, LibHac, SPIRV-Cross, Atmosphère, MacNativeGames and the other dependency authors | Translation, extraction, system references and supporting libraries. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). |
 
-Bowshot, like GreenKid-MV before it, adds the distribution boundary, local-builder launcher and packaging checks. It does not claim authorship of the imported engine fixes. The straightforward README organization was inspired by [NX2navi](https://github.com/tangerineturtle1/NX2navi); none of that project's code, artwork or restricted additions were imported.
+Bowshot, like GreenKid-MV before it, adds the distribution boundary, local-builder launcher and packaging checks. It does not claim authorship of the imported engine fixes. The README layout was inspired by [NX2navi](https://github.com/tangerineturtle1/NX2navi); none of that project's code, artwork or restricted additions were imported.
 
-## Licence and project identity
+## Licence
 
 The imported engine retains its [MIT licence](LICENSE). Third-party components retain their own terms and notices.
 

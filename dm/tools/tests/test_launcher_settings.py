@@ -40,9 +40,9 @@ class LauncherSettingsTests(unittest.TestCase):
         self.assertEqual(s['options'], [list(l) for l in settings.nacp.LANGUAGES])
         self.assertEqual((s['default'], s['note']), ('en-US', settings.UNKNOWN_LANGUAGES))
 
-    def test_upscaling_offers_standard_and_metalfx_with_metalfx_by_default(self):   # Ocarina's profile: MetalFX on the final image is the tested default
+    def test_upscaling_offers_standard_and_metalfx_with_standard_by_default(self):   # Ocarina's profile: MetalFX on the final image is off in every Quality stop (it puts grain on hair and fine edges)
         s = build(OOT, 'nvn')['DM_PRESENT_UPSCALE']
-        self.assertEqual((s['kind'], s['section'], s['default']), ('choice', 'Game', 'metalfx'))
+        self.assertEqual((s['kind'], s['section'], s['default']), ('choice', 'Game', 'off'))
         self.assertEqual(s['options'], [['off', 'Standard'], ['metalfx', 'MetalFX']])
 
     def test_hdr_is_opt_in_on_both_platforms(self):   # the host reads DM_HDR 1 and 2 (nvn_mtl.m hdr_mode, hle_vi.c); every graphics API presents through the same path
