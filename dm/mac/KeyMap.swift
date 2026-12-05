@@ -29,7 +29,13 @@ enum KeyTables {
         "LEFT": "Play Ocarina", "UP": "Equip Accessory", "RIGHT": "Talk to Navi", "DOWN": "Equip Boots",
             ]
     // The shake stays valid in DM_KBD_MAP but is not offered (the game does not read a shake). The left stick and the camera come first in the list
-    static let shownActions = ["LUP", "LLEFT", "LDOWN", "LRIGHT", "RUP", "RLEFT", "RDOWN", "RRIGHT"] + actionNames.filter { !["LUP", "LLEFT", "LDOWN", "LRIGHT", "RUP", "RLEFT", "RDOWN", "RRIGHT", "SHAKE"].contains($0) }
+    /// The list's groups, as the in-game key window has them (k_groups in dm/host/kbd_names.h)
+    static let groups: [(title: String, actions: [String])] = [
+        ("Movement", ["LUP", "LLEFT", "LDOWN", "LRIGHT"]), ("Camera", ["RUP", "RLEFT", "RDOWN", "RRIGHT", "RS"]),
+        ("Action buttons", ["A", "B", "X", "Y"]), ("Triggers", ["L", "R", "ZL", "ZR"]), ("Menus", ["PLUS", "MINUS"]),
+        ("D-pad", ["LEFT", "UP", "RIGHT", "DOWN"]), ("Left stick", ["LS"]),
+    ]
+    static let shownActions = groups.flatMap(\.actions)
     static let keyNames: [(String, Int)] = [
         ("A", 0), ("S", 1), ("D", 2), ("F", 3), ("H", 4), ("G", 5), ("Z", 6), ("X", 7), ("C", 8), ("V", 9), ("B", 11), ("Q", 12), ("W", 13), ("E", 14), ("R", 15),
         ("Y", 16), ("T", 17), ("1", 18), ("2", 19), ("3", 20), ("4", 21), ("6", 22), ("5", 23), ("=", 24), ("9", 25), ("7", 26), ("-", 27), ("8", 28), ("0", 29),
@@ -238,7 +244,10 @@ struct KeyMapRows: View {
             if !editable {
                 Text("\(KeyTables.env) is set in env.txt, which wins over this list.").font(.footnote).foregroundStyle(.secondary).rowTint(tint)
             }
-            ForEach(KeyTables.shownActions, id: \.self) { action in row(action, editable: editable) }
+            ForEach(KeyTables.groups, id: \.title) { group in
+                Text(group.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.top, group.title == "Movement" ? 0 : 8).rowTint(tint)
+                ForEach(group.actions, id: \.self) { action in row(action, editable: editable) }
+            }
             Button("Reset keys") { capture.stop(); store.reset() }
                 .disabled(!editable || store.isDefault).rowTint(tint)
         }

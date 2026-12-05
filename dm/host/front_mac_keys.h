@@ -160,7 +160,15 @@ static NSString *keys_assign(int act, int code) {
     for (NSView *v in [_doc.subviews copy]) [v removeFromSuperview];
     NSGridView *grid = [NSGridView gridViewWithNumberOfColumns:5 rows:0];   // one column each for the name, the key, Clear, Mouse and the button: they line up down the window
     grid.translatesAutoresizingMaskIntoConstraints = NO; grid.rowSpacing = 8; grid.columnSpacing = 8;
-    for (int act = 0; act < KA_COUNT; act++) {
+    for (int gi = 0; gi < KG_COUNT; gi++) for (int gj = -1; gj < k_groups[gi].n; gj++) {
+        if (gj < 0) {   // the group's title, over its rows
+            NSTextField *gt = [NSTextField labelWithString:[NSString stringWithUTF8String:k_groups[gi].title]];
+            gt.font = [NSFont boldSystemFontOfSize:12]; gt.textColor = NSColor.secondaryLabelColor;
+            NSGridRow *gr = [grid addRowWithViews:@[gt, NSGridCell.emptyContentView, NSGridCell.emptyContentView, NSGridCell.emptyContentView, NSGridCell.emptyContentView]];
+            [gr mergeCellsInRange:NSMakeRange(0, 5)]; if (gi) gr.topPadding = 12;
+            continue;
+        }
+        int act = k_groups[gi].acts[gj];
         if (!k_act_shown(act)) continue;
         int code = keys_of(act);
         NSTextField *title = [NSTextField labelWithString:[NSString stringWithUTF8String:k_act_titles[act]]];

@@ -29,6 +29,17 @@ static const char *const k_act_roles[KA_COUNT] = {
 
 // The shake stays valid in DM_KBD_MAP but is not offered in the key window (the game does not read a shake)
 static inline int k_act_shown(int act) { return act != KA_SHAKE; }
+// The groups of the key window and of the launcher's list (KeyTables.groups in dm/mac/KeyMap.swift: the same titles and order, test_kbd_map.py); the shake is not in one
+#define KG_COUNT 7
+static const struct { const char *title; int n; int acts[5]; } k_groups[KG_COUNT] = {
+    {"Movement", 4, {KA_LUP, KA_LLEFT, KA_LDOWN, KA_LRIGHT}},
+    {"Camera", 5, {KA_RUP, KA_RLEFT, KA_RDOWN, KA_RRIGHT, 5}},
+    {"Action buttons", 4, {0, 1, 2, 3}},
+    {"Triggers", 4, {6, 7, 8, 9}},
+    {"Menus", 2, {10, 11}},
+    {"D-pad", 4, {12, 13, 14, 15}},
+    {"Left stick", 1, {4}},
+};
 // The order of the key lists: the left stick, the camera, then the buttons
 static inline int k_act_at(int i) { return i < 8 ? KA_LUP + i : i < 24 ? i - 8 : -1; }
 

@@ -32,6 +32,22 @@ class KbdMapTests(unittest.TestCase):
         d = re.search(r'#define DM_KBD_DEFAULT "([^"]*)"', HEADER).group(1)
         return acts, names, d
 
+    def test_groups_agree(self):
+        acts = self.header()[0]
+        hg = []
+        for title, body in re.findall(r'\{' + STR + r',\s*\d+,\s*\{([^}]*)\}\}', between(HEADER, 'k_groups[KG_COUNT] = {', '};\n')):
+            ids = []
+            for x in body.split(','):
+                x = x.strip()
+                if x.startswith('KA_'):
+                    x = x[3:]
+                    ids.append(x)
+                elif x:
+                    ids.append(acts[int(x)])
+            hg.append((title, ids))
+        sg = [(t, re.findall(STR, a)) for t, a in re.findall(r'\(' + STR + r',\s*\[([^\]]*)\]\)', between(SWIFT, 'static let groups', 'static let shownActions'))]
+        self.assertEqual(hg, sg)
+
     def swift(self):
         acts = re.findall(STR, between(SWIFT, 'static let actionNames = [', ']\n'))
         names = [(unescape(n), int(c)) for n, c in re.findall(r'\(' + STR + r',\s*(\d+)\)', between(SWIFT, 'static let keyNames: [(String, Int)] = [', '    ]\n'))]
