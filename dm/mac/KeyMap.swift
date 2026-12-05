@@ -1,6 +1,6 @@
 // Keyboard and mouse remapping in the settings window (Controls, the Keyboard and mouse tab). The host reads the result as DM_KBD_MAP, set at Play
 // (KeyMapStore.applyEnv) only when the player changed the map; an unchanged map leaves the host on its own defaults. An env.txt that sets it wins, and its map is shown
-// but not editable. The map is used while the game is played with the keyboard and mouse (Play with, Controls menu in play); the keyboard is read with a gamepad too. Esc is reserved (it gives the pointer back).
+// but not editable. The map is used while the game is played with the keyboard and mouse (Play with); the keyboard is read with a gamepad too. Esc is reserved (it gives the pointer back).
 //
 // A key is a macOS virtual key code: a position on the keyboard, the same key on QWERTY, AZERTY, QWERTZ or Dvorak, so a map holds for every layout the Mac is set to.
 // The section shows each key as the layout in use prints it (the Y key reads Z on a French keyboard) and follows a change of layout while the window is open.
