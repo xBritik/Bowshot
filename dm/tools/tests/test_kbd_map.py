@@ -35,7 +35,7 @@ class KbdMapTests(unittest.TestCase):
     def swift(self):
         acts = re.findall(STR, between(SWIFT, 'static let actionNames = [', ']\n'))
         names = [(unescape(n), int(c)) for n, c in re.findall(r'\(' + STR + r',\s*(\d+)\)', between(SWIFT, 'static let keyNames: [(String, Int)] = [', '    ]\n'))]
-        d = re.search(r'static let defaultKeys = "([^"]*)"', SWIFT).group(1)
+        d = re.search(r'static let defaultTemplate = "([^"]*)"', SWIFT).group(1)
         return acts, names, d
 
     def test_the_host_and_the_launcher_agree(self):
@@ -60,7 +60,7 @@ class KbdMapTests(unittest.TestCase):
 
     def test_defaults_are_a_valid_map(self):
         acts, names, text = self.header()
-        codes = dict(names)
+        codes = dict(names); codes['TOPLEFT'] = -1   # the key above Tab: a code that depends on the keyboard (ISO 10, else 50)
         self.assertEqual(len(set(n for n, _ in names)), len(names), 'a key name is listed twice')
         self.assertEqual(len(set(codes.values())), len(codes), 'two names share a key code')
         used = {}

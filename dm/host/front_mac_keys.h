@@ -210,7 +210,7 @@ static NSString *keys_assign(int act, int code) {
 - (void)mouseItem:(NSMenuItem *)it { [self stopCapture]; [self assign:(int)it.tag / 4 code:KBD_MOUSE_CODE + (int)it.tag % 4]; }
 - (void)reset:(id)s {
     (void)s; [self stopCapture];
-    g_keymap_n = 0; keymap_apply(DM_KBD_DEFAULT, "default keyboard map");
+    g_keymap_n = 0; keymap_apply(kbd_default(), "default keyboard map");
     keys_save(1);
     _warnAct = -1; _warning = nil; [self reload];
 }

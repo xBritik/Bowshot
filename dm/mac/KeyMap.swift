@@ -39,7 +39,12 @@ enum KeyTables {
         ("LEFT", 123), ("RIGHT", 124), ("DOWN", 125), ("UP", 126),
         ("MOUSE1", 256), ("MOUSE2", 257), ("MOUSE3", 258),
     ]
-    static let defaultKeys = "A=LSHIFT,B=R,X=SPACE,Y=MOUSE1,LS=LCTRL,RS=MOUSE3,L=Q,R=F,ZL=MOUSE2,ZR=E,PLUS=ESC,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,RUP=I,RLEFT=J,RDOWN=K,RRIGHT=L"
+    static let defaultTemplate = "A=LSHIFT,B=R,X=SPACE,Y=MOUSE1,LS=LCTRL,RS=MOUSE3,L=Q,R=F,ZL=MOUSE2,ZR=E,PLUS=TOPLEFT,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,RUP=I,RLEFT=J,RDOWN=K,RRIGHT=L"
+    /// TOPLEFT is the key above Tab: its code is 10 on an ISO keyboard (left of 1, @ on a French one) and 50 on an ANSI or JIS one (the grave key)
+    static var defaultKeys: String {
+        let iso = KBGetLayoutType(Int16(CGEventSource(stateID: .hidSystemState)?.keyboardType ?? 0)) == kKeyboardISO
+        return defaultTemplate.replacingOccurrences(of: "TOPLEFT", with: iso ? "#10" : "#50")
+    }
     static let env = "DM_KBD_MAP"
     static let defaultsKey = "keys.map"
 

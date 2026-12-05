@@ -42,6 +42,7 @@ static const struct { const char *name; unsigned short code; } k_key_names[] = {
     {"MOUSE1", 256}, {"MOUSE2", 257}, {"MOUSE3", 258},
 };
 
-// The map in use while the game is played with the keyboard and mouse (DM_KBD_MAP rewrites it): the left hand moves and holds the buttons, the three mouse buttons are Y (attack), ZL (Z-targeting) and the camera reset, the arrow keys are the D-pad and I J K L turn the camera
+// TOPLEFT in the default is the key above Tab, whose code depends on the keyboard: front_mac.m kbd_default() writes it as #10 on an ISO keyboard (the key left of 1: @ on a French one) and #50 on an ANSI or JIS one (`).
+// The map in use while the game is played with the keyboard and mouse (DM_KBD_MAP rewrites it): the left hand moves and holds the buttons, the three mouse buttons are Y (attack), ZL (Z-targeting) and the camera reset, the arrow keys are the D-pad, the key above Tab is + and I J K L turn the camera
 // with the mouse. With a gamepad the keyboard is not read.
-#define DM_KBD_DEFAULT "A=LSHIFT,B=R,X=SPACE,Y=MOUSE1,LS=LCTRL,RS=MOUSE3,L=Q,R=F,ZL=MOUSE2,ZR=E,PLUS=ESC,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,RUP=I,RLEFT=J,RDOWN=K,RRIGHT=L"
+#define DM_KBD_DEFAULT "A=LSHIFT,B=R,X=SPACE,Y=MOUSE1,LS=LCTRL,RS=MOUSE3,L=Q,R=F,ZL=MOUSE2,ZR=E,PLUS=TOPLEFT,MINUS=TAB,LEFT=LEFT,UP=UP,RIGHT=RIGHT,DOWN=DOWN,LUP=W,LLEFT=A,LDOWN=S,LRIGHT=D,RUP=I,RLEFT=J,RDOWN=K,RRIGHT=L"

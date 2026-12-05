@@ -382,7 +382,7 @@ static int g_mcam;                    // main thread: the setting (menu or DM_MO
 static int g_mcam_held;               // the pointer is frozen and hidden right now
 static double g_mcam_dx, g_mcam_dy;   // pointer movement since the last tick, in points
 static double g_mcam_sx, g_mcam_sy;   // the smoothed stick, -1 to 1
-static double g_mcam_sens = 1.0;      // DM_MOUSE_SENS
+static double g_mcam_sens = 1.75;     // DM_MOUSE_SENS (default 175 %)
 static int g_mcam_invert_y;           // DM_MOUSE_INVERT_Y
 static int32_t g_mcam_rx, g_mcam_ry;  // what push() adds
 static void push(void) {
@@ -428,9 +428,21 @@ static void keymap_apply(const char *text, const char *what) {
     }
     free(dup);
 }
+#import <Carbon/Carbon.h>
+// DM_KBD_DEFAULT with TOPLEFT (the key above Tab) as the code that key has on this keyboard: ISO 10 (left of 1), ANSI and JIS 50 (the grave key)
+static const char *kbd_default(void) {
+    static char out[512];
+    CGEventSourceRef es = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+    int iso = es && KBGetLayoutType(CGEventSourceGetKeyboardType(es)) == kKeyboardISO;
+    if (es) CFRelease(es);
+    const char *t = DM_KBD_DEFAULT, *p = strstr(t, "TOPLEFT");
+    if (!p) return t;
+    snprintf(out, sizeof out, "%.*s#%d%s", (int)(p - t), t, iso ? 10 : 50, p + 7);
+    return out;
+}
 static void keymap_load(void) {
     g_keymap_n = 0;
-    keymap_apply(DM_KBD_DEFAULT, "default keyboard map");
+    keymap_apply(kbd_default(), "default keyboard map");
     const char *env = getenv("DM_KBD_MAP");
     if (env && *env) { keymap_apply(env, "DM_KBD_MAP"); LOG("front end: DM_KBD_MAP sets the keyboard and mouse map, %d keys", g_keymap_n); }
 }
@@ -478,11 +490,18 @@ static void kbd_icons_refresh(void) {
 static int key_apply(unsigned short c, int down);
 static unsigned g_mbtn_down;   // mouse buttons held (bit per button)
 // Freeze and hide the pointer while the mouse camera is on, the game takes the input and its window is key; give it back otherwise. Movement still arrives as deltas
+static int g_cmd_free;   // ⌘ is held: the pointer is given back (to reach the menu bar, another window) and taken again when it is let go
 static void mouse_cam_sync(void) {
-    int want = g_mcam && g_input_on && g_win.isKeyWindow && NSApp.isActive;
+    int want = g_mcam && g_input_on && g_win.isKeyWindow && NSApp.isActive && !g_cmd_free;
     if (want == g_mcam_held) return;
     g_mcam_held = want;
-    if (want) g_win.acceptsMouseMovedEvents = YES;
+    if (want) {
+        g_win.acceptsMouseMovedEvents = YES;
+        if (!NSPointInRect(NSEvent.mouseLocation, g_win.frame)) {   // the pointer was left outside the game (the menu bar): taken again at its middle, or its first click would go where it is
+            CGFloat top = NSScreen.screens.firstObject.frame.size.height; NSRect r = g_win.frame;
+            CGWarpMouseCursorPosition(CGPointMake(NSMidX(r), top - NSMidY(r)));
+        }
+    }
     CGAssociateMouseAndMouseCursorPosition(!want);
     if (want) [NSCursor hide]; else [NSCursor unhide];
     g_mcam_dx = g_mcam_dy = g_mcam_sx = g_mcam_sy = 0; g_mcam_rx = g_mcam_ry = 0;
@@ -2409,7 +2428,9 @@ void front_run(void (*guest)(void)) {
             return e;
         }];
         [NSTimer scheduledTimerWithTimeInterval:1.0 / 125 repeats:YES block:^(NSTimer *t) { (void)t; mouse_cam_tick(); }];
-        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged handler:^NSEvent *(NSEvent *e) {   // Shift, Control and Option as keys of the map
+        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged handler:^NSEvent *(NSEvent *e) {   // Shift, Control and Option as keys of the map; ⌘ held gives the pointer back
+            int cmd = (e.modifierFlags & NSEventModifierFlagCommand) != 0;
+            if (cmd != g_cmd_free) { g_cmd_free = cmd; mouse_cam_sync(); }
             if (e.window == win) on_modifier(e);
             return e;
         }];
