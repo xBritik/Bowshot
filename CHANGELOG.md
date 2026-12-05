@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1 (5 Dec 2026)
+
+Play with the keyboard and the mouse, with the keys you choose, and the final-image MetalFX is off again by default.
+
+- **Keyboard and mouse play.** Set **Play with** to **Keyboard and mouse** in the settings window: the mouse turns the camera (it is the right stick), its buttons are keys of the map (left click ZL, right click B, middle click ZR by default), and the keyboard plays as before. **Mouse sensitivity** runs from 10 % to 150 % (100 % by default) and **Invert mouse vertical** turns the up and down around. A change of Play with takes a restart of the game.
+- **Remappable keys.** Each action of the game has a key, changed in the settings window or in play (**Controls, Keyboard Map…**, ⌥⌘K), in seven groups: Movement, Camera, Action buttons, Triggers, Menus, D-pad and Left stick. The defaults follow the keys' positions, so an AZERTY, QWERTZ or Dvorak keyboard plays the same layout. A Shift, Control or Option key or a mouse button can be an action's key.
+- **Button pictures that show your keys.** In Ocarina of Time the game's prompts, the item and ocarina prompts and the icons in the text show the keys of your map as it is when the game starts.
+- **Esc gives the pointer and the keyboard back.** To reach the menu bar, another window or a screenshot shortcut, press Esc: neither reaches the game while they are free. A click in the game window or Esc again takes them again. Esc is reserved for this and no action can take it.
+- **The Controls menu has only Keyboard Map….** **Keyboard and Mouse** and **Right Stick Motion** are gone from it: the mouse camera is set by Play with, and `DM_STICK_MOTION=1` in `env.txt` still turns Right Stick Motion on.
+- **Upscaling is off by default again.** The five Quality stops no longer turn the final-image MetalFX on: it puts grain on hair and fine edges (hair measured at 9.9 against 5.5 without it, one frame of two characters). A player who had it on is put back on Off once, at the first start of this version; a choice made after that is kept.
+- **Build times.** The README and the builder's forecast say what a build takes on an Apple M3 Pro: about 1 h 30 the first time and about 20 minutes for a rebuild.
+
 ## 0.2.0 (3 Dec 2026)
 
 Xbox and PlayStation controller layouts, amiibo, cheats for Ocarina of Time, and the engine moved onto nxnative `1dae211a` with the kid-with-sword-remake L10 work.
