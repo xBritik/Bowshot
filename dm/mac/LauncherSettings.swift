@@ -93,6 +93,7 @@ final class LauncherModel: ObservableObject {
         self.settings = settings
         ignoreSaved = env["DM_SAVED_CHOICES"] == "0"
         if ignoreSaved { fputs("launcher: saved choices ignored (DM_SAVED_CHOICES=0)\n", stderr) }
+        if !ignoreSaved { Self.applyOneTimeResets(settings, defaults) }
         for s in settings {
             if fixed.contains(s.env), let v = env[s.env] {
                 values[s.env] = v
@@ -125,6 +126,22 @@ final class LauncherModel: ObservableObject {
             fputs("launcher: quality stop \(presets[i].name) for a Mac with \(Int(memoryGB.rounded())) GB\n", stderr)
         }
         anchor = presetIndex ?? recommendedPreset
+    }
+
+    /// Bowshot: a setting whose saved choice is dropped once, when a player first starts a build that carries this reset generation: the next build's default takes over for everyone, and a
+    /// choice made afterwards is saved as usual and kept by every later build. The generation is stored per setting (`reset.<env>`); raise it to reset the setting again.
+    /// DM_PRESENT_UPSCALE (the final image's MetalFX, Upscaling): 1 = Off for everyone, the first build after 0.2.0-beta-11 (it was on for players who had turned it on, and the picture got grain on hair)
+    static let oneTimeResets: [String: Int] = ["DM_PRESENT_UPSCALE": 1]
+    static func applyOneTimeResets(_ settings: [Setting], _ defaults: UserDefaults) {
+        for (env, generation) in oneTimeResets.sorted(by: { $0.key < $1.key }) where settings.contains(where: { $0.env == env }) {
+            let marker = "reset." + env
+            guard ((defaults.object(forKey: marker) as? Int) ?? 0) < generation else { continue }
+            if defaults.object(forKey: "launcher." + env) != nil {
+                defaults.removeObject(forKey: "launcher." + env)
+                fputs("launcher: saved choice \(env) dropped once (reset \(generation)): the default applies\n", stderr)
+            }
+            defaults.set(generation, forKey: marker)
+        }
     }
 
     static let chosenKey = "quality.chosen"   // set when Play keeps the settings: from then on the slider's stop is the player's, not the Mac's memory's
