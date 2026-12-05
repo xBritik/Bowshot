@@ -1,6 +1,6 @@
 // Keyboard and mouse remapping in the settings window (Controls, the Keyboard and mouse tab). The host reads the result as DM_KBD_MAP, set at Play
 // (KeyMapStore.applyEnv) only when the player changed the map; an unchanged map leaves the host on its own defaults. An env.txt that sets it wins, and its map is shown
-// but not editable. The map is used while the game is played with the keyboard and mouse (Play with, Controls menu in play); with a gamepad the keyboard is not read.
+// but not editable. The map is used while the game is played with the keyboard and mouse (Play with, Controls menu in play); the keyboard is read with a gamepad too. Esc is reserved (it gives the pointer back).
 //
 // A key is a macOS virtual key code: a position on the keyboard, the same key on QWERTY, AZERTY, QWERTZ or Dvorak, so a map holds for every layout the Mac is set to.
 // The section shows each key as the layout in use prints it (the Y key reads Z on a French keyboard) and follows a change of layout while the window is open.
@@ -68,7 +68,7 @@ struct KeyMap: Equatable {
             let action = parts[0].uppercased()
             if seen.insert(action).inserted { map.keys[action] = [] }
             if parts[1].uppercased() == "NONE" { continue }
-            if let code = KeyTables.code(named: parts[1]) { map.keys[action, default: []].append(code) }
+            if let code = KeyTables.code(named: parts[1]), code != 53 { map.keys[action, default: []].append(code) }
         }
         return map
     }
@@ -123,6 +123,7 @@ final class KeyMapStore: ObservableObject {
 
     /// Gives the action the key, its only one. A key another action has is refused with a warning under the action: it is taken off that one first
     func assign(_ action: String, code: Int) {
+        if code == 53 { warning = (action, "Esc is reserved to release mouse capture."); return }
         if let other = map.action(of: code, except: action) {
             warning = (action, "\(KeyLabel.text(code)) is already used by \(KeyTables.actionTitles[other] ?? other). Remove it there first.")
             return

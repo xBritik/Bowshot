@@ -89,6 +89,7 @@ static void keys_save(int is_default) {
 }
 // Gives the action the key, its only one; a key another action has is refused (nil when it was given, else the warning for the action)
 static NSString *keys_assign(int act, int code) {
+    if (code == 53) return @"Esc is reserved to release mouse capture.";
     int other = keys_holder(code, act);
     if (other >= 0) return [NSString stringWithFormat:@"%@ is already used by %s. Remove it there first.", keys_label(code), k_act_titles[other]];
     keys_drop(act); keymap_add(code, act); keys_save(0);

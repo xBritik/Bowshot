@@ -353,7 +353,7 @@ DM_SANS = ('DM_SANS_FONT', '~/Library/Fonts/DMSans-VariableFont_opsz,wght.ttf', 
 GLYPHS = (('A', 'uniE040'), ('B', 'uniE041'), ('X', 'uniE042'), ('Y', 'uniE043'), ('L', 'uniE044'), ('R', 'uniE045'), ('ZL', 'uniE046'), ('ZR', 'uniE047'), ('PLUS', 'uniE04B'), ('MINUS', 'uniE04C'))
 TEX_ORDER = ('KeyTexFontA_00', 'KeyTexFontB_00', 'KeyTexFontX_00', 'KeyTexFontY_00', 'ActionGuidePlus_00',
              'OcarinaButtonA_00', 'OcarinaButtonB_00', 'OcarinaButtonX_00', 'OcarinaButtonY_00', 'OcarinaButtonL_00', 'OcarinaButtonR_00')   # the order of oot_pad_overlay --keys-library
-TEX_ACTIONS = ('A', 'B', 'X', 'Y', 'PLUS', 'A', 'B', 'X', 'Y', 'L', 'R')
+TEX_ACTIONS = ('A', 'B', 'X', 'Y', '-', 'A', 'B', 'X', 'Y', 'L', 'R')
 MARKS = {'shift', 'space', 'tab', 'return', 'lmb', 'rmb', 'mmb', 'left', 'right', 'up', 'down'}
 
 

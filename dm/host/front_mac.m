@@ -398,6 +398,7 @@ static void push(void) {
 typedef struct { unsigned short code; unsigned char act; } key_entry;
 static key_entry g_keymap[96]; static int g_keymap_n;
 static void keymap_add(int code, int act) {
+    if (code == 53) return;   // Escape is reserved: it gives the pointer back (a map or an env file naming it is not read)
     if (g_keymap_n < (int)(sizeof g_keymap / sizeof *g_keymap)) g_keymap[g_keymap_n++] = (key_entry){(unsigned short)code, (unsigned char)act};
 }
 // -1: not a key; -2: NONE (the action has no key)
@@ -490,7 +491,7 @@ static void kbd_icons_refresh(void) {
 static int key_apply(unsigned short c, int down);
 static unsigned g_mbtn_down;   // mouse buttons held (bit per button)
 // Freeze and hide the pointer while the mouse camera is on, the game takes the input and its window is key; give it back otherwise. Movement still arrives as deltas
-static int g_cmd_free;   // ⌘ is held: the pointer is given back (to reach the menu bar, another window) and taken again when it is let go
+static int g_cmd_free;   // Escape was pressed: the pointer is given back (to reach the menu bar, another window) and taken again by a click in the game window, Escape again, or a return of the focus
 static void mouse_cam_sync(void) {
     int want = g_mcam && g_input_on && g_win.isKeyWindow && NSApp.isActive && !g_cmd_free;
     if (want == g_mcam_held) return;
@@ -532,7 +533,7 @@ static int cp_poll(void);
 // A key or a mouse button (code KBD_MOUSE_CODE + button) goes down or up: the map's actions for it. Returns whether the map has it; the caller pushes
 static int key_apply(unsigned short c, int down) {
     uint64_t m = 0; int taken = 0;
-    if (!g_mcam_held) return 0;   // with a gamepad the keyboard is not read
+    // the keyboard is read whenever the game has the input, with the mouse camera or not; a mouse button needs the pointer held (mouse_button)
     for (int i = 0; i < g_keymap_n; i++) {
         if (g_keymap[i].code != c) continue;
         int act = g_keymap[i].act; taken = 1;
@@ -834,7 +835,7 @@ static void input_release(void) {
 }
 static void input_resume(void) {
     display_awake(1);
-    g_input_on = 1;
+    g_input_on = 1; g_cmd_free = 0;   // the focus is back: the game takes the pointer again
     mouse_cam_sync();
     dm_motion_pro_active(1);
     dm_switch2_active(1); dm_jc1_active(1);
@@ -2420,6 +2421,8 @@ void front_run(void (*guest)(void)) {
         // Mouse camera: the pointer's movement (the pointer itself is frozen) and a drag with any button feed the right stick, 125 times a second
         [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged | NSEventMaskOtherMouseDragged |
             NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskRightMouseDown | NSEventMaskRightMouseUp | NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp handler:^NSEvent *(NSEvent *e) {
+            if (g_mcam && g_cmd_free && g_input_on && e.window == win && e.type == NSEventTypeLeftMouseDown &&
+                NSPointInRect([win.contentView convertPoint:e.locationInWindow fromView:nil], win.contentView.bounds)) { g_cmd_free = 0; mouse_cam_sync(); return nil; }   // a click in the picture takes the pointer again; the click itself is not the game's
             if (g_mcam_held && e.window == win) {
                 if (e.type == NSEventTypeLeftMouseDown || e.type == NSEventTypeRightMouseDown || e.type == NSEventTypeOtherMouseDown) mouse_button(e.type == NSEventTypeLeftMouseDown ? 0 : e.type == NSEventTypeRightMouseDown ? 1 : (int)e.buttonNumber == 2 ? 2 : -1, 1);
                 else if (e.type == NSEventTypeLeftMouseUp || e.type == NSEventTypeRightMouseUp || e.type == NSEventTypeOtherMouseUp) mouse_button(e.type == NSEventTypeLeftMouseUp ? 0 : e.type == NSEventTypeRightMouseUp ? 1 : (int)e.buttonNumber == 2 ? 2 : -1, 0);
@@ -2428,14 +2431,13 @@ void front_run(void (*guest)(void)) {
             return e;
         }];
         [NSTimer scheduledTimerWithTimeInterval:1.0 / 125 repeats:YES block:^(NSTimer *t) { (void)t; mouse_cam_tick(); }];
-        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged handler:^NSEvent *(NSEvent *e) {   // Shift, Control and Option as keys of the map; ⌘ held gives the pointer back
-            int cmd = (e.modifierFlags & NSEventModifierFlagCommand) != 0;
-            if (cmd != g_cmd_free) { g_cmd_free = cmd; mouse_cam_sync(); }
+        [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskFlagsChanged handler:^NSEvent *(NSEvent *e) {   // Shift, Control and Option as keys of the map
             if (e.window == win) on_modifier(e);
             return e;
         }];
         [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskKeyUp handler:^NSEvent *(NSEvent *e) {
             if (e.window != win) return e;   // Only swallow keys for the game window; other windows such as the software keyboard input box receive typing as usual
+            if (e.type == NSEventTypeKeyDown && e.keyCode == 53 && !e.isARepeat && g_mcam && g_input_on && !cp_blocks_input(g_cp.phase)) { g_cmd_free = !g_cmd_free; mouse_cam_sync(); return nil; }   // Escape gives the pointer back, and takes it again
             if (e.type == NSEventTypeKeyDown && (e.modifierFlags & NSEventModifierFlagCommand)) return e;   // ⌘ shortcuts go to the menu; a key released while ⌘ is held still reaches the game, or it would stay pressed
             if (e.type == NSEventTypeKeyDown && fn_shortcut(e)) return e;   // fn (Globe) + a letter is the system's (fn+F full screen, GitHub issue #873), not the game's F
             if (!e.isARepeat) on_key(e, e.type == NSEventTypeKeyDown);

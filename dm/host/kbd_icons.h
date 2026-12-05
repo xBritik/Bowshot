@@ -100,7 +100,7 @@ static int kbd_icons_build(const char *lib, const char *out, const char *const l
         if (fd < 0) rc = 0;
         FILE *tl = fopen((snprintf(p, sizeof p, "%s/tex.lib", lib), p), "rb");
         for (int i = 0; rc && i < s.ntex; i++) {
-            int a = s.tex[i].act; if (a < 0 || idx[a] < 0 || !tl) continue;
+            int a = s.tex[i].act; if (a < 0 || a == 8 || idx[a] < 0 || !tl) continue;   // PLUS (8): ActionGuidePlus_00 is the bare + the game puts between two buttons of a combo, not the + button (that one is the font's glyph): it stays as it is, also in a library made before this was known
             uint8_t *buf = malloc((size_t)s.tex[i].size);
             if (fseek(tl, (long)idx[a] * s.texlib + s.tex[i].libpos, SEEK_SET) || fread(buf, 1, (size_t)s.tex[i].size, tl) != (size_t)s.tex[i].size || ki_frame_write(fd, s.tex[i].off, buf, s.tex[i].size)) { snprintf(why, whyn, "cannot write a texture"); rc = 0; }
             free(buf);

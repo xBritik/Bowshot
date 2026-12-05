@@ -158,7 +158,7 @@ Off by default: each controller is a player as soon as it connects, in the order
 
 ### Play with
 
-**Gamepad** by default (Mac): the keyboard and the mouse are not read, and the gamepad settings (Game rumble, Controller layout) are shown. **Keyboard and mouse** plays the game with them instead: the mouse is the right stick, the camera in most games (the pointer is hidden and held in the game window, and its movement turns the camera), and the keyboard is read with the map below. ⌥⌘M (Controls menu) switches in play, and the pointer comes back when the game window loses focus or while you hold **⌘** (to reach the menu bar or another window: let go and it is taken again, the game ignoring the keyboard and mouse meanwhile). The left button is ZL (Z-targeting) and the right button B while it is on, and neither touches the screen. The settings of the other way are hidden. In an `env.txt`: `DM_MOUSE_CAMERA=1`.
+**Gamepad** by default (Mac): the game shows the Switch's button pictures, and the gamepad settings (Game rumble, Controller layout) are shown. **Keyboard and mouse** shows the keys of the map below in the game's button pictures, and the mouse is the right stick, the camera in most games (the pointer is hidden and held in the game window, and its movement turns the camera). ⌥⌘M (Controls menu) switches in play, and the pointer comes back when the game window loses focus or when you press **Esc** (reserved for it; to reach the menu bar or another window: click in the game window, or press Esc again, and it is taken again). The left button is ZL (Z-targeting) and the right button B while it is on, and neither touches the screen. The settings of the other way are hidden. In an `env.txt`: `DM_MOUSE_CAMERA=1`.
 
 ### Mouse sensitivity
 
