@@ -42,7 +42,7 @@ DM_PAD_LAYOUT	choice	switch=Nintendo Switch,xbox=Xbox,playstation=PlayStation,au
 DM_SW2	toggle	-	0	platform:mac	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro Controller 2 over Bluetooth: hold Sync on one during the game to pair it. macOS asks once for Bluetooth access.
 DM_MIC	toggle	-	0	mac-mic	Game	Microphone	Lets the game hear your microphone. macOS asks for access when you launch with this enabled.	level=basic
 DM_MIC_GAIN	range	1:8:0.5	1	mac-mic	Game	Microphone gain		level=basic;enabled=DM_MIC=1
-DM_MIC_BOOST	range	0:1:0.05	0.6	mac-mic	Game	Mic Sensitivity	How much quiet humming and whistling is raised so the game hears it as a note. Higher hears quieter notes from farther away, but also more of the room and the game's own sound; 0 % gives the game the microphone as it is. 60 % is the default.	level=basic;enabled=DM_MIC=1
+DM_MIC_BOOST	range	0:1:0.05	0.6	mac-mic	Game	Mic Sensitivity	Raises quiet humming and whistling so the game hears the note. Higher also picks up more of the room.	level=basic;enabled=DM_MIC=1
 DM_SCREEN_ASPECT	choice	auto=Match screen?platform:ios,1.6=MacBook (16:10)?platform:mac,1.43=iPhone Duo screen (1.43:1),0=16:9 (Switch)	auto|0	fixups:SCREEN_ASPECT	Game	Picture shape	Taller shapes render more pixels and can increase GPU time and heat.
 DM_PRESENT_SNAP	toggle	-	DM_GAME_PRESENT_SNAP	gfxapi:nvn	Performance	Frame buffering	Up to one frame more display latency.
 DM_PSO_MTL4	toggle	-	DM_GAME_PSO_MTL4|1	gfxapi:nvn	Performance	Metal 4 pipelines	Keeps a pipeline archive; uses more memory.

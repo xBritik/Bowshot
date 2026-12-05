@@ -88,14 +88,15 @@ static int kbd_icons_build(const char *lib, const char *out, const char *const l
     struct stat st; snprintf(p, sizeof p, "%s/tex.lib", lib); if (!stat(p, &st)) { h = ki_hash(h, &st.st_size, sizeof st.st_size); h = ki_hash(h, &st.st_mtimespec.tv_sec, sizeof st.st_mtimespec.tv_sec); }
     char stampf[1024], stamp[64], old[64] = {0}; snprintf(stampf, sizeof stampf, "%s/.keys", out); snprintf(stamp, sizeof stamp, "%016llx", (unsigned long long)h);
     { FILE *f = fopen(stampf, "r"); if (f) { if (fgets(old, sizeof old, f)) old[strcspn(old, "\n")] = 0; fclose(f); } }
-    char outb[1024], outf[1024]; snprintf(outb, sizeof outb, "%s/%s", out, s.bntx); snprintf(outf, sizeof outf, "%s/%s", out, s.bfotf);
+    char outb[1024], outf[1024], tb[1100], tf[1100]; snprintf(outb, sizeof outb, "%s/%s", out, s.bntx); snprintf(outf, sizeof outf, "%s/%s", out, s.bfotf);
+    snprintf(tb, sizeof tb, "%s.new", outb); snprintf(tf, sizeof tf, "%s.new", outf);   // made beside the files and renamed over them at the end: a read of the game in between sees the old pair or the new one, never half
     int fresh = !strcmp(old, stamp) && !stat(outb, &st);
     int rc = 1;
     if (!fresh) {
         char base[1024]; snprintf(base, sizeof base, "%s/common.bntx.zs", lib);
-        ki_mkdirs(outb); ki_mkdirs(outf); unlink(outb); unlink(outf);
-        if (clonefile(base, outb, 0) && copyfile(base, outb, NULL, COPYFILE_DATA | COPYFILE_CLONE)) { snprintf(why, whyn, "cannot copy the archive to %s", outb); rc = 0; }
-        int fd = rc ? open(outb, O_WRONLY) : -1;
+        ki_mkdirs(outb); ki_mkdirs(outf); unlink(tb); unlink(tf);
+        if (clonefile(base, tb, 0) && copyfile(base, tb, NULL, COPYFILE_DATA | COPYFILE_CLONE)) { snprintf(why, whyn, "cannot copy the archive to %s", tb); rc = 0; }
+        int fd = rc ? open(tb, O_WRONLY) : -1;
         if (fd < 0) rc = 0;
         FILE *tl = fopen((snprintf(p, sizeof p, "%s/tex.lib", lib), p), "rb");
         for (int i = 0; rc && i < s.ntex; i++) {
@@ -119,7 +120,7 @@ static int kbd_icons_build(const char *lib, const char *out, const char *const l
             if (rc) {
                 static const uint8_t key[4] = {0xA6, 0x01, 0x85, 0x02};
                 for (size_t i = 0; i < bn; i++) font[i] ^= key[i & 3];   // the game's font is kept xor-ed with these four bytes
-                FILE *o = fopen(outf, "wb");
+                FILE *o = fopen(tf, "wb");
                 uint8_t hdr[13] = {0x28, 0xb5, 0x2f, 0xfd, 0xe0}; for (int i = 0; i < 8; i++) hdr[5 + i] = (uint8_t)((uint64_t)bn >> (8 * i));
                 if (!o) { snprintf(why, whyn, "cannot write the font"); rc = 0; }
                 else {
@@ -133,8 +134,10 @@ static int kbd_icons_build(const char *lib, const char *out, const char *const l
             }
             free(font); free(fl);
         }
+        if (rc && rename(tb, outb)) { snprintf(why, whyn, "cannot put the archive in place"); rc = 0; }
+        if (rc) { if (with_font) { if (rename(tf, outf)) { snprintf(why, whyn, "cannot put the font in place"); rc = 0; } } else unlink(outf); }
         if (rc) { FILE *f = fopen(stampf, "w"); if (f) { fprintf(f, "%s\n", stamp); fclose(f); } }
-        else { unlink(outb); unlink(outf); }
+        else { unlink(tb); unlink(tf); }
     }
     for (int i = 0; i < nl; i++) free(names[i]);
     free(names); free(lt);

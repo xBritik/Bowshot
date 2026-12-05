@@ -405,6 +405,11 @@ $(B)/t_front_hdr: t_front_hdr.m ../front_hdr_apple.h | $(B)
 	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -I.. -o $@ t_front_hdr.m -framework QuartzCore -framework Metal -framework CoreGraphics -framework CoreFoundation
 $(B)/t_haptics: t_haptics.c ../hle_haptics.c ../hle_haptics.h ../dm_input.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_haptics.c ../hle_haptics.c
+# kbd_icons.h: the romfs folder with the game's button pictures for the keys of a map, from a small synthetic library
+run: $(B)/t_kbd_icons
+$(B)/t_kbd_icons: t_kbd_icons.c ../kbd_icons.h | $(B)
+	$(CLANG) -O1 -g -Wall -Wextra -Werror -I.. -o $@ t_kbd_icons.c
+	TMPDIR="$(abspath $(B))" $@
 # mods.h / mods_zip.h: the overlay list DM_MODS makes, the merged size table, the zip import (uses zip(1) and ditto, which every Mac has; zstd where installed)
 run: $(B)/t_mods
 $(B)/t_mods: t_mods.c ../mods.h ../mods_unzstd.h ../mods_zip.h ../romfs_image.h | $(B)

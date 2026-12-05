@@ -255,7 +255,7 @@ struct KeyMapRows: View {
                 if let code {
                     HStack(spacing: 2) {
                         Text(KeyLabel.text(code)).font(.callout.monospaced())
-                        if editable { Button { store.remove(action, code: code) } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.borderless).help("Remove this key").accessibilityLabel("Remove \(KeyLabel.text(code)) from \(title)").foregroundStyle(.secondary) }
+                        if editable { Button { store.remove(action, code: code) } label: { Image(systemName: "xmark.circle.fill").frame(width: 20, height: 20).contentShape(Rectangle()) }.buttonStyle(.borderless).help("Remove this key").accessibilityLabel("Remove \(KeyLabel.text(code)) from \(title)").foregroundStyle(.secondary) }
                     }
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.18)))
@@ -269,7 +269,7 @@ struct KeyMapRows: View {
                         Button("Left click") { store.assign(action, code: KeyTables.mouseCode) }
                         Button("Right click") { store.assign(action, code: KeyTables.mouseCode + 1) }
                         Button("Middle click") { store.assign(action, code: KeyTables.mouseCode + 2) }
-                    } label: { Image(systemName: "computermouse") }
+                    } label: { Image(systemName: "computermouse").frame(width: 24, height: 24) }
                     .menuStyle(.borderlessButton).fixedSize().help("Give this action a mouse button").accessibilityLabel("Give \(title) a mouse button")
                 }
                 Button(listening ? "Press a key\u{2026}" : (code == nil ? "Set key" : "Change key")) {
@@ -282,8 +282,26 @@ struct KeyMapRows: View {
             if let w = store.warning, w.action == action {
                 Label(w.text, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
             }
+            else if let code, KeyPictures.missing(action, code: code) {
+                Label("The game has no picture for this key: the button keeps its Switch picture.", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
+            }
         }
         .rowTint(tint)
+    }
+}
+
+/// The buttons the game draws a key on (the library of pictures packing wrote, Resources/dm/overlay_keys), and the keys that library draws. A key it does not draw leaves the Switch picture
+enum KeyPictures {
+    static let actions: Set<String> = ["A", "B", "X", "Y", "L", "R", "ZL", "ZR", "PLUS", "MINUS"]
+    private static let drawn: Set<String>? = {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("dm/overlay_keys/labels.tsv"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }   // no library: the game draws no key, so there is nothing to warn about
+        return Set(text.split(separator: "\n").map(String.init))
+    }()
+    /// Whether the key of this action will not be drawn on the game's button picture
+    static func missing(_ action: String, code: Int) -> Bool {
+        guard actions.contains(action), let drawn else { return false }
+        return !drawn.contains(KeyLabel.text(code))
     }
 }
 

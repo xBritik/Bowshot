@@ -131,6 +131,11 @@ static NSString *keys_assign(int act, int code) {
         note.font = [NSFont systemFontOfSize:11]; note.textColor = NSColor.secondaryLabelColor;
         [bottomViews addObject:note];
     }
+    if (kbd_icons_active()) {   // the game keeps the button pictures it loaded (kbd_icons.h): the new keys are on them at the next start
+        NSTextField *note = [NSTextField wrappingLabelWithString:@"The key icons in the game do not change while you play. They show the new keys at the next start."];
+        note.font = [NSFont systemFontOfSize:11]; note.textColor = NSColor.secondaryLabelColor;
+        [bottomViews addObject:note];
+    }
     NSStackView *bottom = [NSStackView stackViewWithViews:bottomViews];
     bottom.orientation = NSUserInterfaceLayoutOrientationHorizontal; bottom.alignment = NSLayoutAttributeCenterY; bottom.spacing = 12;
     bottom.edgeInsets = NSEdgeInsetsMake(8, 20, 20, 20); bottom.translatesAutoresizingMaskIntoConstraints = NO;

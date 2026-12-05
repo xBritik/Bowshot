@@ -435,7 +435,7 @@ static void keymap_load(void) {
     if (env && *env) { keymap_apply(env, "DM_KBD_MAP"); LOG("front end: DM_KBD_MAP sets the keyboard and mouse map, %d keys", g_keymap_n); }
 }
 
-static void kbd_icons_refresh(void);   // below: the button pictures follow a change of the map
+static void kbd_icons_refresh(void); static int kbd_icons_active(void);   // below: the button pictures follow a change of the map
 #include "front_mac_keys.h"   // the in-game window that remaps the keys (Controls > Keyboard Map)
 #include "kbd_icons.h"
 static char g_ki_lib[1024], g_ki_dir[1024];   // the library and the folder, once the game started with them
@@ -467,6 +467,7 @@ int dm_kbd_icons(char *dir, size_t n) {
 }
 // The map changed in the key window: the folder is made again for the new keys, off the main thread. A game already running keeps the pictures it loaded; one it reads again
 // (a scene that loads the archive or the font) or the next start has the new ones. The files are replaced, never written in place, so a read in progress finishes on the old ones
+static int kbd_icons_active(void) { return g_ki_dir[0] != 0; }   // the game started with the key pictures of the map
 static void kbd_icons_refresh(void) {
     if (!g_ki_dir[0]) return;
     static dispatch_queue_t q; static dispatch_once_t once; dispatch_once(&once, ^{ q = dispatch_queue_create("dm.kbd_icons", DISPATCH_QUEUE_SERIAL); });

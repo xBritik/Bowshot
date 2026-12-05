@@ -185,7 +185,6 @@ struct LauncherView: View {
                 else {
                 if !m.presets.isEmpty { QualitySection(m: m) }   // Bowshot: one slider for the settings that trade picture against memory, heat and speed
                 settingSections(basic: true)
-                if m.values["DM_MIC"] == "1" { MicrophoneDevicePicker() }
                 CloudSavesSection()
                 SaveBackupsSection()
                 Section {
@@ -298,7 +297,7 @@ struct LauncherView: View {
         let rows = m.searchRows(query)
         let groups = m.sections.filter { name in rows.contains { $0.sectionTitle == name } }
         let quality = !m.presets.isEmpty && SearchMatch.matches(query, in: ["quality slider stop"] + m.presets.map(\.name))
-        let mic = m.values["DM_MIC"] == "1" && SearchMatch.matches(query, in: ["microphone input device"])
+        let mic = !rows.contains { $0.env == "DM_MIC" } && SearchMatch.matches(query, in: ["microphone input device"])   // the device row follows the microphone row when that one is a result
         let cloud = SearchMatch.matches(query, in: ["cloud saves icloud drive folder sync"])
         let backups = SearchMatch.matches(query, in: ["save backups restore"])
         let mods = SearchMatch.matches(query, in: ["mods import replacement game files romfs"])
@@ -312,6 +311,7 @@ struct LauncherView: View {
             Section {
                 ForEach(inGroup) { row in
                     SettingRow(s: row, m: m)
+                    if row.env == "DM_MIC" { MicrophoneDeviceRow(enabled: m.values["DM_MIC"] == "1") }
                 }
             } header: {
                 let advanced = inGroup.allSatisfy { !$0.basic }
@@ -322,7 +322,7 @@ struct LauncherView: View {
             }
         }
         Group {
-            if mic { MicrophoneDevicePicker() }
+            if mic { Section { MicrophoneDeviceRow(enabled: m.values["DM_MIC"] == "1") } }
             if cloud { CloudSavesSection() }
             if backups { SaveBackupsSection() }
             if mods { ModsSection() }
@@ -363,6 +363,7 @@ struct LauncherView: View {
                 Section {
                     ForEach(rows) { row in
                         SettingRow(s: row, m: m)
+                        if row.env == "DM_MIC" { MicrophoneDeviceRow(enabled: m.values["DM_MIC"] == "1") }   // Bowshot: the input device sits under the toggle, dimmed while the microphone is off
                     }
                     if basic && section == "Controls" && m.values["DM_MOUSE_CAMERA"] == "1" { KeyMapRows() }   // Bowshot: the keyboard and mouse tab's keys, KeyMap.swift
                 } header: {
@@ -444,12 +445,14 @@ struct KeyCombo: View {
     }
 }
 
-struct MicrophoneDevicePicker: View {
+/// The microphone's input device, one row (no section of its own): under the Microphone toggle, dimmed while the microphone is off
+struct MicrophoneDeviceRow: View {
+    var enabled: Bool
     @AppStorage("launcher.DM_MIC_DEVICE") private var savedDevice = "default"
     @State private var devices = MicrophoneInputDevices.list()
 
     var body: some View {
-        Section {
+        Group {
             if let uid = getenv("DM_MIC_DEVICE") {
                 let value = String(cString: uid)
                 LabeledContent("Microphone input", value: devices.first { $0.uid == value }?.name ?? "System Default")
@@ -463,6 +466,8 @@ struct MicrophoneDevicePicker: View {
                 }
             }
         }
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)   // the label too, as SettingRow dims a row that waits for another setting (a disabled Picker keeps its label bright)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             devices = MicrophoneInputDevices.list()
         }

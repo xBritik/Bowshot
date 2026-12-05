@@ -200,7 +200,11 @@ static int rom_overlay_path(const mount_t *m, const char *rest, char *out, size_
 // The rom mount's overlay folders: DM_ROMFS_OVERLAY (the app's own replacements), with the player's enabled mods (DM_MODS) and their merged size table over it (mods.h).
 // Without DM_MODS it is DM_ROMFS_OVERLAY itself, as it always was. With it, the list is worked out at the first rom mount and again only when either variable changes. NULL: no overlay
 static _Atomic int g_mods_served = -1;   // the player's mods with files served (-1: DM_MODS set but not worked out yet, at the first rom mount)
-int dm_mods_active(void) { const char *m = getenv("DM_MODS"); return m && *m ? atomic_load(&g_mods_served) : 0; }   // hle_hid.c dm_input_startup_hold_left
+int dm_mods_active(void) {
+    const char *m = getenv("DM_MODS"), *q = getenv("DM_MODS_QUIET");
+    if (!m || !*m || (q && !strcmp(m, q))) return 0;   // only the host's own folder (kbd_icons.h): no mod of the player's, so no -1 before the first rom mount either
+    return atomic_load(&g_mods_served);
+}   // hle_hid.c dm_input_startup_hold_left
 static const char *rom_overlay_env(void) {
     const char *bundled = getenv("DM_ROMFS_OVERLAY"), *mods = getenv("DM_MODS");
     if (!mods || !*mods) return bundled;

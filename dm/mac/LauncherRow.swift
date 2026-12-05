@@ -24,12 +24,12 @@ struct SettingRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Text(s.label)
-                if changed {   // Bowshot: a row that is not at its default carries a small button that puts it back
-                    Button { m.resetRow(s) } label: { Image(systemName: "arrow.counterclockwise").font(.system(size: 11, weight: .bold)).frame(width: 20, height: 20).contentShape(Rectangle()) }
-                        .buttonStyle(.borderless).foregroundStyle(Color.accentColor)
-                        .help(resetHelp)
-                        .accessibilityLabel(resetHelp)
-                }
+                // Bowshot: a row that is not at its default carries a small button that puts it back. It is always laid out, only drawn when the row changed, so the row does not grow or shift when it appears
+                Button { m.resetRow(s) } label: { Image(systemName: "arrow.counterclockwise").font(.system(size: 11, weight: .bold)).frame(width: 20, height: 20).contentShape(Rectangle()) }
+                    .buttonStyle(.borderless).foregroundStyle(Color.accentColor)
+                    .opacity(changed ? 1 : 0).allowsHitTesting(changed).accessibilityHidden(!changed)
+                    .help("Restore default")
+                    .accessibilityLabel("Restore default").accessibilityHint(resetHelp)
             }
             if !inlineNote.isEmpty { Text(inlineNote).font(.footnote).foregroundStyle(.secondary) }
         }
