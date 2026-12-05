@@ -1,6 +1,6 @@
 # The launcher's Quality slider for this game (dm/games/settings.py writes it into launcher.json as "presets"; the Mac window draws it, docs/frontends.md, Quality presets).
 # Five stops, from the lightest to the best picture, built from the 2026-12-01 and 2026-12-02 tests (docs/perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md): first the memory
-# and power (file mode, 30 fps, Texture Memory Saver), then what costs nothing (16x filtering and MetalFX on the final image: 0.1 to 0.2 ms, so every stop has them), last what costs GPU time
+# and power (file mode, 30 fps, Texture Memory Saver), then what costs nothing (16x filtering, so every stop has it; the final-image MetalFX is off in every stop, because it puts grain on hair and fine edges: pull request 16, 2026-12-03 test of Nabooru and Zelda), last what costs GPU time
 # (the 720p and Native render scales, about 1 ms each). Frame rate is also a row of its own, shown among the basic rows.
 # Lines:
 #   @default<TAB>name        the stop the tested defaults are: its values become the defaults of the rows it sets
@@ -19,8 +19,8 @@
 @memory	8 GB Mac	0
 @memory	Balanced	12
 @advanced	DM_RENDER_SCALE	DM_DYNAMIC_RESOLUTION	DM_PRESENT_UPSCALE	DM_NVN_ANISO	DM_NVN_TEX_MIP_SKIP	DM_GUEST_FILE
-Lightest	30 fps at half size, memory kept in files: the least heat, battery and memory, for a weak Mac. On a Mac with 8 GB it holds about 28 fps with stalls. Suits a small laptop screen or a window.	DM_GUEST_FILE=1;DM_FPS_TARGET=30;DM_RENDER_SCALE=0.5;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
-8 GB Mac	For a Mac with 8 GB: 60 fps at half size, the game's memory kept in files so it fits. Frames drop to 45 to 55 fps and stall now and then. Suits a small laptop screen or a window.	DM_GUEST_FILE=1;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.5;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
-Balanced	The tested default for a Mac with 16 GB: a sharp picture at 67 %, the smoothest frames. Suits a laptop screen.	DM_GUEST_FILE=0;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.6666667;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=512
-Sharp	720p with full texture detail: a sharper picture for about 1 ms more GPU time and 0.3 GB more memory. Suits a laptop screen or a monitor up to 1440p.	DM_GUEST_FILE=0;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.8888889;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=0
-Best Picture	Native size and full texture detail: the sharpest picture, the most GPU time and memory (up to 14 GB). Suits a large monitor, a 4K screen or a TV.	DM_GUEST_FILE=0;DM_FPS_TARGET=60;DM_RENDER_SCALE=1.0;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=metalfx;DM_NVN_TEX_MIP_SKIP=0
+Lightest	30 fps at half size, memory kept in files: the least heat, battery and memory, for a weak Mac. On a Mac with 8 GB it holds about 28 fps with stalls. Suits a small laptop screen or a window.	DM_GUEST_FILE=1;DM_FPS_TARGET=30;DM_RENDER_SCALE=0.5;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=off;DM_NVN_TEX_MIP_SKIP=512
+8 GB Mac	For a Mac with 8 GB: 60 fps at half size, the game's memory kept in files so it fits. Frames drop to 45 to 55 fps and stall now and then. Suits a small laptop screen or a window.	DM_GUEST_FILE=1;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.5;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=off;DM_NVN_TEX_MIP_SKIP=512
+Balanced	The tested default for a Mac with 16 GB: a sharp picture at 67 %, the smoothest frames. Suits a laptop screen.	DM_GUEST_FILE=0;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.6666667;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=off;DM_NVN_TEX_MIP_SKIP=512
+Sharp	720p with full texture detail: a sharper picture for about 1 ms more GPU time and 0.3 GB more memory. Suits a laptop screen or a monitor up to 1440p.	DM_GUEST_FILE=0;DM_FPS_TARGET=60;DM_RENDER_SCALE=0.8888889;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=off;DM_NVN_TEX_MIP_SKIP=0
+Best Picture	Native size and full texture detail: the sharpest picture, the most GPU time and memory (up to 14 GB). Suits a large monitor, a 4K screen or a TV.	DM_GUEST_FILE=0;DM_FPS_TARGET=60;DM_RENDER_SCALE=1.0;DM_NVN_ANISO=16;DM_PRESENT_UPSCALE=off;DM_NVN_TEX_MIP_SKIP=0
