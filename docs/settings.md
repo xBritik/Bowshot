@@ -51,7 +51,7 @@ Another game goes up to 300 %: it renders its whole picture, the HUD and text in
 
 ### Upscaling
 
-A game that renders below the screen's resolution is scaled up to the screen. **Standard**, the default, scales smoothly; **MetalFX** uses Apple's MetalFX upscaler, which sharpens edges and text as it scales.
+A game that renders below the screen's resolution is scaled up to the screen. **Standard**, the default, scales smoothly (a player who had chosen MetalFX is put back on Standard once, at the first start of a build with that reset; a choice made after that is kept); **MetalFX** uses Apple's MetalFX upscaler, which sharpens edges and text as it scales.
 
 ```mermaid
 flowchart LR
