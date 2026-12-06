@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 (unreleased)
+
+- **Pause in background (off by default).** A new **Pause in background** switch in the settings window (`DM_PAUSE_BG=1` in `env.txt`) stops the game while another app is in front, its window is minimized or no part of it is on screen, and resumes it where it was: no frames are drawn, the sound is paused, the game's clock stands still and input is released, as the iOS app does in the background. It starts only after the game has presented 120 frames, and never in a deterministic run (`DM_DETCLOCK`, `DM_KEYS`, `DM_FOCUS_KEEP`). The game's memory is not freed, so a Mac short of memory may take a moment to bring it back.
+
 ## 0.2.1 (5 Dec 2026)
 
 Play with the keyboard and the mouse, with the keys you choose, and the final-image MetalFX is off again by default.

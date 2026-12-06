@@ -848,6 +848,26 @@ static void input_resume(void) {
     dm_switch2_active(1); dm_jc1_active(1);
     pads_reread();
 }
+// Pause in background (DM_PAUSE_BG=1, off by default): while the app is not the active one, its window is minimized or no part of it is on screen, the game stops as it does when the
+// Switch goes to its Home menu or the iPhone app to the background: graphics drained, audio paused, the guest clock frozen (reason 1, the iOS lifecycle's), so the game neither
+// advances nor uses the GPU. It follows the same order as the iOS lifecycle and the DM_OE_SCRIPT bg=1 / bg=0 test (hle_oe.c script_bg). Main thread only.
+// Not before the game has presented PAUSE_BG_MIN_FRAMES frames (nvn_mtl.m mtl_present_count): the first start's shader preparation and the game's start-up go on while the player is
+// elsewhere; the check is repeated every two seconds until then. A deterministic run (DM_DETCLOCK, DM_KEYS: the performance test, scripts) never pauses.
+extern uint64_t mtl_present_count(void) __attribute__((weak));
+enum { PAUSE_BG_MIN_FRAMES = 120 };
+static int g_pause_bg, g_bg_paused, g_bg_retry;
+static void pause_bg_update(void) {
+    if (!g_pause_bg || !g_win) return;
+    int want = !NSApp.isActive || g_win.miniaturized || g_window_covered;
+    if (want && !g_bg_paused && mtl_present_count && mtl_present_count() < PAUSE_BG_MIN_FRAMES) {
+        if (!g_bg_retry) { g_bg_retry = 1; dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ g_bg_retry = 0; pause_bg_update(); }); }
+        return;
+    }
+    if (want == g_bg_paused) return;
+    g_bg_paused = want;
+    if (want) { input_release(); dm_focus_set(3); dm_audio_suspend(1); guest_clock_freeze_for(1, 1); dm_gfx_suspend(1); LOG("front end: paused in the background (DM_PAUSE_BG)"); }
+    else { dm_gfx_suspend(0); guest_clock_freeze_for(1, 0); dm_audio_suspend(0); dm_focus_set(2); if (g_win.isKeyWindow) { input_resume(); dm_focus_set(1); } LOG("front end: running again"); }
+}
 // Raw HID gamepads (pad_hid_mac.h): a player slot each, as a GameController controller, named by the device's product name. Identical pads that GameController lists
 // fewer of are read the same way, an identical Pro Controller from its report 0x30.
 // A HID device that declares a GamePad or Joystick collection only claims to be a controller: a keyboard and mouse receiver can declare one and never send a report through it
@@ -2313,7 +2333,7 @@ void front_run(void (*guest)(void)) {
         // Covered, the display link would pace the game at that rate (Star Fox: 333 ms frames while the player typed in another app), so the present thread paces presents by the
         // host's clock until the window is visible again (nvn_mtl.m link_sync). The state is read once more a second after opening: a window that opens behind another and stays
         // there may send no change (a second, not at once, to leave the window server time to place it)
-        void (^occl)(void) = ^{ static int vis = -1; int v = (win.occlusionState & NSWindowOcclusionStateVisible) != 0; if (v == vis) return; vis = v; g_window_covered = !v;
+        void (^occl)(void) = ^{ static int vis = -1; int v = (win.occlusionState & NSWindowOcclusionStateVisible) != 0; if (v == vis) return; vis = v; g_window_covered = !v; pause_bg_update();
             if (v) { dm_fstep_settle(); LOG("front end: window visible"); } else LOG("front end: window covered (its display link fires about once a second: presents follow the host's clock until it is visible)"); };
         [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidChangeOcclusionStateNotification object:win queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { (void)n; occl(); }];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), occl);
@@ -2446,10 +2466,15 @@ void front_run(void (*guest)(void)) {
         // DM_FOCUS_KEEP=1 (scripts/regress.py): the game stays in focus while its window is up, whichever app is active. Tears of the Kingdom stops presenting out of focus, so
         // another app taking the key window during an unattended run read as a hang (no frame after the last focus change)
         static int keep = -1; if (keep < 0) keep = getenv("DM_FOCUS_KEEP") && atoi(getenv("DM_FOCUS_KEEP"));
-        [nc addObserverForName:NSWindowDidResignKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; input_release(); if (!win.miniaturized && !g_text_box && !keep) dm_focus_set(2); }];
+        [nc addObserverForName:NSWindowDidResignKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; input_release(); if (!win.miniaturized && !g_text_box && !keep && !g_bg_paused) dm_focus_set(2); }];
         [nc addObserverForName:NSWindowDidBecomeKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; input_resume(); dm_focus_set(1); }];
-        [nc addObserverForName:NSWindowDidMiniaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; input_release(); dm_focus_set(3); dm_audio_suspend(1); dm_gfx_suspend(1); }];
-        [nc addObserverForName:NSWindowDidDeminiaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; dm_gfx_suspend(0); dm_audio_suspend(0); dm_focus_set(2); }];
+        [nc addObserverForName:NSWindowDidMiniaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; if (g_pause_bg) { pause_bg_update(); return; } input_release(); dm_focus_set(3); dm_audio_suspend(1); dm_gfx_suspend(1); }];
+        [nc addObserverForName:NSWindowDidDeminiaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; if (g_pause_bg) { pause_bg_update(); return; } dm_gfx_suspend(0); dm_audio_suspend(0); dm_focus_set(2); }];
+        { const char *pb = getenv("DM_PAUSE_BG"); g_pause_bg = pb && atoi(pb) && !keep && !getenv("DM_DETCLOCK") && !getenv("DM_KEYS");
+          if (g_pause_bg) {
+            [nc addObserverForName:NSApplicationDidResignActiveNotification object:NSApp queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { (void)n; pause_bg_update(); }];
+            [nc addObserverForName:NSApplicationDidBecomeActiveNotification object:NSApp queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { (void)n; pause_bg_update(); }];
+            LOG("front end: pause in the background on (DM_PAUSE_BG)"); } }
         display_awake(win.isKeyWindow);   // the window may have become key (makeKeyAndOrderFront above) before these observers were installed
         // Guest thread: 64 MiB stack (the Switch main thread stack is specified by npdm; the host gives plenty)
         static guest_arg ga; ga.fn = guest;
