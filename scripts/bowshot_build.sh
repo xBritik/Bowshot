@@ -103,7 +103,17 @@ tidy_obsolete() {
   return 0
 }
 # This build holds its engine copy, so a build of another Bowshot version running at the same time does not remove it
-echo $$ > "$ENGINE_DIR/.in-use"; trap 'rm -f "$ENGINE_DIR/.in-use"' EXIT
+# When it ends, whether it finished or not, the build goes into the game folder's history (Bowshot-build/history: its log and its report; docs/builds/README.md). A failure here changes nothing
+LOG_STARTED=0   # until this build writes build.log, the file there is the build before
+on_exit() {
+  local status=$?
+  rm -f "$ENGINE_DIR/.in-use"
+  if (( LOG_STARTED )); then
+    "$PYTHON" "$ENGINE_DIR/scripts/bowshot_report.py" archive "$BUILD_LOG" --dir "$PRIVATE_DIR/history" --id "$(tr -d '\r\n' < "$SOURCE_ROOT/VERSION")_$(date +%Y-%m-%d_%H%M%S)" --status "$status" >/dev/null 2>&1 \
+      || echo "[RED] Could not add this build to $PRIVATE_DIR/history"
+  fi
+}
+echo $$ > "$ENGINE_DIR/.in-use"; trap on_exit EXIT
 if [[ ! -x "$PYTHON" ]]; then uv venv --python 3.14 --managed-python "$SUPPORT_DIR/venv"; fi
 REQUIREMENTS_KEY="$(shasum -a 256 "$ENGINE_DIR/requirements-builder.txt" | cut -d ' ' -f 1)"
 if [[ ! -f "$SUPPORT_DIR/requirements.key" ]] || [[ "$(cat "$SUPPORT_DIR/requirements.key")" != "$REQUIREMENTS_KEY" ]]; then
@@ -122,6 +132,7 @@ BUILD_LOG="$PRIVATE_DIR/build.log"
 tidy_engines; tidy_metal   # before the long work: what earlier builds left and this one will not use
 printf 'Private outputs: %s\nEngine revision: %s\n' "$PRIVATE_DIR" "$REVISION"
 cd "$ENGINE_DIR"
+LOG_STARTED=1
 "$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" --platform mac --no-run-prebuild --work-dir "$WORK_DIR" --keep-extracted --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee "$BUILD_LOG"
 # The second part (the game app) is one step of its own in the builder window: the engine numbers its stages afresh
 if [[ "${BOWSHOT_PROGRESS:-}" == json ]]; then echo '{"ev": "bowshot_part", "name": "Game app"}'; fi

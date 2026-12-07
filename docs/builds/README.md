@@ -8,6 +8,16 @@ Every build writes `Bowshot-build/build-report.md` beside its app: the steps in 
 
 A step is **reused** when the engine found its inputs as at the last build and kept its output (its summary says "reused" or "kept"), **made** when it ran, **failed** when it stopped the build. "Wall clock" is the time from the log's first line to its last; "steps" is the sum of the steps' own times, which leaves out the start (tidying, copying the engine) and what runs between steps.
 
+## Every build is kept
+
+When a build ends, finished or not, it is added to `Bowshot-build/history/` in the game folder: its log as `logs/<id>.log`, its report as `reports/<id>.md`, a row in `builds.tsv` and its steps in `steps.tsv`. The id is the version and the time the build ended (`0.2.1_2026-12-07_144012`). The note of a build that did not finish begins with "stopped", with its exit code and its last `ERROR:` line. Compare the last two that finished, or any two:
+
+```bash
+python3 scripts/bowshot_report.py compare --dir "/path/to/game folder/Bowshot-build/history"
+```
+
+The history holds the game folder's paths, so it stays there. This folder of the repository holds the builds chosen by hand for the versions.
+
 ## Keep a build in this folder
 
 After a build you want to compare against later:

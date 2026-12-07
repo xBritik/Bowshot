@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Every build is kept.** The builder adds each build, finished or not, to `Bowshot-build/history/` in your game folder, with its log and its report, so two builds can be compared.
+
 ## 0.2.1 (5 Dec 2026)
 
 Play with the keyboard and the mouse, with the keys you choose, and the final-image MetalFX is off again by default.
