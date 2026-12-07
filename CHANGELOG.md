@@ -4,6 +4,7 @@
 
 - **Every build is kept.** The builder adds each build, finished or not, to `Bowshot-build/history/` in your game folder, with its log and its report, so two builds can be compared.
 - **Time estimates from your own Mac.** The time shown before a build now comes from your last build of the same kind, and the build screen shows how long the whole build has left.
+- **A truthful time left for the pipeline archive.** It counts pipelines instead of batches of very different sizes, which announced hours for a step of under half an hour.
 
 ## 0.2.1 (5 Dec 2026)
 

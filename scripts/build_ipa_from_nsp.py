@@ -3325,24 +3325,31 @@ def build_gl_shaders(py, repo, roots, sh, env, logs, g, reuse=True, mac=False, p
 
 
 class PsoLines:
-    """Progress of pso_offline.py (both mac_pso and IpaWatch): batch counts ("<arch>: batch i/n: ready (...)", counting ready lines because compute batches finish in any order),
+    """Progress of pso_offline.py (both mac_pso and IpaWatch): pipelines done of the total ("<arch>: n batches of p pipelines", then each "<arch>: batch i/n: ready (..., k pipelines)", in any order
+    for compute batches; the batches differ too much in size for a count of them to say how long is left),
     "<arch>: merging n batches" (metal-pack), and "prewarm: ..." steps. Returns True when the line was handled"""
-    BATCH = re.compile(r'^pso_offline: (\w+): batch \d+/(\d+): (ready)?')
+    SIZE = re.compile(r'^pso_offline: (\w+): \d+ batches of (\d+) pipelines')
+    BATCH = re.compile(r'^pso_offline: (\w+): batch \d+/(\d+): (ready(?: \(\w+, (\d+) pipelines\))?)?')
     MERGE = re.compile(r'^pso_offline: (\w+): merging (\d+) batches')
     PREWARM = re.compile(r'^pso_offline: prewarm progress: (\d+)/(\d+) lines')
     PREWARM_ROWS = re.compile(r'^pso_offline: prewarm: \d+ R and M rows')
 
-    def __init__(self): self.ready, self.started = collections.Counter(), set()
+    def __init__(self): self.ready, self.started, self.sizes = collections.Counter(), set(), {}
 
     def __call__(self, line):
+        if m := self.SIZE.match(line):
+            arch = m.group(1); self.sizes[arch] = int(m.group(2)); self.started.add(arch)
+            PROG.set(step=f'{arch}: compiling', done=0, total=self.sizes[arch], unit='pipelines')
+            return True
         if m := self.BATCH.match(line):
-            arch, total = m.group(1), int(m.group(2))
+            arch, batches = m.group(1), int(m.group(2))
+            total, unit = (self.sizes[arch], 'pipelines') if arch in self.sizes else (batches, 'batches')
             if m.group(3):
-                self.ready[arch] += 1; self.started.add(arch)
-                PROG.set(step=f'{arch}: compiling', done=self.ready[arch], total=total, unit='batches')
+                self.ready[arch] += int(m.group(4) or 0) if unit == 'pipelines' else 1; self.started.add(arch)
+                PROG.set(step=f'{arch}: compiling', done=self.ready[arch], total=total, unit=unit)
             elif arch not in self.started:
                 self.started.add(arch)
-                PROG.set(step=f'{arch}: compiling', done=self.ready[arch], total=total, unit='batches')
+                PROG.set(step=f'{arch}: compiling', done=self.ready[arch], total=total, unit=unit)
             return True
         if m := self.MERGE.match(line):
             PROG.set(step=f'{m.group(1)}: merging {int(m.group(2)):,} batches (metal-pack)')

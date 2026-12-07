@@ -567,10 +567,12 @@ def compile_batches(lib_dir, bases, work, part, arch, platform, osmin, toolchain
     failed = ([], [])   # what the groups left out (compile_isolating), returned
     for old in [*(work / f'batches.{arch}').glob('[0-9]*'), *(work / f'batches.{arch}').glob('c[0-9]*')]:   # the groups of a longer list than this one
         if old.name not in names: shutil.rmtree(old)
+    # The progress counts pipelines, not groups: a group of bases holds 1000 of them and one of compute pipelines 16, so a rate in groups made Ocarina of Time's first minutes announce 3 hours for 25 minutes
+    print(f'pso_offline: {arch}: {total} batches of {sum(len(g) + len(c) for _, g, c in groups)} pipelines', flush=True)
     def one(index, name, group, cgroup):
         print(f'pso_offline: {arch}: batch {index}/{total}: {f"{len(group)} bases" if group else f"{len(cgroup)} compute pipelines"}, compiling or checking cache', flush=True)
         piece, reused = compile_batch(lib_dir, group, work / f'batches.{arch}' / name, arch, platform, osmin, toolchain, cgroup)
-        print(f'pso_offline: {arch}: batch {index}/{total}: ready ({"reused" if reused else "compiled"})', flush=True)
+        print(f'pso_offline: {arch}: batch {index}/{total}: ready ({"reused" if reused else "compiled"}, {len(group) + len(cgroup)} pipelines)', flush=True)
         fb, fc = read_failed(work / f'batches.{arch}' / name, arch); failed[0].extend(fb); failed[1].extend(fc)
         return piece
     pieces = [one(i, *g) for i, g in enumerate(groups, 1) if g[1]]

@@ -75,6 +75,18 @@ class Json(unittest.TestCase):
         steps = [e['step'] for e in es if e['ev'] == 'step']
         self.assertEqual(steps, ['applegpu_g16g: compiling', 'applegpu_g16g: merging 3 batches (metal-pack)', 'prewarming pipelines'])
 
+    def test_pipeline_archive_counts_pipelines_not_batches(self):   # 1000 bases in a batch, 16 compute pipelines in another: the ETA is the pipelines' rate
+        with mock.patch.object(nsp.time, 'time', side_effect=lambda: self.now):
+            self.prog.stage('Pipeline archive', step='applegpu_g16g (metal-tt)')
+            lines = nsp.PsoLines()
+            for line in ('pso_offline: applegpu_g16g: 3 batches of 2016 pipelines',
+                         'pso_offline: applegpu_g16g: batch 1/3: ready (compiled, 1000 pipelines)',
+                         'pso_offline: applegpu_g16g: batch 3/3: ready (reused, 16 pipelines)'):
+                self.assertTrue(lines(line)); self.now += 10
+        ps = [e for e in self.events() if e['ev'] == 'progress' and e['step'] == 'applegpu_g16g: compiling']
+        self.assertEqual([(e['done'], e['total'], e['unit']) for e in ps], [(0, 2016, 'pipelines'), (1000, 2016, 'pipelines'), (1016, 2016, 'pipelines')])
+        self.assertAlmostEqual(ps[1]['eta'], 10.16, delta=0.1)   # 1016 pipelines left at 100 a second
+
     def test_prewarm_count_gives_the_step_a_bar_and_an_eta(self):   # the host's prewarm lines done: a count with a total, so the step has an ETA like the batches have
         with mock.patch.object(nsp.time, 'time', side_effect=lambda: self.now):   # the ETA follows the clock the host's lines arrive on
             self.prog.stage('Pipeline archive', step='prewarming pipelines')
