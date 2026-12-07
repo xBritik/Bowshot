@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 (unreleased)
+
+- **Cheats for every player.** The build now puts the Ocarina of Time cheats in the game's cheats folder (rupees, Deku Nuts, Deku Sticks, Deku Seeds, Bombchus, bombs, arrows, No Damage, Refill Hearts; Sticks and Seeds were not tried in play), all off until you turn them on in the Cheats menu. A cheats file you already have is left as it is. A game you already built does not change by itself: build it again with this version to get them. Before this, the list was only text in the game's note.
+- **NSP and XCI files build from the builder window.** They are encrypted, and the builder never gave the engine a `prod.keys`, so such a build stopped at once. The Game screen now asks for yours (one in the game folder or in `~/.switch` is found by itself). A `.nup` file still needs none.
+
 ## 0.2.1 (5 Dec 2026)
 
 Play with the keyboard and the mouse, with the keys you choose, and the final-image MetalFX is off again by default.

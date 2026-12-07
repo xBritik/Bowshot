@@ -47,7 +47,7 @@ Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple'
 - **Sharper at lower cost.** MetalFX upscaling sharpens edges and text, dynamic resolution works at 100 % render scale, and ⌘= and ⌘- change the render scale while you play.
 - **Your controller.** Nintendo Switch, Xbox or PlayStation face buttons, with matching icons in the game.
 - **Amiibo.** Pick a figure in the Amiibo menu and scan as usual; the daily limit on drops is lifted.
-- **Cheats and mods.** A ready set of Ocarina of Time cheats (rupees, bombs, arrows, no damage) in the Cheats menu, and a mod manager that imports a `romfs` folder or `.zip`.
+- **Cheats and mods.** A ready set of Ocarina of Time cheats (rupees, bombs, arrows, no damage) in the Cheats menu, off until you turn them on, and a mod manager that imports a `romfs` folder or `.zip`.
 - **Stays current.** The builder checks for a new release once a day and installs it for you; nothing about you is sent.
 - **Light on disk.** The builder is about 60 MB, and each build frees what it no longer needs.
 
@@ -56,7 +56,7 @@ Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple'
 - A Mac with an **Apple chip** (M1 or newer) running **macOS 26.6 or later**.
 - **16 GB of memory or more** to play well. The game uses 13 to 16 GB while it runs. A Mac with 8 GB can build the game and plays it only with the settings under [Which settings to choose](#which-settings-to-choose), which were not tested on an 8 GB Mac.
 - About **60 GB of free disk space**, a plugged-in Mac and an internet connection. Allow a few hours for the first build.
-- **Your own copy of Ocarina of Time (Switch 2), update v131072**: one `.nup` file, or the `.nsp` files (game and update). Bowshot does not provide it.
+- **Your own copy of Ocarina of Time (Switch 2), update v131072**: one `.nup` file, or the `.nsp` files (game and update) with your own `prod.keys`. Bowshot provides neither.
 
 ## Install
 

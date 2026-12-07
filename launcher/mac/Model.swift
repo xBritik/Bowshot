@@ -286,6 +286,31 @@ final class BuilderModel: ObservableObject {
         return "A game dump (base folder)"
     }
 
+    // MARK: - Keys
+
+    // NSP / XCI packages are encrypted and need the player's own prod.keys; a .nup and a dump folder do not. The file is the one chosen (remembered), else one in the
+    // game folder or in ~/.switch, as bowshot_build.sh looks for it
+    @Published var chosenKeys = UserDefaults.standard.string(forKey: "prodKeys") ?? "" { didSet { UserDefaults.standard.set(chosenKeys, forKey: "prodKeys") } }
+
+    var needsKeys: Bool {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+        return names.contains { !$0.hasPrefix("._") && ["nsp", "nsz", "xci", "xcz"].contains(($0 as NSString).pathExtension.lowercased()) }
+    }
+
+    var keysFile: String? {
+        [chosenKeys, folder + "/prod.keys", NSHomeDirectory() + "/.switch/prod.keys"].first { !$0.isEmpty && FileManager.default.fileExists(atPath: $0) }
+    }
+
+    var keysMissing: Bool { needsKeys && keysFile == nil }
+
+    func chooseKeys() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false; panel.canChooseFiles = true; panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true   // ~/.switch is hidden
+        panel.message = "Choose your own prod.keys, dumped from your console."
+        if panel.runModal() == .OK, let url = panel.url { chosenKeys = url.path }
+    }
+
     // MARK: - Forecast
 
     // The forecast of the chosen folder (bowshot_build.sh --forecast: one line <id>|<state>|<title>|<text> each). It reads file names and never starts the engine,
@@ -537,7 +562,7 @@ final class BuilderModel: ObservableObject {
     }
 
     func startBuild() {
-        guard process == nil, setupProcess == nil, setupReady, folderProblem == nil else { return }
+        guard process == nil, setupProcess == nil, setupReady, folderProblem == nil, !keysMissing else { return }
         guard let resources = Bundle.main.resourceURL else { fail("The app resources are missing."); return }
         let test = ProcessInfo.processInfo.environment["BOWSHOT_BUILD_SCRIPT"]   // interface test: a script that plays the engine's events
         let script = test.map { URL(fileURLWithPath: $0) } ?? resources.appendingPathComponent("engine/scripts/bowshot_build.sh")
@@ -545,7 +570,7 @@ final class BuilderModel: ObservableObject {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/bash")
         task.arguments = [script.path, "--build", folder]
-        var env = ProcessInfo.processInfo.environment; env["BOWSHOT_PROGRESS"] = "json"; task.environment = env   // the engine's progress as events for the bar
+        var env = ProcessInfo.processInfo.environment; env["BOWSHOT_PROGRESS"] = "json"; if needsKeys, let k = keysFile { env["BOWSHOT_KEYS"] = k }; task.environment = env   // the engine's progress as events for the bar
         let pipe = Pipe()
         task.standardOutput = pipe; task.standardError = pipe
         task.standardInput = FileHandle.nullDevice

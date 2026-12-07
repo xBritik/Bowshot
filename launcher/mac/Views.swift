@@ -268,6 +268,16 @@ struct GameScreen: View {
                     ScreenHeader(image: "shippingbox", tint: .accentColor, title: "Choose your game",
                                  subtitle: "Pick the folder with your copy of Ocarina of Time (.nup or .nsp files).")
                     if m.folder.isEmpty { DropZone(m: m, targeted: targeted) } else { ChosenFolder(m: m) }
+                    if m.needsKeys && m.folderProblem == nil {
+                        Card {
+                            if let keys = m.keysFile {
+                                Fact(symbol: "key.fill", text: "Keys: \((keys as NSString).abbreviatingWithTildeInPath)", button: ("Change…", { m.chooseKeys() }))
+                            } else {
+                                Fact(symbol: "key.fill", text: "NSP and XCI files need your prod.keys.", tint: .orange, button: ("Choose prod.keys…", { m.chooseKeys() }))
+                            }
+                        }
+                        .frame(maxWidth: 560)
+                    }
                     if !m.forecast.isEmpty && m.folderProblem == nil { ForecastCard(all: m.forecast) }
                     Card {
                         Fact(symbol: "clock", text: m.forecastTime ?? "The first build takes 1.5 hours or more. Later builds are faster.")
@@ -298,7 +308,7 @@ struct GameScreen: View {
                 Button("Build My Local Game") { m.startBuild() }
                     .help("Start building the game on this Mac (Return)")
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                    .disabled(m.folderProblem != nil || !m.setupReady)
+                    .disabled(m.folderProblem != nil || !m.setupReady || m.keysMissing)
             }
         }
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
