@@ -64,7 +64,8 @@ struct UpdateBanner: View {
 /// not by a border (the design system's page and surface tokens)
 enum Look {
     static let page = NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.10, alpha: 1) : .windowBackgroundColor }
-    static let surface = NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.165, alpha: 1) : .white }
+    /// A light tint over the page in dark mode, a light shade in light mode: the settings window's grouped cards look the same (a white card on the light page would not show)
+    static let surface = NSColor(name: nil) { a in a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.165, alpha: 1) : NSColor(white: 0, alpha: 0.045) }
     static let column: CGFloat = 560   // every screen's content is one column this wide at most
 }
 
