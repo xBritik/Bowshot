@@ -57,6 +57,7 @@ final class BuilderDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, 
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 600), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = name
+        window.titlebarAppearsTransparent = true; window.backgroundColor = Look.page   // the title bar is the page's colour, as in the game's settings window
         window.delegate = self
         window.minSize = NSSize(width: 680, height: 540)
         window.contentView = NSHostingView(rootView: ContentView(m: model))

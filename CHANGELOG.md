@@ -7,6 +7,7 @@
 - **A truthful time left for the pipeline archive.** It counts pipelines instead of batches of very different sizes, which announced hours for a step of under half an hour.
 - **Build times.** Without a history of its own, the builder now says what a build takes on an Apple M3 Pro as last measured: about 1 h 15 the first time and about 17 minutes for a rebuild.
 - **Builder: delete the build caches.** The last screen says what the caches take (about 29 GB for Ocarina of Time) and **Delete Caches…** removes them after a warning; the game does not read them, and the next build compiles everything again. Off by default; from a terminal, `BOWSHOT_FREE_CACHES=1`.
+- **Builder: a new look.** The builder takes the look of the game's settings window: a darker page, cards without borders, a coloured tile for each screen and each line, the build's progress in one tinted card with its steps below, and the finished game's icon on the last screen. The four steps and their actions are the same.
 - **Builder: shorter last screen.** Fewer words, and the **Open Privacy & Security** button is gone: the line says where **Open Anyway** is.
 
 ## 0.2.1 (5 Dec 2026)
