@@ -34,27 +34,40 @@ struct ContentView: View {
     }
 }
 
-// A newer Bowshot is out: a line under the step bar with Update (the update window; off while a build runs) and the link to the release page, and Later to hide it until the next start
+// A newer Bowshot is out: a strip under the step bar, on every screen, with the release's tile, the versions, the link to the release page, Later (hidden until the next start)
+// and Update… (the update window; off while a build runs). Its buttons stay separate for VoiceOver and the keyboard
 struct UpdateBanner: View {
     let release: UpdateCheck.Release
     let canUpdate: Bool
     let update: () -> Void
     let later: () -> Void
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.accentColor).accessibilityHidden(true)
-            Text("Bowshot \(release.version) is available.")
-            Link("View the Release", destination: release.url)
-            Spacer()
-            if release.zip != nil, release.sums != nil {
-                Button("Update…", action: update).disabled(!canUpdate)
-                    .help(canUpdate ? "Download Bowshot \(release.version) and install it next to this one" : "Wait for the build to finish, then update")
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Tile(symbol: "arrow.down", color: .accentColor, size: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Bowshot \(release.version) is available").fontWeight(.semibold)
+                    HStack(spacing: 4) {
+                        if let current = UpdateCheck.runningVersion { Text("You have \(current).").foregroundStyle(.secondary); Text("·").foregroundStyle(.tertiary).accessibilityHidden(true) }
+                        Link("View the Release", destination: release.url).pointerStyle(.link)
+                            .help("Open the release page of Bowshot \(release.version) in your browser")
+                    }
+                    .font(.subheadline)
+                }
+                Spacer(minLength: 12)
+                Button("Later", action: later).buttonStyle(.borderless).foregroundStyle(.secondary)
+                    .help("Hide this until Bowshot opens again")
+                if release.zip != nil, release.sums != nil {
+                    Button("Update…", action: update).disabled(!canUpdate)
+                        .help(canUpdate ? "Download Bowshot \(release.version) and install it next to this one" : "Wait for the build to finish, then update")
+                }
             }
-            Button("Later", action: later).buttonStyle(.borderless).foregroundStyle(.secondary)
+            .padding(.horizontal, margin).padding(.vertical, 10)
+            .background(Color.accentColor.opacity(0.08))
+            Divider()
         }
-        .padding(.horizontal, margin).padding(.vertical, 8)
-        .background(Color.accentColor.opacity(0.12))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Bowshot \(release.version) is available")
     }
 }
 
