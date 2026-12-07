@@ -107,7 +107,10 @@ final class BuilderModel: ObservableObject {
     @Published var finishedIn: TimeInterval = 0
     @Published var stages: [StageRow] = []               // every step the engine ran or reused, in order
     @Published var notices: [String] = []                // why a long step is made again (the engine's shaders_stale event)
-    @Published var freed = ""                            // "13.7 GB of files this build did not use", from bowshot_build.sh's FREED: line
+    @Published var freed = ""                            // "13.7 GB of build files", from bowshot_build.sh's FREED: line, from bowshot_build.sh's FREED: line
+    @Published var cacheBytes: Int64 = 0                 // what the build's caches take, for the Done screen's button (scripts/free_build_caches.py); 0: nothing to free
+    @Published var cachesFreed: Int64 = 0                // what that button freed
+    @Published var freeingCaches = false
     @Published var stopping = false                      // Stop Build was confirmed and the build's processes are being ended
     @Published var reportCopied = false                  // the failure report is on the clipboard (the button says so for a few seconds)
     let log = NSTextStorage()                            // shared by the log views of the setup and build screens
@@ -314,6 +317,32 @@ final class BuilderModel: ObservableObject {
         forecast = rows.filter { $0.id != "total" }
     }
 
+    // MARK: - Build caches
+
+    // The caches that only make the next build faster (free_build_caches.py says which): measured when the Done screen shows, deleted only by its button
+    func measureCaches() { runFreeCaches(delete: false) }
+    func deleteCaches() { freeingCaches = true; runFreeCaches(delete: true) }
+
+    private func runFreeCaches(delete: Bool) {
+        guard process == nil, let build = output?.appendingPathComponent("build"), let resources = Bundle.main.resourceURL else { freeingCaches = false; return }
+        let script = resources.appendingPathComponent("engine/scripts/free_build_caches.py")
+        DispatchQueue.global().async { [weak self] in
+            let task = Process(); task.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            task.arguments = ["-B", script.path, build.path] + (delete ? [] : ["--dry-run"])   // -B: no __pycache__ in the signed app
+            let pipe = Pipe(); task.standardOutput = pipe; task.standardError = FileHandle.nullDevice; task.standardInput = FileHandle.nullDevice
+            var bytes: Int64 = 0
+            if (try? task.run()) != nil {
+                let words = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(whereSeparator: \.isWhitespace)
+                task.waitUntilExit()
+                if words.count >= 2, words[0] == "freed" { bytes = Int64(words[1]) ?? 0 }
+            }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if delete { self.freeingCaches = false; self.cachesFreed = bytes; self.measureCaches() } else { self.cacheBytes = bytes }
+            }
+        }
+    }
+
     // MARK: - Log
 
     // The log, line by line: bowshot_build.sh's blocking errors (ERROR: ) in red, the engine's warnings ([RED] ) in orange, the finished app (READY: and the line
@@ -497,9 +526,9 @@ final class BuilderModel: ObservableObject {
 
     var doneSubtitle: String {
         switch installState {
-        case .current: return "Ocarina of Time.app is in your Applications folder (and in the Bowshot-build folder, inside your game folder, at no extra space)."
-        case .different: return "The Ocarina of Time.app in your Applications folder is not the one you just built. The one you just built is in \(builtFolderText)."
-        case .absent, .unknown: return "Ocarina of Time.app is in the Bowshot-build folder, inside your game folder."
+        case .current: return "Ocarina of Time.app is in your Applications folder."
+        case .different: return "Applications has another copy. This build is in \(builtFolderText)."
+        case .absent, .unknown: return "Ocarina of Time.app is in Bowshot-build, in your game folder."
         }
     }
 
@@ -531,7 +560,7 @@ final class BuilderModel: ObservableObject {
             let note = text.components(separatedBy: "\n").last { $0.hasPrefix("NOTE: ") }.map { String($0.dropFirst(6)) } ?? ""
             DispatchQueue.main.async {
                 self.installing = false; self.checkInstall()
-                self.installNote = self.installState == .current ? "" : (note.isEmpty ? "The app in Applications is still not the one you just built." : note)
+                self.installNote = self.installState == .current ? "" : (note.isEmpty ? "Applications still has the other copy." : note)
             }
         }
     }
@@ -561,7 +590,7 @@ final class BuilderModel: ObservableObject {
         output = URL(fileURLWithPath: folder).appendingPathComponent("Bowshot-build")
         log.setAttributedString(NSAttributedString()); pending = ""; lastWarning = nil; sawError = false; readyNext = false; readyPath = nil
         stage = (0, 0, "", ""); firstStages = 0; appPart = false; inner = (0, 0, ""); curFrac = 0; countText = ""
-        stages = []; notices = []; freed = ""
+        stages = []; notices = []; freed = ""; cacheBytes = 0; cachesFreed = 0
         stageTitle = "Starting…"; stageIndex = ""; stageDetail = ""; fraction = 0; elapsed = 0; failed = false; failure = ""
         buildStart = Date(); lastBeat = buildStart; stepStart = buildStart
         do {
@@ -705,11 +734,6 @@ final class BuilderModel: ObservableObject {
     func reportOnGitHub() {
         copyReport()
         if let url = URL(string: "https://github.com/xBritik/Bowshot/issues/new") { NSWorkspace.shared.open(url) }
-    }
-
-    /// The pane where "Open Anyway" is, for the first time the game is opened
-    func openPrivacySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension") { NSWorkspace.shared.open(url) }
     }
 
     func showOutput() { if let url = output { NSWorkspace.shared.open(url) } }

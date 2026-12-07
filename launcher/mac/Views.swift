@@ -539,6 +539,8 @@ struct BuildScreen: View {
 struct DoneScreen: View {
     @ObservedObject var m: BuilderModel
     @State private var showSteps = false
+    @State private var confirmDelete = false
+    private func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { geo in
@@ -548,24 +550,31 @@ struct DoneScreen: View {
                 ScreenHeader(image: "checkmark.seal.fill", tint: .green, title: "Your game is ready",
                              subtitle: m.doneSubtitle + " " + "Built in \(m.clock(m.finishedIn)).")
                 Card {
-                    Fact(symbol: "lock.fill", text: "This app contains your game. Keep it private and do not upload it.")
-                    Divider().padding(.leading, 44)
-                    Fact(symbol: "hand.raised", text: "The first time you open the game, your Mac may block it because Apple has not signed it. If it does, click Open Anyway next to the game in Privacy & Security.",
-                         button: ("Open Privacy & Security", { m.openPrivacySettings() }))
-                    Divider().padding(.leading, 44)
+                    Fact(symbol: "lock.fill", text: "The app contains your game. Keep it private.")
                     if m.installState != .current {
-                        Fact(symbol: "arrow.down.app", text: "Drag it to your Applications folder if you like, or play it from where it is.")
+                        Divider().padding(.leading, 44)
+                        Fact(symbol: "arrow.down.app", text: "Move it to Applications, or play it where it is.")
                     }
+                    Divider().padding(.leading, 44)
+                    Fact(symbol: "hand.raised", text: "If your Mac blocks the first launch, click Open Anyway in System Settings → Privacy & Security.")
                     if !m.freed.isEmpty {
                         Divider().padding(.leading, 44)
                         Fact(symbol: "trash", text: "Freed \(m.freed)")
+                    }
+                    if m.cacheBytes > 0 {
+                        Divider().padding(.leading, 44)
+                        Fact(symbol: "internaldrive", text: "Build caches: \(size(m.cacheBytes)). They only speed up your next build.",
+                             button: (m.freeingCaches ? "Deleting…" : "Delete Caches…", { if !m.freeingCaches { confirmDelete = true } }))
+                    } else if m.cachesFreed > 0 {
+                        Divider().padding(.leading, 44)
+                        Fact(symbol: "checkmark.circle", text: "Build caches deleted: \(size(m.cachesFreed)) freed.")
                     }
                 }
                 .frame(maxWidth: 560)
                 if m.installState == .different || m.installState == .absent {
                     VStack(spacing: 6) {
                         if !m.installNote.isEmpty { Text(m.installNote).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }
-                        Button(m.installing ? "Copying…" : (m.installState == .different ? "Replace the app in Applications" : "Copy to Applications")) { m.replaceInApplications() }
+                        Button(m.installing ? "Copying…" : (m.installState == .different ? "Replace in Applications" : "Copy to Applications")) { m.replaceInApplications() }
                             .disabled(m.installing)
                     }.frame(maxWidth: 560)
                 }
@@ -585,11 +594,17 @@ struct DoneScreen: View {
                 HStack {
                     Button("Show in Finder") { m.showApp() }
                     Button("Open Game") { m.openGame() }
-                        .help("Open the game this build made (Return), the one in the Bowshot-build folder").buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                        .help("Open the game from this build (Return)").buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                 }
             }
         }
-        .onAppear { m.checkInstall() }
+        .onAppear { m.checkInstall(); m.measureCaches() }
+        .alert("Delete the build caches?", isPresented: $confirmDelete) {
+            Button("Keep Caches", role: .cancel) {}
+            Button("Delete Anyway", role: .destructive) { m.deleteCaches() }
+        } message: {
+            Text("Not recommended. Your next build, such as after a Bowshot update, would compile everything again and take as long as the first one. Delete them only if you need the \(size(m.cacheBytes)).")
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in m.checkInstall() }   // a drag into Applications, made in Finder, shows when the window is back
     }
 }

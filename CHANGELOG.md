@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 (unreleased)
+
+- **Builder: delete the build caches.** The last screen says what the caches take (about 29 GB for Ocarina of Time) and **Delete Caches…** removes them after a warning; the game does not read them, and the next build compiles everything again. Off by default; from a terminal, `BOWSHOT_FREE_CACHES=1`.
+- **Builder: shorter last screen.** Fewer words, and the **Open Privacy & Security** button is gone: the line says where **Open Anyway** is.
+
 ## 0.2.1 (5 Dec 2026)
 
 Play with the keyboard and the mouse, with the keys you choose, and the final-image MetalFX is off again by default.

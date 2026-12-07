@@ -152,7 +152,15 @@ FINAL_APP="$(printf '%s\n' "$INSTALL_OUT" | sed -n 's/^INSTALLED: //p' | tail -1
 # What this build did and how long each step took, kept beside it (scripts/bowshot_report.py; docs/builds/README.md compares builds). A failure here never stops the build
 REPORT_NOTE=""; if "$PYTHON" "$ENGINE_DIR/scripts/bowshot_report.py" report "$BUILD_LOG" --out "$PRIVATE_DIR/build-report.md" >/dev/null 2>&1; then REPORT_NOTE="Build report: $PRIVATE_DIR/build-report.md"; fi
 tidy_obsolete; tidy_metal   # the build succeeded: what it retired, and the Metal folders its pipeline steps left (no host of this build runs any more)
-if (( FREED_KB > 0 )); then echo "FREED: $(human_kb "$FREED_KB") of files this build did not use."; fi
+# BOWSHOT_FREE_CACHES=1 (off by default): also the caches that only make the next build faster, about 28 GB for Ocarina of Time (scripts/free_build_caches.py says which). The app does not read them,
+# and the next build compiles the shaders and the pipelines again (about 1 h 30 instead of 20 minutes)
+if [[ "${BOWSHOT_FREE_CACHES:-0}" == 1 ]]; then
+  if CACHE_OUT="$("$PYTHON" "$ENGINE_DIR/scripts/free_build_caches.py" "$WORK_DIR" 2>&1)" && [[ "$CACHE_OUT" == freed\ * ]]; then
+    read -r _ CACHE_BYTES CACHE_NAMES <<<"$CACHE_OUT"
+    if [[ "${CACHE_BYTES:-0}" =~ ^[0-9]+$ ]] && (( CACHE_BYTES > 0 )); then FREED_KB=$(( FREED_KB + CACHE_BYTES / 1024 )); echo "Freed $(human_kb $(( CACHE_BYTES / 1024 ))): build caches ($CACHE_NAMES); the next build makes them again."; fi
+  else echo "[RED] Could not free the build caches: $CACHE_OUT"; fi
+fi
+if (( FREED_KB > 0 )); then echo "FREED: $(human_kb "$FREED_KB") of build files."; fi
 [[ -z "$REPORT_NOTE" ]] || echo "$REPORT_NOTE"
 printf 'version=%s\nrevision=%s\n' "$(tr -d '\r\n' < "$SOURCE_ROOT/VERSION")" "$REVISION" > "$PRIVATE_DIR/last-build.txt"   # read by --forecast: what this build was made with
 printf '\nREADY: %s\nThis app contains your game. Keep it private; do not upload it.\n' "${FINAL_APP:-$OUTPUT_APP}"
