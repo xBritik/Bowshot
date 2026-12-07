@@ -22,6 +22,7 @@ DM_RENDER_SCALE	range	0.5:1.0:0.05	1.0	fixups:RENDER_SCALE	Picture	Render scale	
 DM_DYNAMIC_RESOLUTION	toggle	-	0	fixups:DYNAMIC_RESOLUTION	Picture	Dynamic resolution	Lets the game lower its resolution under load. Needs a render scale of 100 %.	level=basic;enabled=DM_RENDER_SCALE=1.0
 DM_LANG	choice	languages	build:DM_LANG	languages>1	Game	Game language		level=basic
 DM_OPMODE	choice	1=Docked,0=Handheld	DM_GAME_OPMODE	always	Game	Console mode		level=basic
+DM_PAUSE_BG	toggle	-	0	platform:mac	Game	Pause in background	The game stops while another app is in front, the window is minimized or hidden behind other windows, and carries on when you come back. It frees the GPU and the battery.	
 DM_PRESENT_UPSCALE	choice	off=Standard,metalfx=MetalFX	off	always	Picture	Upscaling	Uses more GPU time and can increase heat.
 DM_UPSCALER	choice	game=Game's own,metalfx=MetalFX	DM_GAME_UPSCALER_DEFAULT	DM_GAME_UPSCALER_N!=0	Picture	Game's upscaler
 DM_HDR	choice	0=Off,1=BT.2446,2=Game's HDR?vi-hdr	0	always	Picture	HDR	Brighter picture on an HDR (EDR) screen. A brighter screen uses more power.
