@@ -10,7 +10,7 @@ A step is **reused** when the engine found its inputs as at the last build and k
 
 ## Every build is kept
 
-When a build ends, finished or not, it is added to `Bowshot-build/history/` in the game folder: its log as `logs/<id>.log`, its report as `reports/<id>.md`, a row in `builds.tsv` and its steps in `steps.tsv`. The id is the version and the time the build ended (`0.2.1_2026-12-07_144012`). The note of a build that did not finish begins with "stopped", with its exit code and its last `ERROR:` line. Compare the last two that finished, or any two:
+When a build ends, finished or not, it is added to `Bowshot-build/history/` in the game folder: its log as `logs/<id>.log`, its report as `reports/<id>.md`, a row in `builds.tsv` and its steps in `steps.tsv`. The id is the version and the time the build ended (`0.2.1_2026-12-07_144012`). The note of a build that did not finish begins with "stopped", with its exit code and its last `[RED]` or `ERROR:` line. Compare the last two that finished, or any two:
 
 ```bash
 python3 scripts/bowshot_report.py compare --dir "/path/to/game folder/Bowshot-build/history"

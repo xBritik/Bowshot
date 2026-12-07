@@ -156,13 +156,24 @@ def record(parsed, folder, build_id, date, note, source):
     return row
 
 
+def reason(log):   # the last line saying what went wrong: the engine's "[RED] ..." (a "say" event from the builder window) or the script's "ERROR: ..."
+    last = ''
+    for line in Path(log).read_text(encoding='utf-8', errors='replace').split('\n'):
+        if line.startswith('{'):
+            try: line = str(json.loads(line).get('msg', ''))
+            except ValueError: continue
+        line = re.sub(r'^\[\d\d:\d\d:\d\d\] ', '', line.strip())
+        if line.startswith(('ERROR:', '[RED]')): last = line
+    return last
+
+
 def archive(log, folder, build_id, status, source):   # a build that stopped before its first step ended is kept too: that is the one to look at
     logs = Path(folder) / 'logs'; logs.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(log, logs / f'{build_id}.log')
     note = ''
     if status:
-        errors = [l.strip() for l in Path(log).read_text(encoding='utf-8', errors='replace').split('\n') if l.startswith('ERROR:')]
-        note = f'{STOPPED} (exit {status})' + (f': {errors[-1]}' if errors else '')
+        why = reason(log)
+        note = f'{STOPPED} (exit {status})' + (f': {why}' if why else '')
     return record(parse(log), folder, build_id, time.strftime('%Y-%m-%d'), note, source)
 
 

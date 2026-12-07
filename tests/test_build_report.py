@@ -70,6 +70,8 @@ class Report(unittest.TestCase):
         self.assertEqual([r['id'] for r in rows], ['A', 'B', 'C'])
         self.assertEqual(rows[1]['note'], 'stopped (exit 2): ERROR: no game files')
         self.assertTrue(report.compare('', '', out).startswith('# A  →  C'))
+        self.assertEqual(report.reason(self.log('[RED] early\n[10:00:00] [RED] no space\ndone\n')), '[RED] no space')
+        self.assertEqual(report.reason(self.log('{"ev":"say","msg":"[RED] interrupted"}\n')), '[RED] interrupted')
 
 
 @unittest.skipUnless(subprocess.run(['bash', str(ROOT / 'scripts/bowshot_build.sh'), '--doctor'], capture_output=True).returncode == 0, 'the build tools are not installed')
