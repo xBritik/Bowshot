@@ -23,6 +23,7 @@
 #include "pad_slots.h"
 #include "haptics_apple.h"
 #include "motion_apple.h"
+#include "stick_shape.h"
 #include "motion_pro_mac.h"
 #include "pad_jc1_mac.h"
 #include "pad_apple.h"
@@ -590,10 +591,15 @@ static pad_slots g_slots;
 static GCController *g_held[DM_PLAYERS];   // the controller of each slot, kept alive while it holds it (the slot table keys on its pointer)
 static int g_merge, g_kbd_own;
 static int32_t pad_axis(float v) { return (int32_t)(fmaxf(-1.f, fminf(1.f, v)) * DM_STICK_MAX); }
+// DM_STICK_RANGE (both sticks) and DM_INVERT_AIM_X / DM_INVERT_AIM_Y (the right stick while ZR is held, the aiming of Ocarina of Time), read at start (pads_start); stick_shape.h. The controllers read as a pair of Joy-Cons or as a Switch 2
+// controller (dm_joy_set) do not pass here and are left as they are
+static float g_stick_range = 1.f; static int g_inv_aim_x, g_inv_aim_y;
 // A controller's state for player p, GameController or raw HID: a pressed button or a stick past 15% hides the pointer (cursor_hide_for_input), a resting stick's drift does not
 static void pad_set(int p, uint64_t m, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
     const int32_t dead = DM_STICK_MAX * 15 / 100;
     if (m || abs(lx) > dead || abs(ly) > dead || abs(rx) > dead || abs(ry) > dead) cursor_hide_for_input();
+    stick_range(&lx, &ly, g_stick_range); stick_range(&rx, &ry, g_stick_range);
+    if (m & DM_BTN_ZR) stick_invert(&rx, &ry, g_inv_aim_x, g_inv_aim_y);
     dm_pad_set_player(p, m, lx, ly, rx, ry);
 }
 static void hq_poll(void);
@@ -1206,6 +1212,8 @@ static void pads_start(void) {
     const char *e = getenv("DM_PAD_MERGE"); g_merge = e && atoi(e);
     keymap_load();
     e = getenv("DM_MOUSE_CAMERA"); g_mcam = e && !strcmp(e, "1");
+    e = getenv("DM_STICK_RANGE"); if (e && atof(e) >= 0.5 && atof(e) < 1) g_stick_range = (float)atof(e);
+    e = getenv("DM_INVERT_AIM_X"); g_inv_aim_x = e && atoi(e); e = getenv("DM_INVERT_AIM_Y"); g_inv_aim_y = e && atoi(e);
     e = getenv("DM_MOUSE_INVERT_Y"); g_mcam_invert_y = e && !strcmp(e, "1");
     e = getenv("DM_MOUSE_SENS"); if (e && atof(e) > 0) g_mcam_sens = fmin(atof(e), 5) * MCAM_SENS_UNIT;
     e = getenv("DM_KBD_PLAYER"); g_kbd_own = !g_merge && e && !strcmp(e, "own");

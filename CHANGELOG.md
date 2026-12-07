@@ -10,6 +10,8 @@
 - **Builder: a new look.** The builder takes the look of the game's settings window: a darker page, cards without borders, a coloured tile for each screen and each line, the build's progress in one tinted card with its steps below, and the finished game's icon on the last screen. The four steps and their actions are the same.
 - **Builder: shorter last screen.** Fewer words, and the **Open Privacy & Security** button is gone: the line says where **Open Anyway** is.
 - **Pause in background (off by default).** A new **Pause in background** switch in the settings window (`DM_PAUSE_BG=1` in `env.txt`) stops the game while another app is in front, its window is minimized or no part of it is on screen, and resumes it where it was: no frames are drawn, the sound is paused, the game's clock stands still and input is released, as the iOS app does in the background. It starts only after the game has presented 120 frames, and never in a deterministic run (`DM_DETCLOCK`, `DM_KEYS`, `DM_FOCUS_KEEP`). The game's memory is not freed, so a Mac short of memory may take a moment to bring it back.
+- **Invert aiming (Mac, Gamepad).** **Invert aiming horizontal** and **vertical** (`DM_INVERT_AIM_X`, `DM_INVERT_AIM_Y`, off) turn the right stick's axes the other way while ZR is held, apart from the game's camera inversion. Joy-Cons read one by one and Switch 2 controllers are not covered.
+- **Stick range (Mac, Gamepad).** **Stick range** (`DM_STICK_RANGE`, 100 % by default) makes a push that reaches that share of a stick's travel count as a full one, for a controller whose full push reads short; the direction is kept and the push is capped on the round gate. Joy-Cons read one by one and Switch 2 controllers are not covered.
 
 ## 0.2.1 (5 Dec 2026)
 
