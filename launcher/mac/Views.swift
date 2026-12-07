@@ -270,7 +270,7 @@ struct GameScreen: View {
                     if m.folder.isEmpty { DropZone(m: m, targeted: targeted) } else { ChosenFolder(m: m) }
                     if !m.forecast.isEmpty && m.folderProblem == nil { ForecastCard(all: m.forecast) }
                     Card {
-                        Fact(symbol: "clock", text: m.forecastTime ?? "The first build takes 1.5 hours or more. Later builds are faster.")
+                        Fact(symbol: "clock", text: m.forecastTime ?? "The first build takes about 1 h 15 on an M3 Pro. Later builds are faster.")
                         Divider().padding(.leading, 44)
                         if m.onBattery {
                             Fact(symbol: "battery.25percent", text: "Your Mac is on its battery. Plug it in before you start.", tint: .orange)

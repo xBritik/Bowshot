@@ -42,7 +42,7 @@ Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple'
 
 ## Features
 
-- **Easy install.** Four screens (Your Mac, Game, Build, Done) check your tools, build the game and open it. The first build takes about 1 h 30 on an M3 Pro; a rebuild takes about 20 minutes.
+- **Easy install.** Four screens (Your Mac, Game, Build, Done) check your tools, build the game and open it. The first build takes about 1 h 15 on an M3 Pro; a rebuild takes about 17 minutes.
 - **A picture that fits your Mac.** One **Quality** slider, from **Lightest** to **Best Picture**, sets the frame rate, memory mode, render scale, filtering and upscaling together. It has a stop for a Mac with 8 GB, and a Mac with less than 12 GB starts there.
 - **Sharper at lower cost.** MetalFX upscaling sharpens edges and text, dynamic resolution works at 100 % render scale, and ⌘= and ⌘- change the render scale while you play.
 - **Your controller.** Nintendo Switch, Xbox or PlayStation face buttons, with matching icons in the game.

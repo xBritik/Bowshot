@@ -29,8 +29,8 @@ TYPICAL_COLD = sum(s for _, _, s in forecast.TYPICAL['cold'])
 
 class Forecast(unittest.TestCase):
     def test_typical_totals_are_what_the_readme_says(self):
-        self.assertEqual(forecast.about(forecast.estimate('cold', [])[0]), 'about 90 minutes')
-        self.assertEqual(forecast.about(forecast.estimate('warm', [])[0]), 'about 20 minutes')
+        self.assertEqual(forecast.about(forecast.estimate('cold', [])[0]), 'about 75 minutes')
+        self.assertEqual(forecast.about(forecast.estimate('warm', [])[0]), 'about 17 minutes')
 
     def test_the_last_build_of_the_same_kind_on_this_mac(self):
         private = temp(self)

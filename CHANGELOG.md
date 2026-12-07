@@ -5,6 +5,7 @@
 - **Every build is kept.** The builder adds each build, finished or not, to `Bowshot-build/history/` in your game folder, with its log and its report, so two builds can be compared.
 - **Time estimates from your own Mac.** The time shown before a build now comes from your last build of the same kind, and the build screen shows how long the whole build has left.
 - **A truthful time left for the pipeline archive.** It counts pipelines instead of batches of very different sizes, which announced hours for a step of under half an hour.
+- **Build times.** Without a history of its own, the builder now says what a build takes on an Apple M3 Pro as last measured: about 1 h 15 the first time and about 17 minutes for a rebuild.
 
 ## 0.2.1 (5 Dec 2026)
 

@@ -16,16 +16,17 @@ ROOT = Path(__file__).resolve().parents[1]
 LIB = re.compile(r'b-([0-9a-f]{12})(\.img)?')   # a finished shader library: the folder b-<chain> or the one file b-<chain>.img (not .part, not .key)
 
 
-# How long each step takes on an Apple M3 Pro with 18 GB, as (part, the engine's step name, seconds): about 1 h 30 cold (shaders and pipelines made) and about 20 minutes warm
-# (both reused), as the owner timed them with 0.2.0; the split between steps is approximate. Part 2 is the game app's pass. This Mac's own history replaces these (estimate()).
+# How long each step takes on an Apple M3 Pro with 18 GB, as (part, the engine's step name, seconds). This Mac's own history replaces these (estimate()). Part 2 is the game app's pass.
+# cold (shaders and pipelines made): the 0.2.2-beta-1 build of 7 Dec 2026, 1 h 15 with the game files already extracted; a first build also extracts them and rewrites the code, which it
+# did not time (60 s and 55 s here, as in the builds of 0.1.2). warm (both kept): the 0.2.1 build of 5 Dec 2026, 17 minutes. The pipeline archive's step includes its prewarm.
 def _typical(first, second):
-    names1 = ('unpack v131072', 'rewrite', 'shader split', 'Mac shaders', 'Mac host', 'Pipeline prebuild')
-    names2 = ('unpack v131072', 'rewrite', 'shader split', 'Mac shaders', 'Mac host', 'Pipeline archive', 'Prewarm pipelines', 'Mac app')
+    names1 = ('unpack v131072', 'rewrite', 'shader split', 'Mac shaders', 'Mac host')
+    names2 = ('unpack v131072', 'rewrite', 'shader split', 'Mac shaders', 'Mac host', 'Pipeline archive', 'Mac app')
     return [(1, n, s) for n, s in zip(names1, first)] + [(2, n, s) for n, s in zip(names2, second)]
 
 
-TYPICAL = {'cold': _typical((60, 55, 100, 2185, 20, 900), (0, 1, 1, 1, 0, 1650, 150, 180)),
-           'warm': _typical((5, 1, 1, 1, 20, 8), (0, 1, 1, 1, 0, 970, 130, 60))}
+TYPICAL = {'cold': _typical((60, 55, 44, 1317, 19), (0, 0, 1, 1, 0, 2921, 196)),
+           'warm': _typical((0, 0, 1, 1, 19), (0, 0, 1, 1, 0, 913, 61))}
 CACHED = re.compile(r'([\d,]+) of ([\d,]+) shaders ready(?: \(([\d,]+) from the cache\))?')
 
 
@@ -121,7 +122,7 @@ def main(argv):
     work = private / 'build'
     past = history(private, report.sh('sysctl', '-n', 'machdep.cpu.brand_string') or report.sh('uname', '-m'))
     if not work.is_dir():
-        line('first', 'new', 'First build', 'Nothing was built here yet, so every step is made: 1.5 hours or more.')
+        line('first', 'new', 'First build', 'Nothing was built here yet, so every step is made: about 1 h 15 on an M3 Pro, longer on a slower Mac.')
         tell('cold', past)
         return 0
     version, rev = read(ROOT / 'VERSION').strip(), read(ROOT / 'UPSTREAM-REVISION').strip()
