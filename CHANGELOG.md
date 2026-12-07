@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (unreleased)
 
 - **Every build is kept.** The builder adds each build, finished or not, to `Bowshot-build/history/` in your game folder, with its log and its report, so two builds can be compared.
 - **Time estimates from your own Mac.** The time shown before a build now comes from your last build of the same kind, and the build screen shows how long the whole build has left.
