@@ -369,6 +369,15 @@ struct GameScreen: View {
                 ScreenHeader(image: "gamecontroller.fill", tint: .green, title: "Choose your game",
                              subtitle: "The folder with your own copy of Ocarina of Time.")
                 if m.folder.isEmpty { DropZone(m: m, targeted: targeted) } else { ChosenFolder(m: m) }
+                if m.needsKeys && m.folderProblem == nil {   // NSP and XCI files are encrypted: the player's own prod.keys, found or chosen
+                    Card {
+                        if let keys = m.keysFile {
+                            Fact(symbol: "key.fill", color: .gray, text: "Keys: \((keys as NSString).abbreviatingWithTildeInPath)", button: ("Change…", { m.chooseKeys() }))
+                        } else {
+                            Fact(symbol: "key.fill", color: .orange, text: "NSP and XCI files need your own prod.keys, dumped from your console.", warning: true, button: ("Choose prod.keys…", { m.chooseKeys() }))
+                        }
+                    }
+                }
                 if !m.forecast.isEmpty && m.folderProblem == nil { ForecastCard(all: m.forecast) }
                 VStack(alignment: .leading, spacing: 6) {
                     CardHeading(title: "Before you start")
@@ -399,7 +408,7 @@ struct GameScreen: View {
                 Button("Build My Local Game") { m.startBuild() }
                     .help("Start building the game on this Mac (Return)")
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                    .disabled(m.folderProblem != nil || !m.setupReady)
+                    .disabled(m.folderProblem != nil || !m.setupReady || m.keysMissing)
             }
         }
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in

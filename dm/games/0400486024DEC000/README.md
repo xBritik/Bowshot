@@ -407,7 +407,9 @@ Its 37 kernels that correct samples, NDSR's network among them, gave about 0.25 
 
 Current (2026-11-25, Mac, game v131072, build `E0F3CCFAF50065AE`, the first 16 hex digits of main's build ID). No cheat file for this build was found online; the one below was made on the Mac with the host's memory search ([`DM_CHEATS_SCAN`](../../../docs/development.md#cheats)) and the layout of the save context that a post of the community's cheats for the Lichii emulator gave (rupees, current and maximum hearts and the ammunition are 4-byte words at fixed distances from one another). Each of the cheats below was switched on in the running game and held its value while the game used it: rupees (999), Deku Nuts, Bombchus and Bombs (40; the count goes down again once the cheat is off) and Arrows (50). Deku Sticks and Deku Seeds use the same distances and were not tried one by one.
 
-All of them are `heap+X` writes of 4 bytes (memory type 1: `04100000 <offset> <value>`). The distances from the rupee word `R`: current hearts `R+0x28` and `R+0x2C` (a third word, `R+0x24`, and the maximum at `R+0x4C` hold 12 and were left alone), bombs `R+0x708`, arrows `R+0x6E0`, bombchus `R+0x7A8`, Deku Nuts `R+0x8E8`, Deku Seeds `R+0x910`, Deku Sticks `R+0x938`. Hearts count 4 per heart, so a cheat that fills the bar writes four times the container count.
+Bowshot ships all of them in [`cheats/E0F3CCFAF50065AE.txt`](cheats/E0F3CCFAF50065AE.txt) (Deku Sticks and Seeds included, though not tried), which the build copies into the player's cheats folder (`scripts/bowshot_cheats.sh`), all off.
+
+The ammunition and rupee cheats are `heap+X` writes of 4 bytes (memory type 1: `04100000 <offset> <value>`). The distances from the rupee word `R`: current hearts `R+0x28` and `R+0x2C` (a third word, `R+0x24`, and the maximum at `R+0x4C` hold 12 and were left alone), bombs `R+0x708`, arrows `R+0x6E0`, bombchus `R+0x7A8`, Deku Nuts `R+0x8E8`, Deku Seeds `R+0x910`, Deku Sticks `R+0x938`. Hearts count 4 per heart, so a cheat that fills the bar writes four times the container count.
 
 ```
 [Infinite Rupees]

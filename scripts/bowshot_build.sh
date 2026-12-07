@@ -49,6 +49,17 @@ if git -C "$GAME_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
   exit 2
 fi
 case "$GAME_DIR/" in "$SOURCE_ROOT/"*) echo 'ERROR: Keep game files outside the builder source.'; exit 2;; esac
+# NSP / XCI packages are encrypted: the engine opens them with the player's own prod.keys (a .nup and a dump folder need none). The builder window names the file in
+# BOWSHOT_KEYS; from a terminal, one in the game folder or in ~/.switch is found too. Checked here, before the long work: the engine cannot ask for it without a keyboard
+KEY_ARGS=()
+if [[ -n "$(find "$GAME_DIR" -maxdepth 1 -type f ! -name '._*' \( -iname '*.nsp' -o -iname '*.nsz' -o -iname '*.xci' -o -iname '*.xcz' \) -print -quit)" ]]; then
+  KEYS=""
+  for candidate in "${BOWSHOT_KEYS:-}" "$GAME_DIR/prod.keys" "$HOME/.switch/prod.keys"; do
+    if [[ -n "$candidate" && -f "$candidate" ]]; then KEYS="$candidate"; break; fi
+  done
+  [[ -n "$KEYS" ]] || { echo 'ERROR: NSP and XCI files need your prod.keys: choose it on the Game screen, or put it in the game folder.'; exit 2; }
+  KEY_ARGS=(-k "$KEYS")
+fi
 doctor
 WORKERS="$(build_workers)"
 if [[ -n "$WORKERS" ]]; then
@@ -133,7 +144,7 @@ tidy_engines; tidy_metal   # before the long work: what earlier builds left and 
 printf 'Private outputs: %s\nEngine revision: %s\n' "$PRIVATE_DIR" "$REVISION"
 cd "$ENGINE_DIR"
 LOG_STARTED=1
-"$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" --platform mac --no-run-prebuild --work-dir "$WORK_DIR" --keep-extracted --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee "$BUILD_LOG"
+"$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} --platform mac --no-run-prebuild --work-dir "$WORK_DIR" --keep-extracted --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee "$BUILD_LOG"
 # The second part (the game app) is one step of its own in the builder window: the engine numbers its stages afresh
 if [[ "${BOWSHOT_PROGRESS:-}" == json ]]; then echo '{"ev": "bowshot_part", "name": "Game app"}'; fi
 ENV_FILE="$PRIVATE_DIR/runtime.env"
@@ -155,10 +166,12 @@ SETTINGS
   echo "DM_MEM_CAP_GB=$MEM_CAP" >> "$ENV_FILE"
   echo "Memory limit for the game: $MEM_CAP GB (this Mac has $RAM_GB GB)."
 fi
-"$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" --platform mac-app --work-dir "$WORK_DIR" --keep-extracted --env-file "$ENV_FILE" --fallback-icon "$ENGINE_DIR/launcher/mac/GameAppIcon.png" -o "$OUTPUT_APP" --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee -a "$BUILD_LOG"
+"$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} --platform mac-app --work-dir "$WORK_DIR" --keep-extracted --env-file "$ENV_FILE" --fallback-icon "$ENGINE_DIR/launcher/mac/GameAppIcon.png" -o "$OUTPUT_APP" --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee -a "$BUILD_LOG"
 # The game app goes into Applications too (a clone on the same volume: no extra space; scripts/bowshot_install.sh says why when it cannot). The one in Bowshot-build stays, so the next build reuses it
 INSTALL_OUT="$(bash "$SOURCE_ROOT/scripts/bowshot_install.sh" "$OUTPUT_APP" 2>&1)" || INSTALL_OUT="NOTE: The install in Applications failed, so the app stays in $PRIVATE_DIR."
 printf '%s\n' "$INSTALL_OUT" | tee -a "$BUILD_LOG"
+# The cheats that come with Bowshot, into the player's cheats folder (all off; scripts/bowshot_cheats.sh). A failure here never stops the build
+if grep -q 'game profile: 0400486024DEC000' "$BUILD_LOG"; then bash "$SOURCE_ROOT/scripts/bowshot_cheats.sh" 0400486024DEC000 2>&1 | tee -a "$BUILD_LOG" || echo 'NOTE: The cheats could not be added.'; fi
 FINAL_APP="$(printf '%s\n' "$INSTALL_OUT" | sed -n 's/^INSTALLED: //p' | tail -1)"
 # What this build did and how long each step took, kept beside it (scripts/bowshot_report.py; docs/builds/README.md compares builds). A failure here never stops the build
 REPORT_NOTE=""; if "$PYTHON" "$ENGINE_DIR/scripts/bowshot_report.py" report "$BUILD_LOG" --out "$PRIVATE_DIR/build-report.md" >/dev/null 2>&1; then REPORT_NOTE="Build report: $PRIVATE_DIR/build-report.md"; fi
