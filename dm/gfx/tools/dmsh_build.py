@@ -941,6 +941,8 @@ def finish(key, w, j, c1):
     except ValueError as e: return 'uniform tests rewrite failed', str(e)[:160], None
     blend0 = 0
     if j['stage'] == 'ps': src, blend0 = dmsh_rewrite.blend_zero(src)   # a zero blend weight makes 0 of a NaN colour, as NVIDIA's blender does; before the entry points that share main0's body (see blend_zero)
+    if j['stage'] == 'ps': src = dmsh_rewrite.discard_outputs(src)[0]   # a return on an already-discarded path writes no outputs; after blend_zero, whose guard on those returns goes with them (see discard_outputs)
+    if j['stage'] == 'ps': src = dmsh_rewrite.discard_unify(src)[0]   # multiple top-level conditional discards unified into one non-short-circuit branch (see discard_unify)
     open(msl, 'w').write(src)
     first, spill, loop_sites = [], 0, []
     mesh = j.get('mesh_stage')
@@ -970,7 +972,7 @@ def finish(key, w, j, c1):
         src = dmsh_rewrite.max_threads(src, j.get('local')); open(msl, 'w').write(src)   # the local size as the kernel's thread limit, so its pipeline allows the dispatch (see max_threads)
     if 'dmsh_raw_find' in src:
         src = dmsh_rewrite.raw_cache_by_value(dmsh_rewrite.raw_noinline(src, mesh['kind'] if mesh else j['stage'])); open(msl, 'w').write(src)   # native stages were translated as cs; mesh searches stay inline (see raw_noinline, raw_cache_by_value)
-    if mesh and mesh['kind'] == 'ms':
+    if mesh and mesh['kind'] == 'ms' and key[:16] not in GAME.words('shader_mesh_inline', ''):   # the profile's meshes that hang an M1/M2 with their helpers out of line
         src = dmsh_rewrite.mesh_subgroup_noinline(src); open(msl, 'w').write(src)
     pad = []
     if j['stage'] == 'vs':   # outputs start as (0,0,0,1) (see vs_init); no point size beside a layer output (see vs_layer); the base instance from Metal (see vs_base_instance)
