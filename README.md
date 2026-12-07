@@ -93,7 +93,7 @@ For smooth play, use a window, keep it visible, close other apps and stay plugge
 | The best picture (16 GB or more, nothing else open) | Frame rate 60, Render scale Native, Upscaling MetalFX, Texture filtering 16x |
 | The best balance | Render scale 720p, Upscaling MetalFX, Texture filtering 16x |
 | The smoothest, lightest on memory | The balance above, plus Texture Memory Saver |
-| A Mac with 8 GB | Low-memory mode (Advanced settings), Render scale Potato, Texture Memory Saver, Texture filtering 16x, Upscaling MetalFX |
+| A Mac with 8 GB | Low-memory mode (Performance), Render scale Potato, Texture Memory Saver, Texture filtering 16x, Upscaling MetalFX |
 
 Leave Frame buffering, Encode thread and Game's upscaler off, and keep Metal 4 pipelines on. Whether the game plays well on 8 GB is not known; 16 GB is the lowest expected to. Every measurement is in [the reports](docs/perf-reports/) and in [Settings](docs/settings.md).
 

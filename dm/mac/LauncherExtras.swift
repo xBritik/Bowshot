@@ -352,3 +352,58 @@ private struct PointerCursor: ViewModifier {
             .onDisappear { if inside { NSCursor.pop(); inside = false } }
     }
 }
+
+// MARK: - Support message
+
+/// Bowshot: the support message, every third time the settings window opens (dm_mac_launcher counts the openings). A sheet over the settings: the author's words, the Ko-fi button, and Not Now
+/// (Escape). Neither button answers Return: a player who presses Return to play must not land on the Ko-fi page, and must not dismiss the message without reading it
+struct SupportSheet: View {
+    let close: () -> Void
+    /// Ko-fi's coral, darkened so the button's white title holds 4.5:1 (the design system's tile-support is #e06155; this is its text-safe shade)
+    private static let coral = Color(.sRGB, red: 0.788, green: 0.290, blue: 0.247)
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottomTrailing) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72)
+                Image(systemName: "cup.and.saucer.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(Self.coral))
+                    .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 2.5))
+                    .offset(x: 4, y: 4)
+            }
+            .accessibilityHidden(true)
+            .padding(.top, 28)
+            Text("Help Bowshot exist").font(.title2.weight(.semibold)).padding(.top, 16)
+            // The lines break where the sentences do, not where the width runs out: each line is one phrase, and Thank you stands alone
+            VStack(spacing: 10) {
+                Text("I'm the only developer of Bowshot,\nand I work on it every day to make it better.")
+                Text("If it lets you play your game on your Mac,\na donation on Ko-fi would help me a lot.")
+                Text("Thank you.")
+            }
+            .font(.body).lineSpacing(2).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize()
+            .padding(.top, 10).padding(.horizontal, 28)
+            VStack(spacing: 8) {
+                Button {
+                    fputs("launcher: support message: Ko-fi opened\n", stderr)
+                    NSWorkspace.shared.open(supportPageURL)
+                    close()
+                } label: {
+                    Label("Buy Me a Coffee", systemImage: "cup.and.saucer.fill").font(.body.weight(.semibold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Self.coral))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .pointerCursor()
+                .help("Open the Ko-fi page of Bowshot's author in your browser")
+                Button("Not Now") { fputs("launcher: support message: closed\n", stderr); close() }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 28).contentShape(Rectangle())
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(.top, 22).padding(.horizontal, 28).padding(.bottom, 20)
+        }
+        .frame(width: 400)
+    }
+}

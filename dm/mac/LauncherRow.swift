@@ -31,7 +31,7 @@ struct SettingRow: View {
                     .help("Restore default")
                     .accessibilityLabel("Restore default").accessibilityHint(resetHelp)
             }
-            if !inlineNote.isEmpty { Text(inlineNote).font(.footnote).foregroundStyle(.secondary) }
+            if !inlineNote.isEmpty { Text(inlineNote).font(.subheadline).foregroundStyle(.secondary) }   // 11 pt: the note names a cost the player must read
         }
     }
 
@@ -47,7 +47,7 @@ struct SettingRow: View {
                         Button { selection.wrappedValue = option[0] } label: {
                             Text(option[1]).fontWeight(on ? .semibold : .regular).frame(maxWidth: .infinity, minHeight: 26)
                                 .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color.accentColor : Color.clear))
-                                .foregroundStyle(on ? Color.white : Color.primary)
+                                .foregroundStyle(on ? launcherOnAccent : Color.primary)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -105,7 +105,7 @@ struct SettingRow: View {
 
 // MARK: - Groups
 
-/// Bowshot: the colours of the window's groups. The settings people reach for have a colour each; everything under Advanced settings shares one (indigo), on the icon tile of its groups,
+/// Bowshot: the colours of the window's groups and sidebar pages. The settings people reach for have a colour each; everything under the sidebar's Advanced heading shares one (indigo), on the icon tile of its groups,
 /// so the point where the page turns technical shows without tinting its rows
 enum GroupStyle {
     static let advanced = Color.indigo
@@ -114,10 +114,13 @@ enum GroupStyle {
     static func symbol(_ title: String) -> (name: String, color: Color) {
         switch title {
         case "Quality": return ("sparkles", .accentColor)
-        case "Game": return ("display", .green)
+        case "Picture": return ("display", .green)
+        case "Game": return ("switch.2", .green)
+        case "Microphone": return ("mic.fill", .pink)
+        case "Saves": return ("icloud.fill", .cyan)
         case "Controls": return ("gamecontroller.fill", .orange)
         case "Cloud saves": return ("icloud.fill", .cyan)
-        case "While you play": return ("keyboard.fill", .gray)
+        case "Debug shortcuts": return ("keyboard.fill", .gray)
         case "Keyboard": return ("keyboard", advanced)
         case "Quality details": return ("slider.horizontal.3", advanced)
         case "Performance": return ("gauge.with.dots.needle.67percent", advanced)

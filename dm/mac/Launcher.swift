@@ -1,7 +1,7 @@
 // Mac app launcher: the settings window shown before the game starts, in the launcher's own process (launcher.c calls dm_mac_launcher before it starts the host). Its settings come from the
 // app's Resources/dm/launcher.json (dm/games/settings.py with SETTINGS_PLATFORM=mac); the model and the rows are the iOS launcher's (dm/ios/Sources/LauncherSettings.swift, LauncherRow.swift),
-// and so is the store: launcher.<VAR> in the app's preferences, which LauncherModel reads on both windowed and no-window launches (docs/frontends.md, Saved choices). Basic settings (level basic) come
-// first, the others under Advanced settings, each in the list's sections. Play puts the settings into this process's environment, which the host inherits; Quit and closing the window end the
+// and so is the store: launcher.<VAR> in the app's preferences, which LauncherModel reads on both windowed and no-window launches (docs/frontends.md, Saved choices). Bowshot: a sidebar of pages, one
+// per section of the list (the basic rows first, the section's others under them), Saves, then under an Advanced heading the technical pages; the search's results replace the page. Play puts the settings into this process's environment, which the host inherits; Quit and closing the window end the
 // app without the game. Bowshot: there is no "Show this window at launch" checkbox, so the window is always shown (DM_LAUNCHER=0 or --no-launcher skip it, launcher.c then applies the saved choices). The window never takes focus by itself: an app
 // opened in the background (open -g) keeps its window behind until the player switches to it
 import AppKit
@@ -152,131 +152,276 @@ let launcherPageColor = NSColor(name: nil) { appearance in
     appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.10, alpha: 1) : .windowBackgroundColor
 }
 
-struct ScrollMetrics: Equatable { var content: CGFloat; var container: CGFloat; var width: CGFloat }
+/// Bowshot: the sidebar's colour, one step from the page so the settings pane reads as the place to work (the design system's sidebar token: #141414 dark, #e2e2e4 light)
+let launcherSidebarColor = NSColor(name: nil) { appearance in
+    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.08, alpha: 1) : NSColor(srgbRed: 0.886, green: 0.886, blue: 0.894, alpha: 1)
+}
+
+/// The colour of text and symbols on an accent fill: the system's own (the selected row's text), not a fixed white, so a light accent keeps its contrast
+let launcherOnAccent = Color(nsColor: .alternateSelectedControlTextColor)
+
+/// Bowshot: the window's pages, one per item of the sidebar. A settings section (launcher.json's "section") is a page of its own; the top list holds the sections that have a basic row and
+/// Saves, the Advanced heading the technical pages (the sections with no basic row, the Quality slider's details, Mods, the performance test, the game window's keys)
+enum LauncherPage {
+    static let saves = "Saves", qualityDetails = "Quality details", mods = "Mods", perfTest = "Performance test", whilePlaying = "Debug shortcuts"
+}
 
 struct LauncherView: View {
     @ObservedObject var m: LauncherModel
     let done: (Bool) -> Void
-    let fit: (CGFloat) -> Void
+    var askSupport = false   // every third time the window opens: the support message (SupportSheet), shown once the window is up
     var runPerf: (() -> Void)? = nil   // the performance test (PerfTest.swift): nil for a game without a route or its reference save
-    @State private var advanced = false   // closed at every start: the window opens on what most players change
+    @State private var supportShown = false
+    @AppStorage("window.page") private var savedPage = ""   // the page the player last looked at: the window opens on it
+    @State private var page: String?
     @State private var checking = false
-    @State private var lastContent: CGFloat = 0   // the Form's content height at the last measure
-    @State private var lastWidth: CGFloat = 0
-    @State private var query = ""   // Bowshot: the search field; with a query, the results replace the page's groups
+    @State private var query = ""   // Bowshot: the search field; with a query, the results replace the page
     @FocusState private var searchFocused: Bool
     @State private var check = 0   // which Play the running check is for: one the player went on from without it is dropped
+    @State private var resetUndo: [String: String]?   // the values before Reset All, while its Undo is offered (until another change)
+    @Environment(\.undoManager) private var undoManager
+    @Environment(\.appearsActive) private var active   // the sidebar's badges turn grey with the window, as the system's selection does
     @State private var update: UpdateCheck.Release?   // Bowshot: a newer Bowshot than the one that built this app (UpdateCheck, once a day; DM_UPDATE_CHECK=0 in env.txt turns it off)
+
+    // MARK: Pages
+
+    /// The section the Quality slider sits on: the one of the row it sets that stays basic (Frame rate), else the first
+    private var qualityHome: String? {
+        guard !m.presets.isEmpty else { return nil }
+        return m.qualityBasicRows.first?.sectionTitle ?? m.sections.first
+    }
+    /// The page a section is drawn on: Picture shares the Game page (the game's language, the first thing a player sets, then Quality and the picture), any other section is a page of its own
+    private func pageOf(_ section: String) -> String { section == "Picture" && m.sections.contains("Game") ? "Game" : section }
+    /// A page's sections, its own first: Game, then Picture
+    private func sections(on p: String) -> [String] {
+        let all = m.sections.filter { pageOf($0) == p }
+        return all.filter { $0 == p } + all.filter { $0 != p }
+    }
+    private func hasBasic(_ p: String) -> Bool { sections(on: p).contains { !m.rows(in: $0, basic: true).isEmpty || $0 == qualityHome } }
+    private func hasRows(_ p: String) -> Bool { hasBasic(p) || sections(on: p).contains { !m.rows(in: $0, basic: false).isEmpty } }
+    private var sectionPages: [String] { m.sections.map(pageOf).reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
+    private var topPages: [String] { sectionPages.filter(hasBasic) + [LauncherPage.saves] }
+    private var advancedPages: [String] {
+        (m.qualityDetailRows.isEmpty ? [] : [LauncherPage.qualityDetails]) + sectionPages.filter { !hasBasic($0) && hasRows($0) }
+            + [LauncherPage.mods] + (runPerf == nil ? [] : [LauncherPage.perfTest]) + [LauncherPage.whilePlaying]
+    }
+    private var current: String {
+        let all = topPages + advancedPages
+        if let p = page, all.contains(p) { return p }
+        return all.contains(savedPage) ? savedPage : topPages[0]
+    }
+    /// The rows a page shows, for its badge: how many of them differ from their tested value (the rows with the reset arrow)
+    private func settingRows(_ p: String) -> [Setting] {
+        if p == LauncherPage.qualityDetails { return m.qualityDetailRows }
+        return sections(on: p).flatMap { ($0 == qualityHome ? m.qualityBasicRows : []) + m.rows(in: $0, basic: true) + m.rows(in: $0, basic: false) }
+    }
+    /// The rows that differ from their value (the reset arrows), and on the Quality slider's page the slider itself when it sits on another stop than the tested one: one change, however many rows the stop sets
+    private func changedCount(_ p: String) -> Int {
+        settingRows(p).filter { m.isChanged($0) && m.isEnabled($0) }.count + (qualityHome.map(pageOf) == p && m.qualityMoved ? 1 : 0)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64).accessibilityHidden(true)
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 48, height: 48).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(info("CFBundleName") ?? "Game").font(.title2.weight(.semibold))
-                    Text("Version \(info("CFBundleShortVersionString") ?? "1.0")").foregroundStyle(.secondary)
+                    Text(info("CFBundleName") ?? "Game").font(.title3.weight(.semibold))
+                    Text("Version \(info("CFBundleShortVersionString") ?? "1.0")").font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
             }
-            .padding([.horizontal, .top], 20)
-            SettingsSearchField(text: $query, focused: $searchFocused).padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8)   // the settings scroll under this gap, not against the field
-            Form {
-                if !query.trimmingCharacters(in: .whitespaces).isEmpty { searchResults }
-                else {
-                if !m.presets.isEmpty { QualitySection(m: m) }   // Bowshot: one slider for the settings that trade picture against memory, heat and speed
-                settingSections(basic: true)
-                CloudSavesSection()
-                SaveBackupsSection()
-                Section {
-                    Button { advanced.toggle() } label: {   // the whole line opens it, not only the arrow of a DisclosureGroup
-                        HStack(spacing: 10) {
-                            Image(systemName: GroupStyle.symbol("Advanced settings").name).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
-                                .frame(width: 24, height: 24)
-                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(GroupStyle.advanced.gradient))
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("Advanced settings").font(.headline)
-                                Text("Quality details, performance, mods").font(.footnote).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).accessibilityHidden(true)
-                                .rotationEffect(.degrees(advanced ? 90 : 0))
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(advanced ? "Expanded" : "Collapsed")
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
+            Divider()
+            HStack(spacing: 0) {
+                sidebar
+                Divider()
+                Form {
+                    if !query.trimmingCharacters(in: .whitespaces).isEmpty { searchResults } else { pageContent(current) }
                 }
-                if advanced {
-                    if !m.qualityDetailRows.isEmpty {   // Bowshot: the settings the Quality slider sets, each still its own
-                        Section {
-                            ForEach(m.qualityDetailRows) { SettingRow(s: $0, m: m) }
-                        } header: {
-                            GroupLabel("Quality details")
-                        } footer: {
-                            Text("The Quality slider sets these together. Change one and the slider says Custom.")
-                        }
-                    }
-                    settingSections(basic: false)
-                    ModsSection()   // Bowshot: replacement game files, Mods.swift
-                    if let runPerf = runPerf {
-                        Section {
-                            Button("Run performance test…", action: runPerf)
-                        } header: {
-                            GroupLabel("Performance test")
-                        } footer: {
-                            Text("Plays a fixed route in the game window with the settings above, from a copy of a reference save, then shows a report of frame rate, GPU time and memory. Your own save is not used.")
-                        }
-                    }
-                    whilePlayingSection   // Bowshot: the game window's key shortcuts, an Advanced group
-                    resetSection
-                }
-                }
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                .id(query.isEmpty ? current : "search")   // a new page starts at its top
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-            .onScrollGeometryChange(for: ScrollMetrics.self) {
-                ScrollMetrics(content: $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom, container: $0.containerSize.height, width: $0.containerSize.width)
-            } action: { _, now in
-                // The window follows the content (Advanced opened or closed, a row appearing), never the container or the width: a window the player made shorter would be pushed back
-                // to the content's height at once, and a text that wraps again in a narrower window would grow it. The height is the content's, not a step of it: closing Advanced
-                // after a window clamped to the screen brings back the size it had, not a smaller one
-                defer { lastContent = now.content; lastWidth = now.width }
-                guard lastContent == 0 || (abs(now.content - lastContent) > 0.5 && abs(now.width - lastWidth) < 0.5) else { return }
-                fit(now.content - now.container)
-            }
-            HStack {
-                if let v = Bundle.main.object(forInfoDictionaryKey: "BowshotVersion") as? String, !v.isEmpty {   // Bowshot: the builder this app was made with
-                    Text("Built with Bowshot \(v)").font(.footnote).foregroundStyle(.secondary)
-                }
-                Link("Buy me a coffee <3", destination: supportPageURL).font(.footnote).lineLimit(1).pointerCursor()   // the same Ko-fi page as the README's
-                    .help("Open the Ko-fi page of Bowshot's author in your browser")
-                if let release = update { Link("Bowshot \(release.version) is available", destination: release.url).font(.footnote).lineLimit(1) }
-                Spacer()
-                if checking {
-                    ProgressView().controlSize(.small)
-                    Text("Checking the cloud save…").foregroundStyle(.secondary)
-                    Button("Play Without It") { checking = false; SaveCheck.apply("offline"); done(true) }
-                }
-                Button("Quit") { done(false) }.keyboardShortcut(.cancelAction)
-                Button("Play") { start() }.keyboardShortcut(.defaultAction).disabled(checking)
-            }
-            .padding(20)
+            Divider()
+            actionBar
         }
-        .frame(minWidth: 520, idealWidth: 560)
+        .frame(minWidth: 640, minHeight: 420)
         .background(Color(nsColor: launcherPageColor))   // the page is darker than the grouped cards in both looks, so each group stands out; the header and the buttons share it
         .onReceive(NotificationCenter.default.publisher(for: .launcherFindSetting)) { _ in searchFocused = true }
         .onAppear {
             UpdateCheck.automaticCheck(current: UpdateCheck.runningVersion) { outcome in if case .newer(let release) = outcome { update = release } }
+            if askSupport { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { supportShown = true } }   // after the window has shown, so it is a sheet on the window and not a surprise at the first frame
         }
+        .sheet(isPresented: $supportShown) { SupportSheet { supportShown = false } }
+        .onChange(of: m.changed) { _, changed in   // a change after Reset All ends its Undo, in the sidebar's button and in Edit > Undo alike: undoing it then would also throw away that change
+            guard changed, resetUndo != nil else { return }
+            resetUndo = nil
+            undoManager?.removeAllActions(withTarget: m)
+        }
+    }
+
+    // MARK: Sidebar
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsSearchField(text: $query, focused: $searchFocused).padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
+            List(selection: Binding(get: { query.isEmpty ? current : nil }, set: { if let p = $0 { page = p; savedPage = p; query = "" } })) {
+                Section { ForEach(topPages, id: \.self) { navRow($0).tag($0) } }
+                Section("Advanced") { ForEach(advancedPages, id: \.self) { navRow($0).tag($0) } }
+            }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            // Bowshot: the way back to the tested values, a full-width button always in its place: dimmed while every setting is at its tested value (the pages' badges say where one is not);
+            // right after Reset All it offers its Undo until another change
+            Group {
+                if !m.changed, resetUndo != nil {
+                    Button { undoResetAll() } label: { Label("Undo Reset All", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity) }
+                        .help("Put back the settings Reset All changed (Command-Z)")
+                } else {
+                    Button { resetAll() } label: { Label("Reset All", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity) }
+                        .disabled(!m.changed)
+                        .help(m.changed ? "Put every setting back to the value this game was tested with" : "Every setting is at the value this game was tested with")
+                }
+            }
+            .controlSize(.large)
+            .padding(.horizontal, 12).padding(.vertical, 12)
+        }
+        .frame(width: 210)
+        .background(Color(nsColor: launcherSidebarColor))
+    }
+
+    private func navRow(_ p: String) -> some View {
+        let count = changedCount(p)
+        let advanced = advancedPages.contains(p)
+        let style = GroupStyle.symbol(p)
+        return HStack(spacing: 8) {
+            Image(systemName: style.name).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill((advanced ? GroupStyle.advanced : style.color).gradient))
+                .accessibilityHidden(true)
+            Text(p)
+            Spacer(minLength: 0)
+            if count > 0 {
+                Text("\(count)").font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(active ? launcherOnAccent : Color.primary)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Capsule().fill(active ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary)))
+                    .help(count == 1 ? "1 setting differs from its default" : "\(count) settings differ from their defaults")
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(count == 0 ? "" : count == 1 ? "1 setting changed" : "\(count) settings changed")
+    }
+
+    // MARK: Pages' content
+
+    @ViewBuilder private func pageContent(_ p: String) -> some View {
+        switch p {
+        case LauncherPage.saves:
+            CloudSavesSection()
+            SaveBackupsSection()
+        case LauncherPage.qualityDetails:
+            Section {
+                ForEach(m.qualityDetailRows) { SettingRow(s: $0, m: m) }
+            } header: {
+                GroupLabel("Quality details", tint: GroupStyle.advanced)
+            } footer: {
+                Text("The Quality slider sets these together. Change one and the slider says Custom.")
+            }
+        case LauncherPage.mods:
+            ModsSection(tint: nil)
+        case LauncherPage.perfTest:
+            if let runPerf {
+                Section {
+                    Button("Run performance test…", action: runPerf)
+                } header: {
+                    GroupLabel("Performance test")
+                } footer: {
+                    Text("Plays a fixed route in the game window with the settings of this window, from a copy of a reference save, then shows a report of frame rate, GPU time and memory. Your own save is not used.")
+                }
+            }
+        case LauncherPage.whilePlaying:
+            whilePlayingSection
+        default:
+            // The Quality slider first, then each section of the page in one card, its own section first (Game: the game's language), then the others (Picture)
+            let secs = sections(on: p)
+            if let q = qualityHome, secs.contains(q) { QualitySection(m: m) }   // Bowshot: one slider for the settings that trade picture against memory, heat and speed
+            ForEach(secs, id: \.self) { settingSection($0) }
+        }
+    }
+
+    /// One section in one card: its basic rows, then its others (Advanced is the sidebar's heading, not a second card)
+    @ViewBuilder private func settingSection(_ section: String) -> some View {
+        let basic = m.rows(in: section, basic: true), others = m.rows(in: section, basic: false)
+        let onAdvancedPage = !hasBasic(pageOf(section))
+        if !basic.isEmpty || !others.isEmpty {
+            Section {
+                ForEach(basic) { row in
+                    SettingRow(s: row, m: m)
+                    if row.env == "DM_MIC" { MicrophoneDeviceRow(enabled: m.values["DM_MIC"] == "1") }   // Bowshot: the input device sits under the toggle, dimmed while the microphone is off
+                }
+                if section == "Controls" && m.values["DM_MOUSE_CAMERA"] == "1" { KeyMapRows() }   // Bowshot: the keyboard and mouse tab's keys, KeyMap.swift
+                ForEach(others) { row in
+                    SettingRow(s: row, m: m)
+                    if row.env == "DM_MIC" { MicrophoneDeviceRow(enabled: m.values["DM_MIC"] == "1") }
+                }
+            } header: {
+                HStack(spacing: 14) {
+                    GroupLabel(section, tint: onAdvancedPage ? GroupStyle.advanced : nil)
+                    if (basic + others).contains(where: { $0.env == "DM_PAD_LAYOUT" }) { ControllerBadge(m: m) }   // Bowshot: the controller the Mac sees, beside the group's title
+                }
+            }
+        }
+    }
+
+    // MARK: Action bar
+
+    private var actionBar: some View {
+        HStack(spacing: 8) {
+            if let v = Bundle.main.object(forInfoDictionaryKey: "BowshotVersion") as? String, !v.isEmpty {   // Bowshot: the builder this app was made with
+                Text("Built with Bowshot \(v)").foregroundStyle(.secondary)
+                Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            Link("Help Bowshot exist", destination: supportPageURL).lineLimit(1).pointerCursor()   // the same Ko-fi page as the README's, in the support message's words
+                .help("Open the Ko-fi page of Bowshot's author in your browser")
+            Spacer(minLength: 12)
+            if checking {
+                ProgressView().controlSize(.small)
+                Text("Checking the cloud save…").foregroundStyle(.secondary)
+                Button("Play Without It") { checking = false; SaveCheck.apply("offline"); done(true) }
+            } else if let release = update {   // Bowshot: a newer Bowshot, beside the buttons where the player looks before Play
+                Link(destination: release.url) {
+                    Label("Bowshot \(release.version) is available", systemImage: "arrow.down.circle.fill").lineLimit(1)
+                }
+                .pointerCursor()
+                .help("Open the release page of Bowshot \(release.version) in your browser")
+                .padding(.trailing, 4)
+            }
+            Button("Quit") { done(false) }.keyboardShortcut(.cancelAction).controlSize(.large).font(.body)
+            Button("Play") { start() }.keyboardShortcut(.defaultAction).controlSize(.large).disabled(checking).font(.body)
+        }
+        .font(.callout)   // the credit, the links and the notice; the buttons keep the body size
+        .padding(.horizontal, 20).padding(.vertical, 14)
+    }
+
+    /// Reset All, undoable until another change: the sidebar's button becomes Undo Reset All, and Edit > Undo (Command-Z) does the same
+    private func resetAll() {
+        let before = m.values
+        m.reset()
+        resetUndo = before
+        undoManager?.registerUndo(withTarget: m) { [before] model in model.values = before }
+        undoManager?.setActionName("Reset All")
+    }
+    private func undoResetAll() {
+        if undoManager?.canUndo == true, undoManager?.undoActionName == "Reset All" { undoManager?.undo() } else if let before = resetUndo { m.values = before }
+        resetUndo = nil
     }
 
     private var resetSection: some View {
         Section {
-            Button("Reset to tested defaults") { m.reset() }
+            Button("Reset to Tested Defaults") { resetAll() }
                 .disabled(!m.changed)
         } footer: {
-            Text(m.changedCount == 0 ? "Every setting is at the value this game was tested with." : "\(m.changedCount) setting\(m.changedCount == 1 ? "" : "s") differ from the tested values. Reset brings them all back.")
+            Text("Puts every setting back to the value this game was tested with.")
         }
     }
 
@@ -288,7 +433,7 @@ struct LauncherView: View {
             LabeledContent("Performance HUD") { KeyCombo("⌥⌘P") }
             LabeledContent("Memory use") { KeyCombo("⌥⌘I") }
         } header: {
-            GroupLabel("While you play", tint: GroupStyle.advanced, suffix: "Advanced")
+            GroupLabel("Debug shortcuts", tint: GroupStyle.advanced)
         }
     }
 
@@ -303,7 +448,7 @@ struct LauncherView: View {
         let mods = SearchMatch.matches(query, in: ["mods import replacement game files romfs"])
         let keymap = SearchMatch.matches(query, in: ["keyboard keys remap remapping mouse buttons layout azerty qwerty bindings"])
         let perf = runPerf != nil && SearchMatch.matches(query, in: ["performance test route report frame rate benchmark"])
-        let keys = SearchMatch.matches(query, in: ["while you play keyboard shortcuts performance hud memory use render scale"])
+        let keys = SearchMatch.matches(query, in: ["debug shortcuts while you play keyboard performance hud memory use render scale"])
         let reset = m.changed && SearchMatch.matches(query, in: ["reset tested defaults"])
         if quality { QualitySection(m: m) }
         ForEach(groups, id: \.self) { name in
@@ -355,30 +500,10 @@ struct LauncherView: View {
             }
         }
     }
-
-    @ViewBuilder private func settingSections(basic: Bool) -> some View {
-        ForEach(m.sections(basic: basic), id: \.self) { section in
-            let rows = m.rows(in: section, basic: basic)
-            if !rows.isEmpty {
-                Section {
-                    ForEach(rows) { row in
-                        SettingRow(s: row, m: m)
-                        if row.env == "DM_MIC" { MicrophoneDeviceRow(enabled: m.values["DM_MIC"] == "1") }   // Bowshot: the input device sits under the toggle, dimmed while the microphone is off
-                    }
-                    if basic && section == "Controls" && m.values["DM_MOUSE_CAMERA"] == "1" { KeyMapRows() }   // Bowshot: the keyboard and mouse tab's keys, KeyMap.swift
-                } header: {
-                    HStack(spacing: 14) {
-                        GroupLabel(section, tint: basic ? nil : GroupStyle.advanced, suffix: basic ? nil : "Advanced")
-                        if rows.contains(where: { $0.env == "DM_PAD_LAYOUT" }) { ControllerBadge(m: m) }   // Bowshot: the controller the Mac sees, beside the group's title
-                    }
-                }
-            }
-        }
-    }
 }
 
 /// Bowshot: the Quality slider, a stop for each of the game's presets (launcher.json's "presets"), the lightest on the left and the best picture on the right. A stop sets the rows
-/// under "Quality details" (Advanced settings) together, and the Frame rate row under the slider; changing one of them leaves the slider on its nearest stop and says Custom.
+/// under "Quality details" (a page under the sidebar's Advanced heading) together, and the Frame rate row under the slider; changing one of them leaves the slider on its nearest stop and says Custom.
 /// The stop's name is written once, in the row of names that are buttons; the stop a Mac's memory suits says so
 struct QualitySection: View {
     @ObservedObject var m: LauncherModel
@@ -418,7 +543,7 @@ struct QualitySection: View {
                     .frame(height: 16)
                     .accessibilityHidden(true)
                 }
-                Text(custom ? "Custom: your own mix of the settings under Advanced settings. Move the slider to set them all again." : m.presets[shown].note)
+                Text(custom ? "Custom: your own mix of the settings under Quality details. Move the slider to set them all again." : m.presets[shown].note)
                     .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !custom, m.recommendedPreset == shown {
                     Label { Text("Recommended for this Mac").foregroundStyle(.secondary) } icon: { Image(systemName: "checkmark.seal.fill").foregroundStyle(Color.accentColor) }.font(.footnote)   // the words in the secondary colour: accent text on the accent tint is thin in light mode
@@ -427,7 +552,15 @@ struct QualitySection: View {
             .rowTint(GroupStyle.heroRows)   // the slider is the window's main control: its card has the accent's tint
             ForEach(m.qualityBasicRows) { SettingRow(s: $0, m: m).rowTint(GroupStyle.heroRows) }   // Frame rate: a stop sets it, and it stays one to change alone
         } header: {
-            GroupLabel("Quality")
+            HStack(spacing: 6) {
+                GroupLabel("Quality")
+                // Bowshot: the slider on another stop than the tested one is one change, with the rows' arrow: it puts the stop back (the rows' own arrows compare with the stop the slider is on)
+                Button { m.resetQuality() } label: { Image(systemName: "arrow.counterclockwise").font(.system(size: 11, weight: .bold)).frame(width: 20, height: 20).contentShape(Rectangle()) }
+                    .buttonStyle(.borderless).foregroundStyle(Color.accentColor)
+                    .opacity(m.qualityMoved ? 1 : 0).allowsHitTesting(m.qualityMoved).accessibilityHidden(!m.qualityMoved)
+                    .help(m.testedPresetName.map { "Back to \($0)" } ?? "Restore default")
+                    .accessibilityLabel("Restore the Quality slider")
+            }
         }
     }
 }
@@ -612,15 +745,30 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
         app.addItem(find); app.addItem(.separator())
         app.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         app.addItem(withTitle: "Quit \(name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        item.submenu = app; menu.addItem(item); NSApp.mainMenu = menu
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 660), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        item.submenu = app; menu.addItem(item)
+        // Edit: Undo (Reset All) and the text commands of the search field; Window: as every Mac app has
+        let edit = NSMenu(title: "Edit"), editItem = NSMenuItem()
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z"); redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = edit; menu.addItem(editItem)
+        let win = NSMenu(title: "Window"), winItem = NSMenuItem()
+        win.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        win.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        winItem.submenu = win; menu.addItem(winItem); NSApp.windowsMenu = win
+        NSApp.mainMenu = menu
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 640), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         w.title = name; w.titleVisibility = .hidden   // the header below names the game: the title bar says it once, for Mission Control and VoiceOver
         w.isReleasedWhenClosed = false; w.delegate = self
         w.titlebarAppearsTransparent = true; w.backgroundColor = launcherPageColor   // the title bar is the page's colour too
-        w.contentMinSize = NSSize(width: 520, height: 320)   // short enough for a 1280 x 720 screen: the header and the buttons stay, the Form scrolls
-        w.contentMaxSize = NSSize(width: 760, height: CGFloat.greatestFiniteMagnitude)   // a wider window would only stretch the rows across a large display
+        w.contentMinSize = NSSize(width: 640, height: 420)   // short enough for a 1280 x 720 screen: the header, the sidebar and the buttons stay, the page scrolls
+        w.contentMaxSize = NSSize(width: 1000, height: CGFloat.greatestFiniteMagnitude)   // a wider window would only stretch the rows across a large display
         window = w
-        if let screen = w.screen ?? NSScreen.main {
+        if !w.setFrameUsingName("Bowshot Launcher"), let screen = w.screen ?? NSScreen.main {   // the frame the player left, else the top centre of the screen
             let visible = screen.visibleFrame
             var frame = w.frame
             frame.size.height = min(frame.height, visible.height)   // a small screen: the window is as tall as the space below the menu bar and above the Dock
@@ -628,46 +776,17 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
             w.setFrame(frame, display: false)
             w.setFrameTopLeftPoint(NSPoint(x: visible.midX - w.frame.width / 2, y: visible.maxY))
         }
-        let host = NSHostingView(rootView: LauncherView(m: model, done: { [weak self] in self?.finish($0) }, fit: { [weak self] in self?.fit($0) },
+        let host = NSHostingView(rootView: LauncherView(m: model, done: { [weak self] in self?.finish($0) }, askSupport: showSupport,
                                                 runPerf: perfAvailable() ? { [weak self] in self?.menuPerf() } : nil))
-        host.sizingOptions = []   // the Form's measured scroll content owns the height, including after collapse
+        w.setFrameAutosaveName("Bowshot Launcher")
+        host.sizingOptions = []   // the window keeps the size the player gives it: each page scrolls inside it
         w.contentView = host
         host.layoutSubtreeIfNeeded()
         // no activation and no ordering in front of another app's windows: LaunchServices activates an app opened from Finder or the Dock (applicationDidBecomeActive), open -g does not
         if NSApp.isActive { w.makeKeyAndOrderFront(nil) } else { w.orderBack(nil) }
         calm()
-        if showSupport { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.askSupport() } }   // after the window has shown, so it is a sheet on the window and not a surprise at the first frame
     }
 
-    /// A coffee cup on a rounded tile in Ko-fi's coral, drawn like the icon tiles of the settings groups, for the support message
-    private static let supportIcon: NSImage = {
-        let size = NSSize(width: 64, height: 64)
-        return NSImage(size: size, flipped: false) { rect in
-            let tile = NSBezierPath(roundedRect: rect.insetBy(dx: 2, dy: 2), xRadius: 15, yRadius: 15)
-            NSGradient(starting: NSColor(srgbRed: 0.96, green: 0.50, blue: 0.46, alpha: 1), ending: NSColor(srgbRed: 0.90, green: 0.38, blue: 0.36, alpha: 1))?.draw(in: tile, angle: -90)
-            let config = NSImage.SymbolConfiguration(pointSize: 30, weight: .semibold).applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
-            if let cup = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Coffee cup")?.withSymbolConfiguration(config) {
-                cup.draw(in: NSRect(x: (rect.width - cup.size.width) / 2, y: (rect.height - cup.size.height) / 2, width: cup.size.width, height: cup.size.height))
-            }
-            return true
-        }
-    }()
-
-    /// Support Bowshot: one sheet, over the settings. Open Ko-fi opens the page in the browser; Not Now (Escape) closes it and the settings are as they were
-    private func askSupport() {
-        guard let w = window else { return }
-        let a = NSAlert()
-        a.icon = Self.supportIcon
-        a.messageText = "Help keep Bowshot going"
-        a.informativeText = "I'm dedicating my time to Bowshot right now, and I add new features every week.\n\nIf it lets you play your game on your Mac, a donation on Ko-fi would help me a lot. Thank you."
-        a.addButton(withTitle: "Buy Me a Coffee")
-        a.addButton(withTitle: "Not Now")
-        a.buttons[1].keyEquivalent = "\u{1b}"
-        a.beginSheetModal(for: w) { answer in
-            fputs("launcher: support message: \(answer == .alertFirstButtonReturn ? "Ko-fi opened" : "closed")\n", stderr)
-            if answer == .alertFirstButtonReturn { NSWorkspace.shared.open(supportPageURL) }
-        }
-    }
     func applicationDidBecomeActive(_ n: Notification) { window?.makeKeyAndOrderFront(nil); calm() }
 
     /// The window opens with nothing focused: the search field would otherwise take the first keys typed before the player has clicked anywhere (once, when the window first shows)
@@ -684,7 +803,7 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
 
     @objc func menuFind() { NotificationCenter.default.post(name: .launcherFindSetting, object: nil) }
 
-    /// Run Performance Test (the menu, and the button under Advanced settings): asks once, then the window closes like Play and the route runs in the game window
+    /// Run Performance Test (the menu, and the button of the Performance test page): asks once, then the window closes like Play and the route runs in the game window
     @objc func menuPerf() {
         guard window != nil else { return }
         let a = NSAlert()
@@ -701,12 +820,6 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
     }
     func windowWillClose(_ n: Notification) { finish(false) }
 
-    func fit(_ extraHeight: CGFloat) {
-        guard let w = window, let screen = w.screen else { return }
-        let frame = LauncherWindowLayout.fitted(w.frame, extraHeight: extraHeight, visible: screen.visibleFrame)
-        if abs(frame.height - w.frame.height) > 0.5 { w.setFrame(frame, display: true, animate: w.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }   // a step of height would jump; the window slides to it
-    }
-
     func finish(_ play: Bool) {
         guard let w = window else { return }
         window = nil; self.play = play
@@ -716,14 +829,6 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
         w.delegate = nil; w.orderOut(nil)
         NSApp.stop(nil)
         NSApp.postEvent(NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0)!, atStart: true)   // run returns at the next event
-    }
-}
-
-enum LauncherWindowLayout {
-    static func fitted(_ frame: NSRect, extraHeight: CGFloat, visible: NSRect) -> NSRect {
-        let top = min(frame.maxY, visible.maxY)
-        let height = max(min(frame.height + extraHeight, top - visible.minY), min(320, visible.height))
-        return NSRect(x: frame.minX, y: top - height, width: frame.width, height: height)
     }
 }
 
