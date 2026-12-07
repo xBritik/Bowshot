@@ -114,6 +114,8 @@ Still stuck? [Open an issue](https://github.com/xBritik/Bowshot/issues) with you
 
 To free disk space, delete `Bowshot-build/build`; the next build then starts from zero.
 
+The builder keeps the build caches so that rebuilds are fast. Its last screen shows what they take (about 29 GB for Ocarina of Time; the game does not read them) and **Delete Caches…** removes them. From a terminal, the same is `BOWSHOT_FREE_CACHES=1 bash scripts/bowshot_build.sh --build <game folder>`. Deleting removes `build/shader/cache`, `build/pso/mac-work` and `build/run/pso_archive` once the app is built, and the next build compiles the shaders and the pipelines again (about 1 h 30 instead of 20 minutes).
+
 ---
 
 # For developers
