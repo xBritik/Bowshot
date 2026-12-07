@@ -35,6 +35,9 @@ sys_resource	0x3000000
 # ---- Shader split (shader_split.py) ----
 shader_groups	/Shader/=shader /Effect/=effect /Lib/=lib /UI/=layout
 shader_note	Ocarina of Time shaders
+# Workaround for Apple's M1/M2 backend: this foliage mesh with its subgroup helpers out of line (mesh_subgroup_noinline) hangs the GPU (seedds/nxnative issues 2909 and 3790, the
+# Death Mountain Crater after the Bolero of Fire). Its pipelines compile inline at the 26.6 minimum, unlike the distant tree mesh ac2f3feb11427426, so only this one is left inline
+shader_mesh_inline	bc9d26e29a45e6b6
 
 # ---- Frame rate ----
 # The game steps its time by a frame ratio, its base rate / its frame rate, whatever the frame took: frames longer than a vsync played in slow motion. The ratio takes the host's
