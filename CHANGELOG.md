@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2 (unreleased)
+
+- **Invert aiming (Mac, Gamepad).** **Invert aiming horizontal** and **vertical** (`DM_INVERT_AIM_X`, `DM_INVERT_AIM_Y`, off) turn the right stick's axes the other way while ZR is held, apart from the game's camera inversion. Joy-Cons read one by one and Switch 2 controllers are not covered.
+- **Stick range (Mac, Gamepad).** **Stick range** (`DM_STICK_RANGE`, 100 % by default) makes a push that reaches that share of a stick's travel count as a full one, for a controller whose full push reads short; the direction is kept and the push is capped on the round gate. Joy-Cons read one by one and Switch 2 controllers are not covered.
+
 ## 0.2.1 (5 Dec 2026)
 
 Play with the keyboard and the mouse, with the keys you choose, and the final-image MetalFX is off again by default.

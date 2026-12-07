@@ -172,6 +172,14 @@ Off by default (shown while Play with is Keyboard and mouse). On, moving the mou
 
 Under **Controls** (Mac), shown while Play with is Keyboard and mouse. The keys of the game when it is played with the keyboard and mouse. Click **Set key** beside an action and press the key, or give it a mouse button; each action has one key, and a key another action has is refused with a warning; the keys are positions on the keyboard, shown as the Mac's keyboard layout prints them, so the list holds on QWERTY, AZERTY and the others ([Keyboard and mouse](playing.md#keyboard-and-mouse-mac)). The same list opens in play from **Controls, Keyboard Map…** (⌥⌘K), and a change made there is kept for the launcher. A map you did not change leaves the game on its own defaults, and an `env.txt` that sets `DM_KBD_MAP` wins.
 
+### Stick range
+
+Mac, shown while Play with is Gamepad. 100 % by default, which leaves the sticks as they are. A controller whose full push reads short of full tilt (a worn stick, a small gate) cannot make the game run or turn at full speed; at 80 %, a push that reaches 80 % of the stick's travel counts as a full one. It applies to both sticks, keeps the direction of the push and caps it on the round gate the game expects, so a diagonal is not stronger than a straight push. It does not apply to Joy-Cons read one by one or to Switch 2 controllers. In an `env.txt`: `DM_STICK_RANGE=0.8`.
+
+### Invert aiming horizontal / vertical
+
+Mac, shown while Play with is Gamepad. Off by default. While ZR is held, the aiming button of Ocarina of Time, the right stick's left and right, or up and down, turns the other way. It flips whatever the game does with the stick, so it sets aiming apart from the camera's own inversion in the game. The host sees the button and not what Link is doing: it flips whenever ZR is held. It does not apply to Joy-Cons read one by one or to Switch 2 controllers. In an `env.txt`: `DM_INVERT_AIM_X=1`, `DM_INVERT_AIM_Y=1`.
+
 ## Performance
 
 These settings change how the app hands frames to the screen and how it prepares the GPU's work. The game's tested defaults are a good start; change them when a game stutters, runs hot, or you want less latency.
@@ -370,6 +378,8 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under 
 | Console mode | `DM_OPMODE` | `1` docked, `0` handheld |
 | Game language | `DM_LANG` | a language code, such as `ja` |
 | Display mode (Mac) | `DM_FULLSCREEN` | `1` fullscreen, `0` a window |
+| Stick range (Mac) | `DM_STICK_RANGE` | `0.7` to `1`: the share of a stick's travel that counts as a full push; `1` leaves the sticks as they are |
+| Invert aiming (Mac) | `DM_INVERT_AIM_X`, `DM_INVERT_AIM_Y` | `1` turns that axis of the right stick the other way while ZR is held |
 | Cloud saves folder (Mac) | `DM_SAVE_SYNC` | a folder; `icloud`: iCloud Drive › nxnative Saves; `0`: off |
 | Start save backups | `DM_SAVE_BACKUPS` | `0`: off (on by default: keeps up to 10 / 256 MB in `<save>-backups/<date> start`) |
 | Picture | `DM_PICTURE_FIT` | `fit` 16:9 with black bars, `fill` covers the screen (or Mac window), cropped |
