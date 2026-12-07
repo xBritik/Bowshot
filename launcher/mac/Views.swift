@@ -369,15 +369,6 @@ struct GameScreen: View {
                 ScreenHeader(image: "gamecontroller.fill", tint: .green, title: "Choose your game",
                              subtitle: "The folder with your own copy of Ocarina of Time.")
                 if m.folder.isEmpty { DropZone(m: m, targeted: targeted) } else { ChosenFolder(m: m) }
-                if m.needsKeys && m.folderProblem == nil {   // NSP and XCI files are encrypted: the player's own prod.keys, found or chosen
-                    Card {
-                        if let keys = m.keysFile {
-                            Fact(symbol: "key.fill", color: .gray, text: "Keys: \((keys as NSString).abbreviatingWithTildeInPath)", button: ("Change…", { m.chooseKeys() }))
-                        } else {
-                            Fact(symbol: "key.fill", color: .orange, text: "NSP and XCI files need your own prod.keys, dumped from your console.", warning: true, button: ("Choose prod.keys…", { m.chooseKeys() }))
-                        }
-                    }
-                }
                 if !m.forecast.isEmpty && m.folderProblem == nil { ForecastCard(all: m.forecast) }
                 VStack(alignment: .leading, spacing: 6) {
                     CardHeading(title: "Before you start")
@@ -545,6 +536,25 @@ struct ChosenFolder: View {
                 Button("Change…") { m.chooseFolder() }
             }
             .padding(12)
+            if m.needsKeys && problem == nil {   // NSP and XCI files are encrypted: the player's own prod.keys, found or chosen, read with the game, so on its card
+                RowDivider(inset: 60)
+                HStack(spacing: 12) {
+                    Tile(symbol: "key.fill", color: m.keysFile == nil ? .orange : .gray, size: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Image(systemName: m.keysFile == nil ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                                .foregroundStyle(m.keysFile == nil ? Color.orange : Color.green)
+                                .accessibilityLabel(m.keysFile == nil ? "Missing" : "Keys found")
+                            Text("prod.keys").font(.headline)
+                        }
+                        Text(m.keysFile.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "NSP and XCI files need the keys dumped from your own console.")
+                            .font(.subheadline).foregroundStyle(.secondary).lineLimit(3).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 12)
+                    Button(m.keysFile == nil ? "Choose…" : "Change…") { m.chooseKeys() }
+                }
+                .padding(12)
+            }
         }
         .contextMenu {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: m.folder)]) }
