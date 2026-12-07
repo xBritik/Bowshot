@@ -51,7 +51,7 @@ final class BuilderModel: ObservableObject {
     var setupProcess: Process?
 
     // MARK: Game folder
-    @Published var folder = "" { didSet { if folder != oldValue { forecast = []; forecastTime = nil; refreshForecast(); refreshDisk() } } }
+    @Published var folder = "" { didSet { if folder != oldValue { forecast = []; forecastTime = nil; forecastText = ""; refreshForecast(); refreshDisk() } } }
     @Published var forecastTime: String?                 // "This build takes about ...", from the forecast
 
     // MARK: Power and disk (read from the system; none of it asks the player for a permission)
@@ -112,6 +112,10 @@ final class BuilderModel: ObservableObject {
     @Published var reportCopied = false                  // the failure report is on the clipboard (the button says so for a few seconds)
     let log = NSTextStorage()                            // shared by the log views of the setup and build screens
     var stageEta: Double?                                // the running step's own estimate, in seconds (the engine's eta)
+    @Published var totalLeft = ""                        // "about 52 min left", the whole build (BuildEstimate)
+    var forecastText = ""                                // the forecast as printed: its plan| lines start the estimate
+    var estimate = BuildEstimate()
+    var stageStart = Date()                              // the running stage's start (stepStart restarts at each of its sub-steps)
     var awake: NSObjectProtocol?                         // while a build runs, the Mac does not go to sleep on its own
 
     var process: Process?
@@ -311,7 +315,8 @@ final class BuilderModel: ObservableObject {
             return p.count == 4 ? ForecastRow(id: p[0], state: p[1], title: p[2], detail: p[3]) : nil
         }
         forecastTime = rows.first { $0.id == "total" }?.detail   // the estimate of the whole build, shown beside the clock (not a row)
-        forecast = rows.filter { $0.id != "total" }
+        forecast = rows.filter { $0.id != "total" && $0.id != "plan" }
+        forecastText = output
     }
 
     // MARK: - Log
@@ -388,7 +393,12 @@ final class BuilderModel: ObservableObject {
         updateDock()
     }
 
+    func updateTotalLeft() {
+        totalLeft = estimate.remaining(stepElapsed: Date().timeIntervalSince(stageStart), eta: stageEta).map { left($0) } ?? ""
+    }
+
     func showStage() {
+        updateTotalLeft()
         stageTitle = stage.name
         stageIndex = "Step \(stage.k) of \(stage.n)"
         let step = stage.step
@@ -410,6 +420,7 @@ final class BuilderModel: ObservableObject {
             let k = e["k"] as? Int ?? 0, n = e["n"] as? Int ?? 0, name = e["name"] as? String ?? "", step = e["step"] as? String ?? ""
             newStep()
             stages.append(StageRow(id: stages.count, name: name, state: .running))
+            estimate.start(part: appPart ? 2 : 1, name: name); stageStart = Date()
             if appPart {
                 inner = (k, n, name); stage.step = step.isEmpty ? name : "\(name) · \(step)"
                 showStage()
@@ -442,6 +453,7 @@ final class BuilderModel: ObservableObject {
             let sec = Int(e["elapsed"] as? Double ?? 0), summary = e["summary"] as? String ?? ""
             let mark = warn ? "⚠" : ok ? "✓" : "✗", time = "\(sec / 60):\(String(format: "%02d", sec % 60))"
             curFrac = 1
+            estimate.finish(seconds: e["elapsed"] as? Double ?? 0); stageEta = nil; updateTotalLeft()
             if let i = stages.indices.last, stages[i].state == .running {   // a step that says "reused" (inputs unchanged) or "kept" was not made again
                 let text = summary.lowercased()
                 stages[i].state = !ok ? .failed : (text.contains("reused") || text.contains("kept")) ? .reused : .rebuilt
@@ -470,6 +482,7 @@ final class BuilderModel: ObservableObject {
     func tick() {
         guard process != nil else { return }
         elapsed = Date().timeIntervalSince(buildStart)
+        updateTotalLeft()
         refreshPower()
         if stage.k > 0, Date().timeIntervalSince(lastBeat) >= 60 {
             appendLine("  … \(stage.name) still running, \(clock(Date().timeIntervalSince(stepStart))) in this step" + (countText.isEmpty ? "" : " (\(countText))"))
@@ -563,7 +576,8 @@ final class BuilderModel: ObservableObject {
         stage = (0, 0, "", ""); firstStages = 0; appPart = false; inner = (0, 0, ""); curFrac = 0; countText = ""
         stages = []; notices = []; freed = ""
         stageTitle = "Starting…"; stageIndex = ""; stageDetail = ""; fraction = 0; elapsed = 0; failed = false; failure = ""
-        buildStart = Date(); lastBeat = buildStart; stepStart = buildStart
+        buildStart = Date(); lastBeat = buildStart; stepStart = buildStart; stageStart = buildStart
+        estimate = BuildEstimate(forecast: forecastText); stageEta = nil; totalLeft = ""
         do {
             try task.run(); process = task; building = true; stopping = false; step = .build
             awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Building the game")   // no idle sleep (the screen can still turn off), no App Nap

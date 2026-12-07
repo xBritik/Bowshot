@@ -50,8 +50,11 @@ def parse(path):
             except ValueError: continue
             if 't' in e: epoch.append(float(e['t']))
             ev = e.get('ev')
-            if ev == 'bowshot_part': part += 1
+            if ev == 'bowshot_part': part += 1; last_k = 0
             elif ev == 'stage_end':
+                k = int(e.get('k', 0))
+                if 0 < k < last_k: part += 1   # the second part: its bowshot_part line goes to the builder window only, not into build.log
+                if k: last_k = k
                 steps.append({'part': part, 'step': e.get('name', ''), 'state': state_of(e.get('ok', True), e.get('summary', '')), 'seconds': float(e.get('elapsed', 0)), 'summary': e.get('summary', '')})
             elif ev == 'game': game = f'{e.get("name", "")} {e.get("version", "")}'.strip()
             elif ev == 'say':

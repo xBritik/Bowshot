@@ -481,6 +481,9 @@ struct BuildScreen: View {
                                 Spacer()
                                 Text("\(Int(m.fraction * 100)) % · \(m.clock(m.elapsed)) elapsed").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                             }
+                            if !m.totalLeft.isEmpty {
+                                Text("Whole build: \(m.totalLeft) (estimate)").font(.callout).foregroundStyle(.secondary)
+                            }
                         }
                         .frame(maxWidth: 560)
                         if m.onBattery {

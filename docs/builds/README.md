@@ -16,6 +16,8 @@ When a build ends, finished or not, it is added to `Bowshot-build/history/` in t
 python3 scripts/bowshot_report.py compare --dir "/path/to/game folder/Bowshot-build/history"
 ```
 
+The builder estimates from it: the Game screen takes the time of this Mac's last finished build of the same kind (shaders compiled, or kept), and while a build runs the time left is the sum of that build's later steps, corrected by how fast this one goes. Without one it uses the typical times in `scripts/bowshot_forecast.py` (`TYPICAL`), which the builds recorded in this folder are there to keep right.
+
 The history holds the game folder's paths, so it stays there. This folder of the repository holds the builds chosen by hand for the versions.
 
 ## Keep a build in this folder
