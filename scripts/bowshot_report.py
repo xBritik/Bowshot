@@ -6,11 +6,14 @@
 #   bowshot_report.py record  <build.log> --id ID [--note TEXT] [--dir docs/builds] [--date YYYY-MM-DD] [--source TREE]
 #                                                                 keeps the build in the repository's history: docs/builds/builds.tsv (one row), steps.tsv (one row per step)
 #                                                                 and reports/<id>.md. An id is used once
-#   bowshot_report.py compare [A B] [--dir docs/builds]           two recorded builds side by side (default: the last two): each step's time and state, the totals, what got slower or
+#   bowshot_report.py archive <build.log> --id ID --dir HISTORY [--status N]
+#                                                                 keeps every build, finished or not, in the game folder's history (Bowshot-build/history; bowshot_build.sh
+#                                                                 calls it when it ends): the log as logs/<id>.log and what record writes
+#   bowshot_report.py compare [A B] [--dir docs/builds]           two recorded builds side by side (default: the last two that finished): each step's time and state, the totals, what got slower or
 #                                                                 was reused and is now made again, and what differs between the two machines and chains (a comparison of unlike builds says so)
 # The log is the one bowshot_build.sh writes: the engine's lines ("[18:31:04] ✓ [1/4] unpack v131072 (0:14): 24.4 GB, reused (image checked)") or, from the builder window, its JSON
 # events. A step is "reused" when its summary says reused or kept (its inputs were as at the last build), else "made". Plain standard library: it runs with the system's python3.
-import argparse, json, os, re, subprocess, sys, time
+import argparse, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,8 +50,11 @@ def parse(path):
             except ValueError: continue
             if 't' in e: epoch.append(float(e['t']))
             ev = e.get('ev')
-            if ev == 'bowshot_part': part += 1
+            if ev == 'bowshot_part': part += 1; last_k = 0
             elif ev == 'stage_end':
+                k = int(e.get('k', 0))
+                if 0 < k < last_k: part += 1   # the second part: its bowshot_part line goes to the builder window only, not into build.log
+                if k: last_k = k
                 steps.append({'part': part, 'step': e.get('name', ''), 'state': state_of(e.get('ok', True), e.get('summary', '')), 'seconds': float(e.get('elapsed', 0)), 'summary': e.get('summary', '')})
             elif ev == 'game': game = f'{e.get("name", "")} {e.get("version", "")}'.strip()
             elif ev == 'say':
@@ -139,11 +145,46 @@ def append_tsv(path, cols, rows):
         for r in rows: f.write('\t'.join(str(r.get(c, '')).replace('\t', ' ').replace('\n', ' ') for c in cols) + '\n')
 
 
+STOPPED = 'stopped'   # how the note of a build that did not finish begins
+
+
+def record(parsed, folder, build_id, date, note, source):
+    folder = Path(folder)
+    if any(r['id'] == build_id for r in read_tsv(folder / 'builds.tsv', BUILDS)): raise SystemExit(f'the build {build_id} is already recorded')
+    row = summary_row(build_id, date, parsed, note, source)
+    append_tsv(folder / 'builds.tsv', BUILDS, [row])
+    append_tsv(folder / 'steps.tsv', STEPS, [{'id': build_id, 'part': s['part'], 'step': s['step'], 'state': s['state'], 'seconds': round(s['seconds']), 'summary': s['summary']} for s in parsed['steps']])
+    (folder / 'reports').mkdir(parents=True, exist_ok=True)
+    (folder / 'reports' / f'{build_id}.md').write_text(markdown(row, parsed), encoding='utf-8')
+    return row
+
+
+def reason(log):   # the last line saying what went wrong: the engine's "[RED] ..." (a "say" event from the builder window) or the script's "ERROR: ..."
+    last = ''
+    for line in Path(log).read_text(encoding='utf-8', errors='replace').split('\n'):
+        if line.startswith('{'):
+            try: line = str(json.loads(line).get('msg', ''))
+            except ValueError: continue
+        line = re.sub(r'^\[\d\d:\d\d:\d\d\] ', '', line.strip())
+        if line.startswith(('ERROR:', '[RED]')): last = line
+    return last
+
+
+def archive(log, folder, build_id, status, source):   # a build that stopped before its first step ended is kept too: that is the one to look at
+    logs = Path(folder) / 'logs'; logs.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(log, logs / f'{build_id}.log')
+    note = ''
+    if status:
+        why = reason(log)
+        note = f'{STOPPED} (exit {status})' + (f': {why}' if why else '')
+    return record(parse(log), folder, build_id, time.strftime('%Y-%m-%d'), note, source)
+
+
 def compare(a_id, b_id, folder):
     builds = {r['id']: r for r in read_tsv(Path(folder) / 'builds.tsv', BUILDS)}
     steps = read_tsv(Path(folder) / 'steps.tsv', STEPS)
     if not a_id or not b_id:
-        ids = list(builds)
+        ids = [i for i, r in builds.items() if not r.get('note', '').startswith(STOPPED)]
         if len(ids) < 2: raise SystemExit('compare needs two recorded builds (bowshot_report.py record)')
         a_id, b_id = ids[-2], ids[-1]
     for i in (a_id, b_id):
@@ -189,9 +230,11 @@ def main():
     SRC = dict(default=str(ROOT), help='the source tree the build was made from, for its version, engine revision and shader chain (default: this checkout; give the older tree when the log is of another version)')
     r = sub.add_parser('report'); r.add_argument('log'); r.add_argument('--out'); r.add_argument('--id', default=''); r.add_argument('--source', **SRC)
     c = sub.add_parser('record'); c.add_argument('log'); c.add_argument('--id', required=True); c.add_argument('--note', default=''); c.add_argument('--dir', default=str(ROOT / 'docs/builds')); c.add_argument('--date', default=''); c.add_argument('--source', **SRC)
+    h = sub.add_parser('archive'); h.add_argument('log'); h.add_argument('--id', required=True); h.add_argument('--dir', required=True); h.add_argument('--status', type=int, default=0); h.add_argument('--source', **SRC)
     p = sub.add_parser('compare'); p.add_argument('a', nargs='?', default=''); p.add_argument('b', nargs='?', default=''); p.add_argument('--dir', default=str(ROOT / 'docs/builds'))
     a = ap.parse_args()
     if a.cmd == 'compare': sys.stdout.write(compare(a.a, a.b, a.dir)); return 0
+    if a.cmd == 'archive': archive(a.log, a.dir, a.id, a.status, a.source); return 0
     parsed = parse(a.log)
     if not parsed['steps']: print('no finished step in the log', file=sys.stderr); return 1
     date = getattr(a, 'date', '') or time.strftime('%Y-%m-%d', time.localtime(Path(a.log).stat().st_mtime))
@@ -201,13 +244,7 @@ def main():
         if a.out: Path(a.out).write_text(text, encoding='utf-8')
         else: sys.stdout.write(text)
         return 0
-    folder = Path(a.dir)
-    if any(r['id'] == a.id for r in read_tsv(folder / 'builds.tsv', BUILDS)): raise SystemExit(f'the build {a.id} is already recorded')
-    row = summary_row(a.id, date, parsed, a.note, a.source)
-    append_tsv(folder / 'builds.tsv', BUILDS, [row])
-    append_tsv(folder / 'steps.tsv', STEPS, [{'id': a.id, 'part': s['part'], 'step': s['step'], 'state': s['state'], 'seconds': round(s['seconds']), 'summary': s['summary']} for s in parsed['steps']])
-    (folder / 'reports').mkdir(parents=True, exist_ok=True)
-    (folder / 'reports' / f'{a.id}.md').write_text(markdown(row, parsed), encoding='utf-8')
+    row = record(parsed, a.dir, a.id, date, a.note, a.source)
     print(f'recorded {a.id}: {row["made"]} made, {row["reused"]} reused, steps {hms(float(row["steps_s"]))}, wall {hms(float(row["wall_s"]))}')
     return 0
 

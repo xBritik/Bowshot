@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # The rewrites dmsh_build.py makes in a translated shader's MSL before it compiles it, where Metal or the translator falls short of what the Switch code does: precise
-# arithmetic (precise), warp-synchronous shared memory fences (tg_fence), 64-bit products (mul_extended), float atomic adds (float_add_msl), uniform words tested against constants, which the front end would
+# arithmetic (precise), warp-synchronous shared memory fences (tg_fence), LDSM's barriers ordering device memory (ldsm_barriers), 64-bit products (mul_extended), float atomic adds (float_add_msl), uniform words tested against constants, which the front end would
 # fold into switches (uniform_tests), Ampere's HMMA as simdgroup matrices (hmma_msl), first stores and shared-memory stores (first_store, shared_store_msl), threadgroup memory
 # past Metal's limit (tg_spill), one copy of the raw global memory lookup's search (raw_noinline), texture gathers with offsets (gather_offsets), border colours Metal has no sampler state for (border_emu), a pixel shader's depth snapped to
-# its position (frag_z_snap) and the 0 / -1 mask of a tested bit 0 without its compare (bit0_mask). Functions of the MSL text and the library ABI only, with no build state,
+# its position (frag_z_snap), a discarded path's returns without output writes (discard_outputs), multiple conditional discards unified into one branch (discard_unify) and the 0 / -1 mask of a tested bit 0 without its compare (bit0_mask). Functions of the MSL text and the library ABI only, with no build state,
 # so tests import them. Part of the translation chain (dmsh_chain.FILES) and of every shader's cache key (dmsh_build.py CODE_FP).
 import bisect, collections, itertools, re
 import dmsh_abi as abi, dmsh_side
@@ -89,6 +89,26 @@ def tg_fence(src):
     m = TG_FENCE_FN.search(src)
     if not m: return src
     return src[:m.end()] + '\n    ' + TG_FENCE + '\n' + src[block_end(src, m.end() - 1):]
+
+# LDSM's brackets. The translator puts a subgroup barrier before each matrix load's per-lane reads, so that the rows the other lanes stored have landed, and one after, so that
+# no lane's next store reaches the rows before every lane has read them (InstEmitAmpereTensor.ALdsm); spirv-cross writes both as simdgroup_barrier(mem_flags::mem_threadgroup).
+# On Apple's AGX1 GPUs (M1/M2 applegpu_g13s/g14s and A14-A16 g13p/g14p/g15p; verified with metal-tt 32023.922.4, macOS 27.2.1), Apple's GPU backend emits no hardware barrier
+# instruction for simdgroup_barrier(mem_flags::mem_threadgroup) (identical to mem_none) or for simdgroup/threadgroup atomic_thread_fence(mem_threadgroup), so a lane's next
+# store into the rows overtakes another lane's in-flight read. Tears of the Kingdom - Switch 2 Edition's movie network, second layer c6c355bcbd668eca (one SIMD group a
+# threadgroup, M2 Pro, macOS 27.2.1), run offline on a captured frame: its weight groups stage into the same bytes, and the first input rows' staging follows the last of them;
+# at the call sites of the multiplies 450 lane values of 215 threadgroups held, in place of the last group's weights, zero or the input data that staging had just stored there,
+# and 23 of those threadgroups wrote their channels 10 and 11 wrong for their whole life (12 of 12 runs wrong, 10 to 29 threadgroups each; the frame as the game ran it: 29,538
+# outputs; with the GPU busier every run had nearly every output 1-10 % off). Adding mem_flags::mem_device makes AGX1 emit the 2-byte memory fence `f5 96` at every barrier site
+# (without a threadgroup-wide `68 00` barrier or L2 flush; on M3+/A17+ g15s-g17s/g16p-g18p both forms emit zero barrier instructions): 0 of 154 runs wrong (with mem_device alone
+# 0 of 26; on the second bracket alone 0 of 61, on the first alone wrong in every run; threadgroup_barrier 0 of 9; a fence after it 8 to 10 of 25 wrong; dispatch time 4.70
+# against 4.68 ms). The flag order matches spirv-cross, tg_spill and dmsh_meshstage._device so spilled kernels do not duplicate mem_device. The scope stays the SIMD group's,
+# since a threadgroup_barrier is every thread's to reach and a warp may run an LDSM alone. These are the kernel text's: hmma_msl, which runs after this, writes its helper with
+# four simdgroup_barrier(mem_flags::mem_threadgroup) calls of its own, left as they were since no run showed them failing
+LDSM_BARRIER = 'simdgroup_barrier(mem_flags::mem_threadgroup)'
+LDSM_BARRIER_DEVICE = 'simdgroup_barrier(mem_flags::mem_device | mem_flags::mem_threadgroup)'
+def ldsm_barriers(src):
+    """LDSM's brackets order device memory as well: on AGX1 (M1/M2, A14-A16) that emits the hardware memory fence `f5 96` so the barrier waits for in-flight reads (see the note above)"""
+    return src.replace(LDSM_BARRIER, LDSM_BARRIER_DEVICE) if LDSM_BARRIER in src else src
 
 # A float add to storage memory whose result nothing reads (RED.F32, InstEmitMemory EmitAtomicAddF32) reaches the MSL as a compare-and-swap loop on the word. Metal has
 # atomic_float on device memory (MSL 3.0, which the Mac's and the iPhone's deployment targets both compile at), but the translator cannot ask for it: its storage buffers are uint arrays,
@@ -822,6 +842,36 @@ def raw_noinline(msl, stage='cs'):
     attr = 'inline __attribute__((always_inline))' if stage == 'ms' else '__attribute__((noinline))'
     return RAW_FIND.sub(lambda m: '\nstatic ' + attr + '\n' + m.group(1), msl) if 'dmsh_raw_find' in msl else msl
 
+# Workaround for Apple's M1/M2 (G13/G14) Metal backend (#3524): a two-entry raw global memory helper that reads and writes its 10 or 12 caller-owned cache words
+# directly through thread uint& parameters renders wrong addresses once inlined on G13/G14 (Ocarina of Time's flat distant trees ac2f3feb11427426 / f85bb2e8d78b864c
+# and cream flower tips 4c7d6be5a7717c8d), regardless of Slot A/B declaration order (49406fa83 alone still failed on M2 Pro). Copying the cache references to local uints
+# on helper entry and writing them back before every return keeps the exact same semantics and 2-entry cache while changing LLVM SROA PHI promotion order so the helper-local
+# delta/skip PHIs precede the cache PHIs, which renders clean on M2 Pro. dmsh_raw_base (the coalescer, skipped on task/mesh stages) is left untouched.
+RAW_CACHE_HELPER = re.compile(
+    r'(?m)^(int|uint|float|void) (\w+)\(([^)\n]*\b(?:const )?device \w+& \w+(?:, (?:const )?device \w+& \w+)*(?:, thread uint& _\d+){10,12}[^)\n]*)\)\n\{\n'
+)
+def raw_cache_by_value(msl):
+    if 'dmsh_raw_find(' not in msl: return msl
+    out, pos = [], 0
+    for m in RAW_CACHE_HELPER.finditer(msl):
+        if m.group(2).startswith('dmsh_raw_base') or m.start() < pos: continue
+        end = msl.index('\n}\n', m.end()) + 1
+        body = msl[m.end():end]
+        if 'dmsh_raw_find(' not in body: continue
+        refs = re.findall(r'thread uint& (_\d+)', m.group(3))
+        if len(refs) not in (10, 12): continue
+        head = m.group(0)
+        for r in refs: head = re.sub(r'thread uint& ' + r + r'\b', 'thread uint& p' + r, head)
+        back = ' '.join(f'p{r} = {r};' for r in refs)
+        new_body = re.sub(r'(?m)^(\s+)return\b', rf'\1{back}\n\1return', body)
+        if m.group(1) == 'void':
+            tail_lines = [ln.strip() for ln in new_body.splitlines() if ln.strip()]
+            if not tail_lines or not tail_lines[-1].startswith('return'):
+                new_body = new_body + f'    {back}\n'
+        out.append(msl[pos:m.start()] + head + ''.join(f'    uint {r} = p{r};\n' for r in refs) + new_body)
+        pos = end
+    return ''.join(out) + msl[pos:]
+
 # Work around SIGBUS in Apple's mesh backend at the macOS 26.6 minimum (issue #2825).
 # Keep SPIRV-Cross helpers with subgroup inputs out of line. Ordinary inlining can still crash on these helpers.
 # SPIRV-Cross hands those inputs to helpers by reference (thread uint& gl_SubgroupInvocationID). Once out of line, Apple's backend (-O1 and up, 26.6 and 27.0 minimums)
@@ -1036,6 +1086,404 @@ static inline __attribute__((always_inline)) void dm_blend0(thread main0_out& dm
 %s}
 '''
 BLEND_ZERO_PARAM = f'constant dm_blend_state& dm_blend [[buffer({abi.BLEND_BUFFER})]]'
+
+
+# A discarded path writes no outputs. Maxwell's KIL marks a fragment discarded without ending the program; games follow it with a branch to the end (EXIT), and the translator
+# writes that as `if (c) { discard_fragment(); }` followed later by `if (c) { out.<member> = ...; return out; }` (or an unconditional `discard_fragment(); ... return out;`),
+# onto which blend_zero also inserts `dm_blend0(out, dm_blend);`. Nothing a discarded fragment returns is ever written, yet on an M2 Pro (applegpu_g14s, macOS 27.2) Mario + Rabbids
+# Sparks of Hope's wet-ground box decal (5a384a75f082fbf0, three such box tests) painted blocks of green and black around its box at -O1 (0/12 at -O0 and 0/12 once the discarded
+# returns drop their output writes and blend guard, while --force-zero-initialized-variables, safe math and dropping dm_blend0 alone still corrupted 7-9/12: docs/reference/shaders.md,
+# A discarded path that writes its outputs). We track lexical block dominance across main0's body with a scope stack: an immutable-bool `if (c) { discard_fragment(); }` marks `c`
+# discarded for the remainder of its enclosing block (and nested blocks, reset at switch case/default labels), and an unconditional `discard_fragment();` marks the remainder of its
+# block discarded. Immediately before `return out;` in any discarded block, contiguous preceding pure `out.<member> = ...;` assignments and `dm_blend0(out, dm_blend);` calls are
+# dropped in place. Control flow is untouched in MSL so convergent ops (derivatives, implicit-LOD samples) keep their helper lanes; metal -O1 can then drop dead phis/selects and
+# fold pure intervening code into direct exits where no convergent op sits between.
+_DISCARD_COMMENT = re.compile(r'//[^\n]*|/\*.*?\*/', re.S)
+_DISCARD_COND = re.compile(r'^([ \t]*)if \((!?_\d+)\)$')
+_DISCARD_CASE = re.compile(r'^[ \t]*(?:case\b[^:]*:|default\s*:)')
+_OUT_WRITE = re.compile(r'^out\.\w+(?:\.[xyzw]{1,4})? = ([^;\n]+);$')
+_PURE_OUT_CALLS = frozenset({
+    'as_type', 'static_cast',
+    'float', 'float2', 'float3', 'float4', 'half', 'half2', 'half3', 'half4',
+    'int', 'int2', 'int3', 'int4', 'uint', 'uint2', 'uint3', 'uint4',
+    'short', 'short2', 'short3', 'short4', 'ushort', 'ushort2', 'ushort3', 'ushort4',
+    'bool', 'bool2', 'bool3', 'bool4',
+})
+_PURE_EXPR_CALLS = _PURE_OUT_CALLS | frozenset({'abs', 'fabs', 'isnan', 'isinf', 'sign'})
+_PURE_SCALAR_DECL = re.compile(r'^[ \t]*(?:bool|float|int|uint|half|short|ushort)\s+(_\d+)\s*=\s*([^;\n]+);$', re.M)
+_CONJ_PAIR = re.compile(r'^(!?_\d+)\s*&&\s*(!?_\d+)$')
+_UNIFY_UNSAFE = re.compile(
+    r'\b(?:for|while|do)\b|\.write\s*\(|\batomic_\w+|reinterpret_cast\s*<|'
+    r'\._m\d+\[[^\n;]*?(?<![=!<>])=(?!=)|'
+    r'\b(?:dmsh_raw_|dmsh_sparse_|dm_atomic_|dmsh_tg_fence|threadgroup_barrier|simdgroup_barrier)\w*'
+)
+
+
+def _pure_out_rhs(rhs):
+    """True when the RHS of an `out.<member> = rhs;` assignment has no side effects (no assignments, increments, or non-cast/constructor calls)."""
+    if re.search(r'(?<![=!<>])=(?!=)|\+\+|--', rhs): return False
+    return all(m.group(1) in _PURE_OUT_CALLS for m in re.finditer(r'\b([A-Za-z_]\w*)\s*(?:<[A-Za-z0-9_ ,]+>)?\s*\(', rhs))
+
+
+def _is_dead_output_stmt(s):
+    if s == 'dm_blend0(out, dm_blend);': return True
+    m = _OUT_WRITE.match(s)
+    return bool(m and _pure_out_rhs(m.group(1)))
+
+
+def _ssa_writes_and_addr(masked_body):
+    writes = collections.Counter(re.findall(r'\b(_\d+)\s*(?:[+\-*/%&|^]?=(?!=)|\+\+|--)', masked_body))
+    addr = set(re.findall(r'(?<![&\w])&\s*(_\d+)\b', masked_body))
+    return writes, addr
+
+
+def _immutable_bools(masked_body, full_msl):
+    """Set of `_N` boolean temporaries in main0's body declared with an initializer, assigned exactly once, and never aliased by address or mutable reference."""
+    if re.search(r'\bthread\s+bool\s*[&*]', full_msl): return set()
+    decls = set(re.findall(r'\bbool\s+(_\d+)\s*=', masked_body))
+    if not decls: return set()
+    writes, addr = _ssa_writes_and_addr(masked_body)
+    return {v for v in decls if writes[v] == 1 and v not in addr}
+
+
+def _ssa_pure_defs(masked_body, full_msl):
+    """Map of single-assignment pure scalar temporaries `_N` → RHS expression, for matching recomputed SSA predicates (e.g. `if (a && !b)` vs `if (!b) { if (a') ... }`)."""
+    if re.search(r'\bthread\s+(?:bool|float|int|uint|half|short|ushort)\s*[&*]', full_msl): return {}
+    writes, addr = _ssa_writes_and_addr(masked_body)
+    defs = {}
+    for m in _PURE_SCALAR_DECL.finditer(masked_body):
+        v, rhs = m.group(1), m.group(2).strip()
+        if writes[v] != 1 or v in addr: continue
+        if re.search(r'(?<![=!<>])=(?!=)|\+\+|--', rhs): continue
+        if not all(c.group(1) in _PURE_EXPR_CALLS for c in re.finditer(r'\b([A-Za-z_]\w*)\s*(?:<[A-Za-z0-9_ ,]+>)?\s*\(', rhs)): continue
+        if not all(writes[r] == 1 and r not in addr for r in re.findall(r'\b(_\d+)\b', rhs)): continue
+        defs[v] = rhs
+    return defs
+
+
+def _canon_expr(expr, defs, depth=0):
+    expr = expr.strip()
+    if depth >= 8: return expr
+    if re.fullmatch(r'_\d+', expr) and expr in defs:
+        return _canon_expr(defs[expr], defs, depth + 1)
+    if expr.startswith('!!'):
+        return _canon_expr(expr[2:], defs, depth + 1)
+    if re.fullmatch(r'!_\d+', expr) and expr[1:] in defs:
+        inner = defs[expr[1:]].strip()
+        if re.fullmatch(r'!_\d+', inner):
+            return _canon_expr(inner[1:], defs, depth + 1)
+        return '!(' + _canon_expr(inner, defs, depth + 1) + ')'
+    return re.sub(r'\b(_\d+)\b', lambda m: f'({_canon_expr(defs[m.group(1)], defs, depth + 1)})' if m.group(1) in defs else m.group(1), expr)
+
+
+def _bool_conjuncts(cond, defs, immut, depth=0):
+    """Frozenset of canonical conjuncts implied by immutable condition `cond` (`_N` or `!_N`), or None if `cond` is not immutable."""
+    if cond.lstrip('!') not in immut: return None
+    if depth < 8 and not cond.startswith('!') and cond in defs:
+        m = _CONJ_PAIR.match(defs[cond])
+        if m:
+            a = _bool_conjuncts(m.group(1), defs, immut, depth + 1)
+            b = _bool_conjuncts(m.group(2), defs, immut, depth + 1)
+            if a is not None and b is not None: return a | b
+    return frozenset((_canon_expr(cond, defs),))
+
+
+def _prev_nonempty_line(m_lines, idx):
+    for j in range(idx - 1, -1, -1):
+        s = m_lines[j].strip()
+        if s: return s
+    return '{'
+
+
+def _discard_outputs(body, full_msl):   # main0's body (with outer braces) → (rewritten body, count of cleaned returns)
+    masked = _DISCARD_COMMENT.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), body)
+    if re.search(r'\bgoto\b', masked): return body, 0
+    immut = _immutable_bools(masked, full_msl)
+    defs = _ssa_pure_defs(masked, full_msl)
+    raw_lines = body.splitlines(True)
+    m_lines = masked.splitlines()
+    # Each scope frame: [killed_all, killed_conds, killed_conj_sets, active_conjs, blk_indent, stmt_floor]
+    # stmt_floor is the earliest line index in this block that backward stripping before `return out;` may examine.
+    stack = [[False, set(), set(), frozenset(), None, 0]]
+    drop, k = set(), 0
+    prev_nonempty = '{'
+    i, n = 0, len(m_lines)
+    while i < n:
+        ml = m_lines[i]
+        mlr = ml.rstrip()
+        ms = mlr.strip()
+        # 4-line `if (c)\n{\n    discard_fragment();\n}`: marks immutable `c` discarded in the current block and its descendants
+        dm = _DISCARD_COND.match(mlr)
+        if dm and i + 3 < n:
+            ind, cond = dm.group(1), dm.group(2)
+            if (m_lines[i + 1].rstrip() == ind + '{' and
+                    m_lines[i + 2].rstrip() == ind + '    discard_fragment();' and
+                    m_lines[i + 3].rstrip() == ind + '}'):
+                if cond.lstrip('!') in immut:
+                    stack[-1][1].add(cond)
+                    cs = _bool_conjuncts(cond, defs, immut)
+                    if cs: stack[-1][2].add(cs)
+                stack[-1][5] = i + 4
+                prev_nonempty = '}'
+                i += 4
+                continue
+        # 2-line `if (c)\n{`: if `c` (or the conjunction of active enclosing `if`s) is already discarded in this scope, the entire `if` block is discarded
+        if dm and i + 1 < n:
+            ind, cond = dm.group(1), dm.group(2)
+            if m_lines[i + 1].rstrip() == ind + '{':
+                cs = _bool_conjuncts(cond, defs, immut)
+                active = stack[-1][3] | (cs or frozenset())
+                killed = stack[-1][0] or (cond in stack[-1][1]) or any(kc <= active for kc in stack[-1][2])
+                stack.append([killed, set(stack[-1][1]), set(stack[-1][2]), active, ind + '    ', i + 2])
+                prev_nonempty = '{'
+                i += 2
+                continue
+        # Switch case/default label can be entered without passing earlier cases: reset current block's kill state to its parent
+        if _DISCARD_CASE.match(mlr) and len(stack) >= 2:
+            parent = stack[-2]
+            stack[-1][0], stack[-1][1], stack[-1][2], stack[-1][3], stack[-1][4], stack[-1][5] = (
+                parent[0], set(parent[1]), set(parent[2]), parent[3], None, i + 1
+            )
+            prev_nonempty = ms
+            i += 1
+            continue
+        # Unconditional `discard_fragment();` directly in the current block (not under an unbraced if/else/loop)
+        if ms == 'discard_fragment();' and prev_nonempty[-1] in ';{}:':
+            cur_ind = ml[:len(ml) - len(ml.lstrip(' \t'))]
+            if stack[-1][4] is None or cur_ind == stack[-1][4]:
+                stack[-1][0] = True
+                stack[-1][5] = i + 1
+                prev_nonempty = ms
+                i += 1
+                continue
+        # `return out;` in a discarded block: drop immediately preceding pure `out.<member> = ...;` and `dm_blend0(out, dm_blend);` lines
+        if ms == 'return out;' and stack[-1][0] and prev_nonempty[-1] in ';{}:':
+            cur_ind = ml[:len(ml) - len(ml.lstrip(' \t'))]
+            if stack[-1][4] is None or cur_ind == stack[-1][4]:
+                j, stripped = i - 1, []
+                while j >= stack[-1][5]:
+                    jm = m_lines[j]
+                    js = jm.strip()
+                    if not js: break
+                    j_ind = jm[:len(jm) - len(jm.lstrip(' \t'))]
+                    if j_ind != cur_ind or '/*' in raw_lines[j] or '*/' in raw_lines[j] or not _is_dead_output_stmt(js): break
+                    if _prev_nonempty_line(m_lines, j)[-1] not in ';{}:': break   # never strip the single-statement body of an unbraced if/else/loop
+                    stripped.append(j)
+                    j -= 1
+                if stripped:
+                    drop.update(stripped)
+                    k += 1
+            stack[-1][5] = i + 1
+            prev_nonempty = ms
+            i += 1
+            continue
+        # Track all other braces on the line; fail closed on unbalanced braces
+        if '{' in ml or '}' in ml:
+            for ch in ml:
+                if ch == '{':
+                    blk_ind = (ml[:len(ml) - len(ml.lstrip(' \t'))] + '    ') if ms == '{' else None
+                    stack.append([stack[-1][0], set(stack[-1][1]), set(stack[-1][2]), stack[-1][3], blk_ind, i + 1])
+                elif ch == '}':
+                    if len(stack) == 1: return body, 0
+                    stack.pop()
+                    stack[-1][5] = i + 1
+        elif ms and stack[-1][4] is None:
+            stack[-1][4] = ml[:len(ml) - len(ml.lstrip(' \t'))]
+        if ms: prev_nonempty = ms
+        i += 1
+    if len(stack) != 1 or not k: return body, 0
+    return ''.join(ln for idx, ln in enumerate(raw_lines) if idx not in drop), k
+
+
+def discard_outputs(msl):
+    """→ (msl whose returns on already-discarded paths drop dead output writes and blend guards, the number of returns cleaned).
+    Tracks lexical block dominance across main0: `if (c) { discard_fragment(); }` (immutable bool `c`) marks `c` (and its pure SSA
+    conjuncts) discarded for the rest of its block (and nested blocks, reset at switch `case:`/`default:`), and an unconditional
+    `discard_fragment();` marks the rest of its block discarded. Contiguous pure `out.<member> = ...;` writes and `dm_blend0(out, dm_blend);`
+    calls directly before `return out;` in any discarded block are dropped in place without moving control flow. Unchanged (0) when main0
+    has no `discard_fragment();`, does not return `main0_out`, has its body shared already, uses `goto`, or has unbalanced braces."""
+    if 'discard_fragment();' not in msl or dmsh_side.body(msl): return msl, 0
+    try: e = dmsh_side.entry(msl, 'main0')
+    except ValueError: return msl, 0
+    if not e or e['ret'] != 'main0_out': return msl, 0
+    body, k = _discard_outputs(msl[e['head']:e['end']], msl)
+    return (msl[:e['head']] + body + msl[e['end']:], k) if k else (msl, 0)
+
+
+def _match_discarded_return_block(m_lines, raw_lines, start, immut, defs, killed_conj_sets):
+    """Match a top-level (indent 4) pure discarded early-return block starting at `start`:
+    one or more nested `if (c)\\n{\\n...}` whose body has only dead output writes / `dm_blend0` followed by `return out;`,
+    and whose accumulated conjuncts are a superset of an already-recorded discard condition.
+    Returns exclusive end line index, or None."""
+    n = len(m_lines)
+    i = start
+    ind = '    '
+    conjs = frozenset()
+    depth = 0
+    while i + 1 < n:
+        dm = _DISCARD_COND.match(m_lines[i].rstrip())
+        if not dm or dm.group(1) != ind or m_lines[i + 1].rstrip() != ind + '{': break
+        cs = _bool_conjuncts(dm.group(2), defs, immut)
+        if cs is None: return None
+        conjs = conjs | cs
+        depth += 1
+        ind += '    '
+        i += 2
+    if not depth or not any(kc <= conjs for kc in killed_conj_sets): return None
+    # Inner body: optional dead output writes / dm_blend0, then `return out;`
+    while i < n:
+        ms = m_lines[i].strip()
+        if not ms: return None
+        if ms == 'return out;':
+            if m_lines[i].rstrip() != ind + 'return out;': return None
+            i += 1
+            break
+        if m_lines[i][:len(m_lines[i]) - len(m_lines[i].lstrip(' \t'))] != ind: return None
+        if '/*' in raw_lines[i] or '*/' in raw_lines[i] or not _is_dead_output_stmt(ms): return None
+        i += 1
+    else:
+        return None
+    # Matching closing braces from inner depth back out to indent 4
+    for d in range(depth, 0, -1):
+        close_ind = '    ' * d
+        if i >= n or m_lines[i].rstrip() != close_ind + '}': return None
+        i += 1
+    # Must not be followed by an `else` clause at the same level
+    j = i
+    while j < n and not m_lines[j].strip(): j += 1
+    if j < n and re.match(r'^    else\b', m_lines[j]): return None
+    return i
+
+
+def _discard_unify(body, full_msl):
+    """Unify multiple top-level conditional `discard_fragment();` + discarded early returns in main0 into a single
+    non-short-circuit `bool dm_disc` accumulation and one structured exit branch. Returns (rewritten_body, unified_discards)."""
+    masked = _DISCARD_COMMENT.sub(lambda m: re.sub(r'[^\n]', ' ', m.group(0)), body)
+    if re.search(r'\bgoto\b|\bdm_disc\b', masked): return body, 0
+    raw_lines = body.splitlines(True)
+    m_lines = masked.splitlines()
+    n = len(m_lines)
+    out_decl = next((idx for idx, l in enumerate(m_lines) if l.rstrip() == '    main0_out out = {};'), None)
+    if out_decl is None: return body, 0
+    immut = _immutable_bools(masked, full_msl)
+    defs = _ssa_pure_defs(masked, full_msl)
+    # Scan main0 body tracking brace depth; every `discard_fragment();` must be a top-level (depth 1) 4-line `if (c) { discard_fragment(); }`
+    discards = []       # list of (start, end, cond)
+    disc_returns = []   # list of (start, end)
+    killed_conjs = set()
+    depth = 0
+    i = 0
+    while i < n:
+        ml = m_lines[i]
+        mlr = ml.rstrip()
+        ms = mlr.strip()
+        if depth == 1:
+            dm = _DISCARD_COND.match(mlr)
+            if dm and dm.group(1) == '    ' and i + 3 < n and (
+                m_lines[i + 1].rstrip() == '    {' and
+                m_lines[i + 2].rstrip() == '        discard_fragment();' and
+                m_lines[i + 3].rstrip() == '    }'
+            ):
+                # Must not be followed by `else`
+                j = i + 4
+                while j < n and not m_lines[j].strip(): j += 1
+                if j < n and re.match(r'^    else\b', m_lines[j]): return body, 0
+                cond = dm.group(2)
+                cs = _bool_conjuncts(cond, defs, immut)
+                if cs is None: return body, 0
+                discards.append((i, i + 4, cond))
+                killed_conjs.add(cs)
+                i += 4
+                continue
+            if killed_conjs:
+                end = _match_discarded_return_block(m_lines, raw_lines, i, immut, defs, killed_conjs)
+                if end is not None:
+                    disc_returns.append((i, end))
+                    i = end
+                    continue
+        if 'discard_fragment' in ms: return body, 0   # nested or non-standard discard: fail closed
+        for ch in ml:
+            if ch == '{': depth += 1
+            elif ch == '}':
+                depth -= 1
+                if depth < 0: return body, 0
+        i += 1
+    if depth != 0 or len(discards) < 2 or not disc_returns: return body, 0
+    first_disc = discards[0][0]
+    last_disc_end = discards[-1][1]
+    ret_lines = {idx for a, b in disc_returns for idx in range(a, b)}
+    if disc_returns[-1][0] >= last_disc_end:
+        # Case 1: last discard has a matching discarded early-return block; replace it with the single structured exit
+        exit_kind = 'early'
+        check_end = disc_returns[-1][1]
+        final_ret = None
+    else:
+        # Case 2: last discard has no early return of its own; place single discard before the final top-level `return out;`
+        exit_kind = 'end'
+        j = n - 1
+        while j >= 0 and m_lines[j].rstrip() != '}': j -= 1
+        j -= 1
+        while j >= 0 and not m_lines[j].strip(): j -= 1
+        if j < last_disc_end or m_lines[j].rstrip() != '    return out;': return body, 0
+        final_ret = j
+        check_end = final_ret
+    # Soundness check across the collapsed region: no loops, no memory writes/atomics/raw pointers/barriers,
+    # no live `return`s, and no `out.` accesses before `last_disc_end` (or anywhere in Case 1) outside matched discarded returns
+    for idx in range(first_disc, check_end):
+        if idx in ret_lines: continue
+        line = m_lines[idx]
+        if _UNIFY_UNSAFE.search(line): return body, 0
+        if re.search(r'\breturn\b', line): return body, 0
+        if (exit_kind == 'early' or idx < last_disc_end) and re.search(r'\bout\.', line): return body, 0
+    # Build rewritten body
+    disc_by_start = {a: (b, cond) for a, b, cond in discards}
+    ret_by_start = {a: b for a, b in disc_returns}
+    last_ret_start = disc_returns[-1][0] if exit_kind == 'early' else -1
+    insert_end_at = None
+    if exit_kind == 'end':
+        insert_end_at = final_ret
+        if final_ret > 0 and m_lines[final_ret - 1].rstrip() == '    dm_blend0(out, dm_blend);':
+            insert_end_at = final_ret - 1
+    out_parts = []
+    i = 0
+    while i < n:
+        if i == out_decl:
+            out_parts.append(raw_lines[i])
+            out_parts.append('    bool dm_disc = false;\n')
+            i += 1
+        elif i in disc_by_start:
+            end, cond = disc_by_start[i]
+            out_parts.append(f'    dm_disc |= ({cond});\n')
+            i = end
+        elif i in ret_by_start:
+            end = ret_by_start[i]
+            if i == last_ret_start:
+                out_parts.append('    if (dm_disc)\n    {\n        discard_fragment();\n        return out;\n    }\n')
+            i = end
+        else:
+            if i == insert_end_at:
+                out_parts.append('    if (dm_disc)\n    {\n        discard_fragment();\n    }\n')
+            out_parts.append(raw_lines[i])
+            i += 1
+    return ''.join(out_parts), len(discards)
+
+
+# Workaround for Apple's Metal 4 GPU compiler defect (MTL4Compiler / AGXMetalG16* on Apple M4 Pro/Max, macOS 27.2–27.2.1, Metal 32023.922, GitHub issue #1723):
+# when optimizing (-O1/-O2, without optnone) a fragment shader with multiple conditional `discard_fragment();` / early-return branches (or a short-circuit `||`
+# multi-predecessor CFG diamond into `discard_fragment(); return out;`), MTL4Compiler miscompiles the execution mask on divergent 2x2 quads, leaking black
+# `out = 0` pixels into the G-buffer and wedging the M4 shader cores (`firmware-detected lockup` / `CDM Kill timeout`), while Metal 3 (MTLDevice) and -O0
+# produce exact results. Accumulating all top-level discard predicates with non-short-circuit bitwise `|=` into `bool dm_disc` and emitting a single
+# structured `if (dm_disc)` exit preserves quad derivatives for intervening implicit-LOD samples and compiles cleanly on both Metal 3 and Metal 4.
+def discard_unify(msl):
+    """→ (msl with multiple top-level conditional discards unified into one non-short-circuit branch, number of unified discards).
+    Unchanged (0) when main0 has fewer than 2 `discard_fragment();` calls, has no discarded early returns, does not return `main0_out`,
+    has its body shared already, contains non-top-level discards, loops, writes/atomics or live returns across the collapsed span."""
+    if msl.count('discard_fragment();') < 2 or dmsh_side.body(msl): return msl, 0
+    try: e = dmsh_side.entry(msl, 'main0')
+    except ValueError: return msl, 0
+    if not e or e['ret'] != 'main0_out': return msl, 0
+    body, k = _discard_unify(msl[e['head']:e['end']], msl)
+    return (msl[:e['head']] + body + msl[e['end']:], k) if k else (msl, 0)
 
 
 def blend_zero(msl):

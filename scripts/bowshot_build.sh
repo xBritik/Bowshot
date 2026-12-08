@@ -49,6 +49,17 @@ if git -C "$GAME_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
   exit 2
 fi
 case "$GAME_DIR/" in "$SOURCE_ROOT/"*) echo 'ERROR: Keep game files outside the builder source.'; exit 2;; esac
+# NSP / XCI packages are encrypted: the engine opens them with the player's own prod.keys (a .nup and a dump folder need none). The builder window names the file in
+# BOWSHOT_KEYS; from a terminal, one in the game folder or in ~/.switch is found too. Checked here, before the long work: the engine cannot ask for it without a keyboard
+KEY_ARGS=()
+if [[ -n "$(find "$GAME_DIR" -maxdepth 1 -type f ! -name '._*' \( -iname '*.nsp' -o -iname '*.nsz' -o -iname '*.xci' -o -iname '*.xcz' \) -print -quit)" ]]; then
+  KEYS=""
+  for candidate in "${BOWSHOT_KEYS:-}" "$GAME_DIR/prod.keys" "$HOME/.switch/prod.keys"; do
+    if [[ -n "$candidate" && -f "$candidate" ]]; then KEYS="$candidate"; break; fi
+  done
+  [[ -n "$KEYS" ]] || { echo 'ERROR: NSP and XCI files need your prod.keys: choose it on the Game screen, or put it in the game folder.'; exit 2; }
+  KEY_ARGS=(-k "$KEYS")
+fi
 doctor
 WORKERS="$(build_workers)"
 if [[ -n "$WORKERS" ]]; then
@@ -103,7 +114,17 @@ tidy_obsolete() {
   return 0
 }
 # This build holds its engine copy, so a build of another Bowshot version running at the same time does not remove it
-echo $$ > "$ENGINE_DIR/.in-use"; trap 'rm -f "$ENGINE_DIR/.in-use"' EXIT
+# When it ends, whether it finished or not, the build goes into the game folder's history (Bowshot-build/history: its log and its report; docs/builds/README.md). A failure here changes nothing
+LOG_STARTED=0   # until this build writes build.log, the file there is the build before
+on_exit() {
+  local status=$?
+  rm -f "$ENGINE_DIR/.in-use"
+  if (( LOG_STARTED )); then
+    "$PYTHON" "$ENGINE_DIR/scripts/bowshot_report.py" archive "$BUILD_LOG" --dir "$PRIVATE_DIR/history" --id "$(tr -d '\r\n' < "$SOURCE_ROOT/VERSION")_$(date +%Y-%m-%d_%H%M%S)" --status "$status" >/dev/null 2>&1 \
+      || echo "[RED] Could not add this build to $PRIVATE_DIR/history"
+  fi
+}
+echo $$ > "$ENGINE_DIR/.in-use"; trap on_exit EXIT
 if [[ ! -x "$PYTHON" ]]; then uv venv --python 3.14 --managed-python "$SUPPORT_DIR/venv"; fi
 REQUIREMENTS_KEY="$(shasum -a 256 "$ENGINE_DIR/requirements-builder.txt" | cut -d ' ' -f 1)"
 if [[ ! -f "$SUPPORT_DIR/requirements.key" ]] || [[ "$(cat "$SUPPORT_DIR/requirements.key")" != "$REQUIREMENTS_KEY" ]]; then
@@ -122,7 +143,8 @@ BUILD_LOG="$PRIVATE_DIR/build.log"
 tidy_engines; tidy_metal   # before the long work: what earlier builds left and this one will not use
 printf 'Private outputs: %s\nEngine revision: %s\n' "$PRIVATE_DIR" "$REVISION"
 cd "$ENGINE_DIR"
-"$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" --platform mac --no-run-prebuild --work-dir "$WORK_DIR" --keep-extracted --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee "$BUILD_LOG"
+LOG_STARTED=1
+"$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} --platform mac --no-run-prebuild --work-dir "$WORK_DIR" --keep-extracted --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee "$BUILD_LOG"
 # The second part (the game app) is one step of its own in the builder window: the engine numbers its stages afresh
 if [[ "${BOWSHOT_PROGRESS:-}" == json ]]; then echo '{"ev": "bowshot_part", "name": "Game app"}'; fi
 ENV_FILE="$PRIVATE_DIR/runtime.env"
@@ -144,15 +166,25 @@ SETTINGS
   echo "DM_MEM_CAP_GB=$MEM_CAP" >> "$ENV_FILE"
   echo "Memory limit for the game: $MEM_CAP GB (this Mac has $RAM_GB GB)."
 fi
-"$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" --platform mac-app --work-dir "$WORK_DIR" --keep-extracted --env-file "$ENV_FILE" --fallback-icon "$ENGINE_DIR/launcher/mac/GameAppIcon.png" -o "$OUTPUT_APP" --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee -a "$BUILD_LOG"
+"$PYTHON" scripts/build_ipa_from_nsp.py "$GAME_DIR" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} --platform mac-app --work-dir "$WORK_DIR" --keep-extracted --env-file "$ENV_FILE" --fallback-icon "$ENGINE_DIR/launcher/mac/GameAppIcon.png" -o "$OUTPUT_APP" --progress "${BOWSHOT_PROGRESS:-lines}" 2>&1 | tee -a "$BUILD_LOG"
 # The game app goes into Applications too (a clone on the same volume: no extra space; scripts/bowshot_install.sh says why when it cannot). The one in Bowshot-build stays, so the next build reuses it
 INSTALL_OUT="$(bash "$SOURCE_ROOT/scripts/bowshot_install.sh" "$OUTPUT_APP" 2>&1)" || INSTALL_OUT="NOTE: The install in Applications failed, so the app stays in $PRIVATE_DIR."
 printf '%s\n' "$INSTALL_OUT" | tee -a "$BUILD_LOG"
+# The cheats that come with Bowshot, into the player's cheats folder (all off; scripts/bowshot_cheats.sh). A failure here never stops the build
+if grep -q 'game profile: 0400486024DEC000' "$BUILD_LOG"; then bash "$SOURCE_ROOT/scripts/bowshot_cheats.sh" 0400486024DEC000 2>&1 | tee -a "$BUILD_LOG" || echo 'NOTE: The cheats could not be added.'; fi
 FINAL_APP="$(printf '%s\n' "$INSTALL_OUT" | sed -n 's/^INSTALLED: //p' | tail -1)"
 # What this build did and how long each step took, kept beside it (scripts/bowshot_report.py; docs/builds/README.md compares builds). A failure here never stops the build
 REPORT_NOTE=""; if "$PYTHON" "$ENGINE_DIR/scripts/bowshot_report.py" report "$BUILD_LOG" --out "$PRIVATE_DIR/build-report.md" >/dev/null 2>&1; then REPORT_NOTE="Build report: $PRIVATE_DIR/build-report.md"; fi
 tidy_obsolete; tidy_metal   # the build succeeded: what it retired, and the Metal folders its pipeline steps left (no host of this build runs any more)
-if (( FREED_KB > 0 )); then echo "FREED: $(human_kb "$FREED_KB") of files this build did not use."; fi
+# BOWSHOT_FREE_CACHES=1 (off by default): also the caches that only make the next build faster, about 28 GB for Ocarina of Time (scripts/free_build_caches.py says which). The app does not read them,
+# and the next build compiles the shaders and the pipelines again (about 1 h 30 instead of 20 minutes)
+if [[ "${BOWSHOT_FREE_CACHES:-0}" == 1 ]]; then
+  if CACHE_OUT="$("$PYTHON" "$ENGINE_DIR/scripts/free_build_caches.py" "$WORK_DIR" 2>&1)" && [[ "$CACHE_OUT" == freed\ * ]]; then
+    read -r _ CACHE_BYTES CACHE_NAMES <<<"$CACHE_OUT"
+    if [[ "${CACHE_BYTES:-0}" =~ ^[0-9]+$ ]] && (( CACHE_BYTES > 0 )); then FREED_KB=$(( FREED_KB + CACHE_BYTES / 1024 )); echo "Freed $(human_kb $(( CACHE_BYTES / 1024 ))): build caches ($CACHE_NAMES); the next build makes them again."; fi
+  else echo "[RED] Could not free the build caches: $CACHE_OUT"; fi
+fi
+if (( FREED_KB > 0 )); then echo "FREED: $(human_kb "$FREED_KB") of build files."; fi
 [[ -z "$REPORT_NOTE" ]] || echo "$REPORT_NOTE"
 printf 'version=%s\nrevision=%s\n' "$(tr -d '\r\n' < "$SOURCE_ROOT/VERSION")" "$REVISION" > "$PRIVATE_DIR/last-build.txt"   # read by --forecast: what this build was made with
 printf '\nREADY: %s\nThis app contains your game. Keep it private; do not upload it.\n' "${FINAL_APP:-$OUTPUT_APP}"

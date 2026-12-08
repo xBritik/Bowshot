@@ -9,19 +9,72 @@
 import os, re, sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bowshot_report as report
+
 ROOT = Path(__file__).resolve().parents[1]
 LIB = re.compile(r'b-([0-9a-f]{12})(\.img)?')   # a finished shader library: the folder b-<chain> or the one file b-<chain>.img (not .part, not .key)
 
 
-# Times are what builds take on an Apple M3 Pro with 18 GB: about 1 h 30 cold (shaders and pipelines made) and about 20 minutes warm (both reused), as the owner timed them with 0.2.0. The split between steps is approximate
-# (the earlier recorded builds in docs/builds/steps.tsv predate the prewarm of the pipelines' lists and the engine of 0.2.0): an estimate that another Mac scales.
-# They are told once, on the "total" line the builder shows beside the clock, not on each row
-EXTRACT_S = 60            # the check of the extracted game files
-SHADERS_KEPT_S = 6 * 60   # shaders kept: nothing to compile, or the split and the cache when a Bowshot tool changed
-SHADERS_S = 40 * 60       # shader split and the Metal libraries
-PIPELINES_S = 46 * 60     # pipeline archive and prewarm when their inputs changed (cold total 1 h 30)
-PIPELINES_KEPT_S = 16 * 60  # the prewarm alone when nothing changed (warm total 20 min; beta-11's took about 15 min)
-APP_S = 3 * 60            # the Mac app, 1 to 2.5 min
+# How long each step takes on an Apple M3 Pro with 18 GB, as (part, the engine's step name, seconds). This Mac's own history replaces these (estimate()). Part 2 is the game app's pass.
+# cold (shaders and pipelines made): the 0.2.2-beta-1 build of 7 Dec 2026, 1 h 15 with the game files already extracted; a first build also extracts them and rewrites the code, which it
+# did not time (60 s and 55 s here, as in the builds of 0.1.2). warm (both kept): the 0.2.1 build of 5 Dec 2026, 17 minutes. The pipeline archive's step includes its prewarm.
+def _typical(first, second):
+    names1 = ('unpack v131072', 'rewrite', 'shader split', 'Mac shaders', 'Mac host')
+    names2 = ('unpack v131072', 'rewrite', 'shader split', 'Mac shaders', 'Mac host', 'Pipeline archive', 'Mac app')
+    return [(1, n, s) for n, s in zip(names1, first)] + [(2, n, s) for n, s in zip(names2, second)]
+
+
+TYPICAL = {'cold': _typical((60, 55, 44, 1317, 19), (0, 0, 1, 1, 0, 2921, 196)),
+           'warm': _typical((0, 0, 1, 1, 19), (0, 0, 1, 1, 0, 913, 61))}
+CACHED = re.compile(r'([\d,]+) of ([\d,]+) shaders ready(?: \(([\d,]+) from the cache\))?')
+
+
+def case_of(steps):   # 'cold': this build compiled the shaders; 'warm': it kept them or took them from the cache; None: it never got that far
+    for s in steps:
+        if s['step'] != 'Mac shaders': continue
+        if s['state'] == 'reused': return 'warm'
+        m = CACHED.search(s.get('summary', ''))
+        cached, total = (int((m[3] or '0').replace(',', '')), int(m[2].replace(',', ''))) if m else (0, 1)
+        return 'warm' if cached * 2 >= total else 'cold'
+    return None
+
+
+def history(private, chip):   # this Mac's finished builds of this game folder, oldest first: (case, wall seconds, [(part, step, seconds)])
+    folder = private / 'history'
+    steps = {}
+    for s in report.read_tsv(folder / 'steps.tsv', report.STEPS): steps.setdefault(s['id'], []).append(s)
+    out = []
+    for b in report.read_tsv(folder / 'builds.tsv', report.BUILDS):
+        mine = steps.get(b.get('id'), [])
+        if b.get('note', '').startswith(report.STOPPED) or b.get('failed') != '0' or b.get('chip') != chip: continue
+        case = case_of(mine)
+        if case is None or not any(s['step'] == 'Mac app' for s in mine): continue
+        try: out.append((case, float(b['wall_s']), [(int(s['part']), s['step'], float(s['seconds'])) for s in mine]))
+        except (KeyError, ValueError): continue
+    return out
+
+
+def estimate(case, past):   # (total seconds, [(part, step, seconds)], where it comes from: 'same', 'scaled' or 'typical')
+    same = [h for h in past if h[0] == case]
+    if same: return same[-1][1], same[-1][2], 'same'
+    plan, source = TYPICAL[case], 'typical'
+    cold = [h for h in past if h[0] == 'cold']
+    if case == 'warm' and cold:   # a cold build measures this Mac's speed; a warm one depends too much on what changed to tell anything about a cold one
+        factor = min(max(cold[-1][1] / sum(s for _, _, s in TYPICAL['cold']), 0.7), 3.0)
+        plan, source = [(p, n, s * factor) for p, n, s in plan], 'scaled'
+    return sum(s for _, _, s in plan), plan, source
+
+
+FROM = {'same': ', as your last build of this kind on this Mac', 'scaled': ', estimated from your last full build on this Mac', 'typical': ''}
+
+
+def tell(case, past, warm_may_redo=False):   # the "total" line (shown beside the clock) and the "plan" lines (the time left while the build runs)
+    total, plan, source = estimate(case, past)
+    text = f'This build takes {about(total)}{FROM[source]}.'
+    if warm_may_redo: text = text[:-1] + f', or up to {about(estimate("cold", past)[0])} if the shaders or pipelines are made again.'
+    line('total', 'time', 'Time', text)
+    for part, name, secs in plan: line('plan', str(part), name, str(round(secs)))
 
 
 def about(seconds):
@@ -67,8 +120,10 @@ def main(argv):
     private = game / 'Bowshot-build'
     if not private.exists() and (game / 'Bowshot-local').is_dir(): private = game / 'Bowshot-local'   # before 0.1.3 its name; the build renames it
     work = private / 'build'
+    past = history(private, report.sh('sysctl', '-n', 'machdep.cpu.brand_string') or report.sh('uname', '-m'))
     if not work.is_dir():
-        line('first', 'new', 'First build', 'Nothing was built here yet, so every step is made: 1.5 hours or more.')
+        line('first', 'new', 'First build', 'Nothing was built here yet, so every step is made: about 1 h 15 on an M3 Pro, longer on a slower Mac.')
+        tell('cold', past)
         return 0
     version, rev = read(ROOT / 'VERSION').strip(), read(ROOT / 'UPSTREAM-REVISION').strip()
     last = recorded(private)
@@ -90,11 +145,7 @@ def main(argv):
     else: line('pipelines', 'check', 'Pipeline archive and prewarm', 'Decided while the build runs: seconds when their inputs are unchanged, minutes to hours when they changed.')
     if (private / 'Ocarina of Time.app').is_dir(): line('app', 'redo', 'Game app', 'Made again from the steps above; the parts that did not change are cloned, not copied.')
     else: line('app', 'new', 'Game app', 'Packed at the end.')
-    if chain is not None:
-        redo = chain not in have
-        low = EXTRACT_S + (SHADERS_S if redo else 0) + (PIPELINES_S if redo else PIPELINES_KEPT_S) + APP_S
-        if redo: line('total', 'time', 'Time', f'This build takes {about(low)}.')
-        else: line('total', 'time', 'Time', f'This build takes {about(low)}, or up to {about(EXTRACT_S + SHADERS_S + PIPELINES_S + APP_S)} if the shaders or pipelines are made again.')
+    if chain is not None: tell('cold' if chain not in have else 'warm', past, warm_may_redo=chain in have)
     return 0
 
 

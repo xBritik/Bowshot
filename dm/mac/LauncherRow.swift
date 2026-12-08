@@ -31,7 +31,7 @@ struct SettingRow: View {
                     .help("Restore default")
                     .accessibilityLabel("Restore default").accessibilityHint(resetHelp)
             }
-            if !inlineNote.isEmpty { Text(inlineNote).font(.footnote).foregroundStyle(.secondary) }
+            if !inlineNote.isEmpty { Text(inlineNote).font(.subheadline).foregroundStyle(.secondary) }   // 11 pt: the note names a cost the player must read
         }
     }
 
@@ -46,23 +46,22 @@ struct SettingRow: View {
                         let on = selection.wrappedValue == option[0]
                         Button { selection.wrappedValue = option[0] } label: {
                             Text(option[1]).fontWeight(on ? .semibold : .regular).frame(maxWidth: .infinity, minHeight: 26)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color.accentColor : Color.clear))
-                                .foregroundStyle(on ? Color.white : Color.primary)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(on ? Color.accentColor : Color.clear).shadow(color: on ? BS.thumbShadow : .clear, radius: 1, y: 0.5))
+                                .foregroundStyle(on ? launcherOnAccent : Color.primary)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
-                .padding(2).background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.2)))
+                .padding(2).background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.track))
                 .accessibilityElement(children: .contain).accessibilityLabel(s.label)
             case "choice":
-                Picker(selection: m.binding(s)) {
-                    ForEach(offeredOptions(s, current: m.values[s.env]), id: \.[0]) { Text($0[1]).tag($0[0]) }
+                LabeledContent {   // Bowshot: the design system's pop-up (BowshotStyle.swift)
+                    BSPopup(title: s.label, options: offeredOptions(s, current: m.values[s.env]).map { (tag: $0[0], text: $0[1]) }, selection: m.binding(s))
                 } label: {
                     settingLabel
                 }
-                .pickerStyle(.menu)
             case "range":
                 switch m.rangeDisplay(s) {
                 case .slider(let value, let bounds, let step, let label):
@@ -73,10 +72,9 @@ struct SettingRow: View {
                             Spacer()
                             Text(shown).monospacedDigit().foregroundStyle(.secondary)
                         }
-                        Slider(value: Binding(get: { s.validRangeValue(m.values[s.env] ?? s.def) ?? value },
-                                              set: { m.values[s.env] = String(format: "%.4f", $0) }),
-                               in: bounds, step: step)
-                            .labelsHidden()
+                        BSSlider(value: Binding(get: { s.validRangeValue(m.values[s.env] ?? s.def) ?? value },
+                                                set: { m.values[s.env] = String(format: "%.4f", $0) }),
+                                 bounds: bounds, step: step)
                             .accessibilityLabel(s.label)
                             .accessibilityValue(shown)
                     }
@@ -92,7 +90,6 @@ struct SettingRow: View {
                 Toggle(isOn: Binding(get: { m.isEnabled(s) && (m.values[s.env] ?? s.def) == s.onValue }, set: { m.values[s.env] = $0 ? s.onValue : s.offValue })) {
                     settingLabel
                 }
-                .controlSize(.mini)   // a mini switch keeps every row of the grouped form the same height
             }
         }
         .help(inlineNote.isEmpty ? note : "")
@@ -105,7 +102,7 @@ struct SettingRow: View {
 
 // MARK: - Groups
 
-/// Bowshot: the colours of the window's groups. The settings people reach for have a colour each; everything under Advanced settings shares one (indigo), on the icon tile of its groups,
+/// Bowshot: the colours of the window's groups and sidebar pages. The settings people reach for have a colour each; everything under the sidebar's Advanced heading shares one (indigo), on the icon tile of its groups,
 /// so the point where the page turns technical shows without tinting its rows
 enum GroupStyle {
     static let advanced = Color.indigo
@@ -114,10 +111,13 @@ enum GroupStyle {
     static func symbol(_ title: String) -> (name: String, color: Color) {
         switch title {
         case "Quality": return ("sparkles", .accentColor)
-        case "Game": return ("display", .green)
+        case "Picture": return ("display", .green)
+        case "Game": return ("switch.2", .green)
+        case "Microphone": return ("mic.fill", .pink)
+        case "Saves": return ("icloud.fill", .cyan)
         case "Controls": return ("gamecontroller.fill", .orange)
         case "Cloud saves": return ("icloud.fill", .cyan)
-        case "While you play": return ("keyboard.fill", .gray)
+        case "Debug shortcuts": return ("keyboard.fill", .gray)
         case "Keyboard": return ("keyboard", advanced)
         case "Quality details": return ("slider.horizontal.3", advanced)
         case "Performance": return ("gauge.with.dots.needle.67percent", advanced)

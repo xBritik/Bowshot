@@ -42,12 +42,12 @@ Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple'
 
 ## Features
 
-- **Easy install.** Four screens (Your Mac, Game, Build, Done) check your tools, build the game and open it. The first build takes about 1 h 30 on an M3 Pro; a rebuild takes about 20 minutes.
+- **Easy install.** Four screens (Your Mac, Game, Build, Done) check your tools, build the game and open it. The first build takes about 1 h 15 on an M3 Pro; a rebuild takes about 17 minutes.
 - **A picture that fits your Mac.** One **Quality** slider, from **Lightest** to **Best Picture**, sets the frame rate, memory mode, render scale, filtering and upscaling together. It has a stop for a Mac with 8 GB, and a Mac with less than 12 GB starts there.
 - **Sharper at lower cost.** MetalFX upscaling sharpens edges and text, dynamic resolution works at 100 % render scale, and ⌘= and ⌘- change the render scale while you play.
 - **Your controller.** Nintendo Switch, Xbox or PlayStation face buttons, with matching icons in the game.
 - **Amiibo.** Pick a figure in the Amiibo menu and scan as usual; the daily limit on drops is lifted.
-- **Cheats and mods.** A ready set of Ocarina of Time cheats (rupees, bombs, arrows, no damage) in the Cheats menu, and a mod manager that imports a `romfs` folder or `.zip`.
+- **Cheats and mods.** A ready set of Ocarina of Time cheats (rupees, bombs, arrows, no damage) in the Cheats menu, off until you turn them on, and a mod manager that imports a `romfs` folder or `.zip`.
 - **Stays current.** The builder checks for a new release once a day and installs it for you; nothing about you is sent.
 - **Light on disk.** The builder is about 60 MB, and each build frees what it no longer needs.
 
@@ -56,7 +56,7 @@ Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple'
 - A Mac with an **Apple chip** (M1 or newer) running **macOS 26.6 or later**.
 - **16 GB of memory or more** to play well. The game uses 13 to 16 GB while it runs. A Mac with 8 GB can build the game and plays it only with the settings under [Which settings to choose](#which-settings-to-choose), which were not tested on an 8 GB Mac.
 - About **60 GB of free disk space**, a plugged-in Mac and an internet connection. Allow a few hours for the first build.
-- **Your own copy of Ocarina of Time (Switch 2), update v131072**: one `.nup` file, or the `.nsp` files (game and update). Bowshot does not provide it.
+- **Your own copy of Ocarina of Time (Switch 2), update v131072**: one `.nup` file, or the `.nsp` files (game and update) with your own `prod.keys`. Bowshot provides neither.
 
 ## Install
 
@@ -93,7 +93,7 @@ For smooth play, use a window, keep it visible, close other apps and stay plugge
 | The best picture (16 GB or more, nothing else open) | Frame rate 60, Render scale Native, Upscaling MetalFX, Texture filtering 16x |
 | The best balance | Render scale 720p, Upscaling MetalFX, Texture filtering 16x |
 | The smoothest, lightest on memory | The balance above, plus Texture Memory Saver |
-| A Mac with 8 GB | Low-memory mode (Advanced settings), Render scale Potato, Texture Memory Saver, Texture filtering 16x, Upscaling MetalFX |
+| A Mac with 8 GB | Low-memory mode (Performance), Render scale Potato, Texture Memory Saver, Texture filtering 16x, Upscaling MetalFX |
 
 Leave Frame buffering, Encode thread and Game's upscaler off, and keep Metal 4 pipelines on. Whether the game plays well on 8 GB is not known; 16 GB is the lowest expected to. Every measurement is in [the reports](docs/perf-reports/) and in [Settings](docs/settings.md).
 
@@ -113,6 +113,8 @@ Still stuck? [Open an issue](https://github.com/xBritik/Bowshot/issues) with you
 **Never share, upload or publish** `Ocarina of Time.app`, the `Bowshot-build` folder, your game file or your saves, in an issue or anywhere else. They hold game material. Bowshot itself holds none.
 
 To free disk space, delete `Bowshot-build/build`; the next build then starts from zero.
+
+The builder keeps the build caches so that rebuilds are fast. Its last screen shows what they take (about 29 GB for Ocarina of Time; the game does not read them) and **Delete Caches…** removes them. From a terminal, the same is `BOWSHOT_FREE_CACHES=1 bash scripts/bowshot_build.sh --build <game folder>`. Deleting removes `build/shader/cache`, `build/pso/mac-work` and `build/run/pso_archive` once the app is built, and the next build compiles the shaders and the pipelines again (about 1 h 30 instead of 20 minutes).
 
 ---
 

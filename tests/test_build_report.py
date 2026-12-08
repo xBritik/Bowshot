@@ -1,4 +1,4 @@
-import sys, tempfile, unittest
+import hashlib, os, shutil, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +58,53 @@ class Report(unittest.TestCase):
         (d / 'dm/gfx/nvn/dmsh_chain.h').write_text('#define DMSH_CHAIN "e52917b72fcf"\n')
         self.assertEqual(report.versions(d), {'version': '0.1.1', 'revision': 'bowshot-0.1.0-nxnative-8c94bd1e', 'chain': 'e52917b72fcf'})
         self.assertNotEqual(report.versions(d), report.versions())
+
+    def test_archive_keeps_every_build_and_compare_skips_the_stopped_ones(self):
+        out = Path(tempfile.mkdtemp()); self.addCleanup(lambda: __import__('shutil').rmtree(out, ignore_errors=True))
+        report.archive(self.log(LINES), out, 'A', 0, ROOT)
+        report.archive(self.log('ERROR: no game files\n'), out, 'B', 2, ROOT)   # stopped before any step
+        report.archive(self.log(LINES), out, 'C', 0, ROOT)
+        for name in 'ABC':
+            self.assertTrue((out / 'logs' / f'{name}.log').is_file()); self.assertTrue((out / 'reports' / f'{name}.md').is_file())
+        rows = report.read_tsv(out / 'builds.tsv', report.BUILDS)
+        self.assertEqual([r['id'] for r in rows], ['A', 'B', 'C'])
+        self.assertEqual(rows[1]['note'], 'stopped (exit 2): ERROR: no game files')
+        self.assertTrue(report.compare('', '', out).startswith('# A  →  C'))
+        self.assertEqual(report.reason(self.log('[RED] early\n[10:00:00] [RED] no space\ndone\n')), '[RED] no space')
+        self.assertEqual(report.reason(self.log('{"ev":"say","msg":"[RED] interrupted"}\n')), '[RED] interrupted')
+
+
+@unittest.skipUnless(subprocess.run(['bash', str(ROOT / 'scripts/bowshot_build.sh'), '--doctor'], capture_output=True).returncode == 0, 'the build tools are not installed')
+class BuildScriptArchives(unittest.TestCase):
+    """bowshot_build.sh itself, on a stand-in engine and installer: no game, no real build, nothing outside a temporary folder."""
+
+    def run_build(self, root, engine_exit):
+        env = dict(os.environ, BOWSHOT_SUPPORT_DIR=str(root / 'support'), STUB_EXIT=str(engine_exit))
+        env.pop('BOWSHOT_PROGRESS', None)
+        return subprocess.run(['bash', str(root / 'src/scripts/bowshot_build.sh'), '--build', str(root / 'game')], env=env, capture_output=True, text=True)
+
+    def test_a_finished_and_a_stopped_build_are_both_kept(self):
+        root = Path(tempfile.mkdtemp()).resolve(); self.addCleanup(shutil.rmtree, root, True)
+        src, support = root / 'src', root / 'support'
+        for d in (src / 'scripts', src / 'tools', support / 'venv/bin', root / 'game'): d.mkdir(parents=True)
+        for f in ('bowshot_build.sh', 'bowshot_report.py'): shutil.copy(ROOT / 'scripts' / f, src / 'scripts' / f)
+        (src / 'scripts/build_ipa_from_nsp.py').write_text("import os, sys\nprint('[10:00:00] ✓ [1/1] step (0:01)')\nsys.exit(int(os.environ['STUB_EXIT']))\n", encoding='utf-8')
+        (src / 'scripts/bowshot_install.sh').write_text('echo "NOTE: stand-in"\n')
+        (src / 'tools/copy_engine.py').write_text('import shutil, sys\nshutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True)\n')
+        (src / 'requirements-builder.txt').write_text('')
+        (src / 'VERSION').write_text('9.9.9\n'); (src / 'UPSTREAM-REVISION').write_text('test\n')
+        (support / 'venv/bin/python3').symlink_to(sys.executable)
+        (support / 'requirements.key').write_text(hashlib.sha256(b'').hexdigest() + '\n')
+        history = root / 'game/Bowshot-build/history'
+        ok = self.run_build(root, 0)
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        time.sleep(1.1)   # the id is the time to the second
+        bad = self.run_build(root, 3)
+        self.assertEqual(bad.returncode, 3, bad.stdout + bad.stderr)
+        rows = report.read_tsv(history / 'builds.tsv', report.BUILDS)
+        self.assertEqual([r['note'] for r in rows], ['', 'stopped (exit 3)'], ok.stdout + bad.stdout)
+        self.assertTrue(all(r['id'].startswith('9.9.9_') and r['version'] == '9.9.9' for r in rows))
+        self.assertEqual(len(list((history / 'logs').iterdir())), 2)
 
 
 if __name__ == '__main__':

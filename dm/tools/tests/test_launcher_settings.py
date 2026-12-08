@@ -42,14 +42,14 @@ class LauncherSettingsTests(unittest.TestCase):
 
     def test_upscaling_offers_standard_and_metalfx_with_standard_by_default(self):   # Ocarina's profile: MetalFX on the final image is off in every Quality stop (it puts grain on hair and fine edges)
         s = build(OOT, 'nvn')['DM_PRESENT_UPSCALE']
-        self.assertEqual((s['kind'], s['section'], s['default']), ('choice', 'Game', 'off'))
+        self.assertEqual((s['kind'], s['section'], s['default']), ('choice', 'Picture', 'off'))
         self.assertEqual(s['options'], [['off', 'Standard'], ['metalfx', 'MetalFX']])
 
     def test_hdr_is_opt_in_on_both_platforms(self):   # the host reads DM_HDR 1 and 2 (nvn_mtl.m hdr_mode, hle_vi.c); every graphics API presents through the same path
         for platform in ('ios', 'mac'):
             with self.subTest(platform=platform):
                 s = build(OOT, 'nvn', platform)['DM_HDR']   # no modules: no HDR query, so no Game's HDR
-                self.assertEqual((s['kind'], s['section'], s['default']), ('choice', 'Game', '0'))
+                self.assertEqual((s['kind'], s['section'], s['default']), ('choice', 'Picture', '0'))
                 self.assertEqual(s['options'], [['0', 'Off'], ['1', 'BT.2446']])
 
     def test_games_hdr_is_listed_only_when_main_or_an_nro_imports_the_hdr_query(self):
@@ -115,7 +115,7 @@ class LauncherSettingsTests(unittest.TestCase):
         self.assertEqual([e for e, s in oot.items() if s['section'] == 'Performance'], PERFORMANCE_NVN)
         self.assertEqual((oot['DM_PRESENT_SNAP']['default'], oot['DM_PSO_MTL4']['default']), ('0', '0'))   # the profile's present_snap and pso_mtl4 (the Mac's host turns pso_mtl4 on below)
         self.assertEqual((oot['DM_PSO_PREBUILD']['default'], oot['DM_NVN_ENC_THREAD']['default'], oot['DM_METAL_HUD']['default']), ('1', '1', '0'))   # the host's iOS defaults
-        self.assertEqual(list(dict.fromkeys(s['section'] for s in oot.values())), ['Game', 'Controls', 'Performance'])
+        self.assertEqual(list(dict.fromkeys(s['section'] for s in oot.values())), ['Picture', 'Game', 'Controls', 'Performance'])
         self.assertIn('DM_FPS_HOLD', oot)   # Ocarina has a frame step
         self.assertIn('first start', oot['DM_PSO_PREBUILD']['note'])   # it runs once in the prepare step, before the first frame
 
@@ -130,7 +130,7 @@ class LauncherSettingsTests(unittest.TestCase):
         self.assertEqual(build(OOT, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
         self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_ROTATION', 'DM_PICTURE_FIT'})   # Picture is the iPhone's and iPad's: the Mac window has Picture shape
         self.assertIn('DM_RUMBLE', mac); self.assertIn('DM_METAL_HUD', mac)
-        self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO', 'DM_SW2', 'DM_GUEST_FILE', 'DM_MOUSE_CAMERA', 'DM_MOUSE_SENS', 'DM_MOUSE_INVERT_Y'})   # Mac-only: Display mode, NVN texture filtering, Switch 2 controllers, Low-memory mode, Mouse camera, its sensitivity and its vertical inversion
+        self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO', 'DM_SW2', 'DM_GUEST_FILE', 'DM_MOUSE_CAMERA', 'DM_MOUSE_SENS', 'DM_MOUSE_INVERT_Y', 'DM_PAUSE_BG', 'DM_STICK_RANGE', 'DM_INVERT_AIM_X', 'DM_INVERT_AIM_Y'})   # Mac-only: Display mode, NVN texture filtering, Switch 2 controllers, Low-memory mode, Mouse camera, its sensitivity and its vertical inversion, Pause in background, Stick range, Invert aiming
         self.assertNotIn('DM_NVN_ANISO', build(OOT, 'vulkan', 'mac'))   # the filtering row is NVN's
         s = mac['DM_FULLSCREEN']
         self.assertEqual((s['kind'], s['default'], s['options'], s['level']), ('choice', '1', [['0', 'Window'], ['1', 'Fullscreen']], 'basic'))   # Fullscreen from the profile's @defaults
@@ -172,7 +172,7 @@ class LauncherSettingsTests(unittest.TestCase):
             listed = settings.build(OOT, tmp, Path(tmp) / 'control.nacp')
         rows = {s['env']: s for s in listed['settings']}
         self.assertEqual(listed['schema'], 1)
-        self.assertEqual([e for e, s in rows.items() if s.get('level') == 'basic'], ['DM_FPS_TARGET', 'DM_OPMODE', 'DM_LANG', 'DM_RUMBLE', 'DM_PAD_LAYOUT'])
+        self.assertEqual([e for e, s in rows.items() if s.get('level') == 'basic'], ['DM_FPS_TARGET', 'DM_LANG', 'DM_OPMODE', 'DM_RUMBLE', 'DM_PAD_LAYOUT'])
         self.assertEqual(rows['DM_RUMBLE_GAIN']['needs'], 'DM_RUMBLE=1')
         self.assertFalse({'level', 'needs'} & set(rows['DM_METAL_HUD']), 'a row without meta has no optional fields')
 

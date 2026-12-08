@@ -51,7 +51,7 @@ final class BuilderModel: ObservableObject {
     var setupProcess: Process?
 
     // MARK: Game folder
-    @Published var folder = "" { didSet { if folder != oldValue { forecast = []; forecastTime = nil; refreshForecast(); refreshDisk() } } }
+    @Published var folder = "" { didSet { if folder != oldValue { forecast = []; forecastTime = nil; forecastText = ""; refreshForecast(); refreshDisk() } } }
     @Published var forecastTime: String?                 // "This build takes about ...", from the forecast
 
     // MARK: Power and disk (read from the system; none of it asks the player for a permission)
@@ -107,11 +107,18 @@ final class BuilderModel: ObservableObject {
     @Published var finishedIn: TimeInterval = 0
     @Published var stages: [StageRow] = []               // every step the engine ran or reused, in order
     @Published var notices: [String] = []                // why a long step is made again (the engine's shaders_stale event)
-    @Published var freed = ""                            // "13.7 GB of files this build did not use", from bowshot_build.sh's FREED: line
+    @Published var freed = ""                            // "13.7 GB of build files", from bowshot_build.sh's FREED: line, from bowshot_build.sh's FREED: line
+    @Published var cacheBytes: Int64 = 0                 // what the build's caches take, for the Done screen's button (scripts/free_build_caches.py); 0: nothing to free
+    @Published var cachesFreed: Int64 = 0                // what that button freed
+    @Published var freeingCaches = false
     @Published var stopping = false                      // Stop Build was confirmed and the build's processes are being ended
     @Published var reportCopied = false                  // the failure report is on the clipboard (the button says so for a few seconds)
     let log = NSTextStorage()                            // shared by the log views of the setup and build screens
     var stageEta: Double?                                // the running step's own estimate, in seconds (the engine's eta)
+    @Published var totalLeft = ""                        // "about 52 min left", the whole build (BuildEstimate)
+    var forecastText = ""                                // the forecast as printed: its plan| lines start the estimate
+    var estimate = BuildEstimate()
+    var stageStart = Date()                              // the running stage's start (stepStart restarts at each of its sub-steps)
     var awake: NSObjectProtocol?                         // while a build runs, the Mac does not go to sleep on its own
 
     var process: Process?
@@ -286,6 +293,31 @@ final class BuilderModel: ObservableObject {
         return "A game dump (base folder)"
     }
 
+    // MARK: - Keys
+
+    // NSP / XCI packages are encrypted and need the player's own prod.keys; a .nup and a dump folder do not. The file is the one chosen (remembered), else one in the
+    // game folder or in ~/.switch, as bowshot_build.sh looks for it
+    @Published var chosenKeys = UserDefaults.standard.string(forKey: "prodKeys") ?? "" { didSet { UserDefaults.standard.set(chosenKeys, forKey: "prodKeys") } }
+
+    var needsKeys: Bool {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+        return names.contains { !$0.hasPrefix("._") && ["nsp", "nsz", "xci", "xcz"].contains(($0 as NSString).pathExtension.lowercased()) }
+    }
+
+    var keysFile: String? {
+        [chosenKeys, folder + "/prod.keys", NSHomeDirectory() + "/.switch/prod.keys"].first { !$0.isEmpty && FileManager.default.fileExists(atPath: $0) }
+    }
+
+    var keysMissing: Bool { needsKeys && keysFile == nil }
+
+    func chooseKeys() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false; panel.canChooseFiles = true; panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true   // ~/.switch is hidden
+        panel.message = "Choose your own prod.keys, dumped from your console."
+        if panel.runModal() == .OK, let url = panel.url { chosenKeys = url.path }
+    }
+
     // MARK: - Forecast
 
     // The forecast of the chosen folder (bowshot_build.sh --forecast: one line <id>|<state>|<title>|<text> each). It reads file names and never starts the engine,
@@ -311,7 +343,34 @@ final class BuilderModel: ObservableObject {
             return p.count == 4 ? ForecastRow(id: p[0], state: p[1], title: p[2], detail: p[3]) : nil
         }
         forecastTime = rows.first { $0.id == "total" }?.detail   // the estimate of the whole build, shown beside the clock (not a row)
-        forecast = rows.filter { $0.id != "total" }
+        forecast = rows.filter { $0.id != "total" && $0.id != "plan" }
+        forecastText = output
+    }
+
+    // MARK: - Build caches
+
+    // The caches that only make the next build faster (free_build_caches.py says which): measured when the Done screen shows, deleted only by its button
+    func measureCaches() { runFreeCaches(delete: false) }
+    func deleteCaches() { freeingCaches = true; runFreeCaches(delete: true) }
+
+    private func runFreeCaches(delete: Bool) {
+        guard process == nil, let build = output?.appendingPathComponent("build"), let resources = Bundle.main.resourceURL else { freeingCaches = false; return }
+        let script = resources.appendingPathComponent("engine/scripts/free_build_caches.py")
+        DispatchQueue.global().async { [weak self] in
+            let task = Process(); task.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            task.arguments = ["-B", script.path, build.path] + (delete ? [] : ["--dry-run"])   // -B: no __pycache__ in the signed app
+            let pipe = Pipe(); task.standardOutput = pipe; task.standardError = FileHandle.nullDevice; task.standardInput = FileHandle.nullDevice
+            var bytes: Int64 = 0
+            if (try? task.run()) != nil {
+                let words = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(whereSeparator: \.isWhitespace)
+                task.waitUntilExit()
+                if words.count >= 2, words[0] == "freed" { bytes = Int64(words[1]) ?? 0 }
+            }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if delete { self.freeingCaches = false; self.cachesFreed = bytes; self.measureCaches() } else { self.cacheBytes = bytes }
+            }
+        }
     }
 
     // MARK: - Log
@@ -388,7 +447,12 @@ final class BuilderModel: ObservableObject {
         updateDock()
     }
 
+    func updateTotalLeft() {
+        totalLeft = estimate.remaining(stepElapsed: Date().timeIntervalSince(stageStart), eta: stageEta).map { left($0) } ?? ""
+    }
+
     func showStage() {
+        updateTotalLeft()
         stageTitle = stage.name
         stageIndex = "Step \(stage.k) of \(stage.n)"
         let step = stage.step
@@ -410,6 +474,7 @@ final class BuilderModel: ObservableObject {
             let k = e["k"] as? Int ?? 0, n = e["n"] as? Int ?? 0, name = e["name"] as? String ?? "", step = e["step"] as? String ?? ""
             newStep()
             stages.append(StageRow(id: stages.count, name: name, state: .running))
+            estimate.start(part: appPart ? 2 : 1, name: name); stageStart = Date()
             if appPart {
                 inner = (k, n, name); stage.step = step.isEmpty ? name : "\(name) · \(step)"
                 showStage()
@@ -442,6 +507,7 @@ final class BuilderModel: ObservableObject {
             let sec = Int(e["elapsed"] as? Double ?? 0), summary = e["summary"] as? String ?? ""
             let mark = warn ? "⚠" : ok ? "✓" : "✗", time = "\(sec / 60):\(String(format: "%02d", sec % 60))"
             curFrac = 1
+            estimate.finish(seconds: e["elapsed"] as? Double ?? 0); stageEta = nil; updateTotalLeft()
             if let i = stages.indices.last, stages[i].state == .running {   // a step that says "reused" (inputs unchanged) or "kept" was not made again
                 let text = summary.lowercased()
                 stages[i].state = !ok ? .failed : (text.contains("reused") || text.contains("kept")) ? .reused : .rebuilt
@@ -470,6 +536,7 @@ final class BuilderModel: ObservableObject {
     func tick() {
         guard process != nil else { return }
         elapsed = Date().timeIntervalSince(buildStart)
+        updateTotalLeft()
         refreshPower()
         if stage.k > 0, Date().timeIntervalSince(lastBeat) >= 60 {
             appendLine("  … \(stage.name) still running, \(clock(Date().timeIntervalSince(stepStart))) in this step" + (countText.isEmpty ? "" : " (\(countText))"))
@@ -497,9 +564,9 @@ final class BuilderModel: ObservableObject {
 
     var doneSubtitle: String {
         switch installState {
-        case .current: return "Ocarina of Time.app is in your Applications folder (and in the Bowshot-build folder, inside your game folder, at no extra space)."
-        case .different: return "The Ocarina of Time.app in your Applications folder is not the one you just built. The one you just built is in \(builtFolderText)."
-        case .absent, .unknown: return "Ocarina of Time.app is in the Bowshot-build folder, inside your game folder."
+        case .current: return "Ocarina of Time.app is in your Applications folder."
+        case .different: return "Applications has another copy. This build is in \(builtFolderText)."
+        case .absent, .unknown: return "Ocarina of Time.app is in Bowshot-build, in your game folder."
         }
     }
 
@@ -531,13 +598,13 @@ final class BuilderModel: ObservableObject {
             let note = text.components(separatedBy: "\n").last { $0.hasPrefix("NOTE: ") }.map { String($0.dropFirst(6)) } ?? ""
             DispatchQueue.main.async {
                 self.installing = false; self.checkInstall()
-                self.installNote = self.installState == .current ? "" : (note.isEmpty ? "The app in Applications is still not the one you just built." : note)
+                self.installNote = self.installState == .current ? "" : (note.isEmpty ? "Applications still has the other copy." : note)
             }
         }
     }
 
     func startBuild() {
-        guard process == nil, setupProcess == nil, setupReady, folderProblem == nil else { return }
+        guard process == nil, setupProcess == nil, setupReady, folderProblem == nil, !keysMissing else { return }
         guard let resources = Bundle.main.resourceURL else { fail("The app resources are missing."); return }
         let test = ProcessInfo.processInfo.environment["BOWSHOT_BUILD_SCRIPT"]   // interface test: a script that plays the engine's events
         let script = test.map { URL(fileURLWithPath: $0) } ?? resources.appendingPathComponent("engine/scripts/bowshot_build.sh")
@@ -545,7 +612,7 @@ final class BuilderModel: ObservableObject {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/bash")
         task.arguments = [script.path, "--build", folder]
-        var env = ProcessInfo.processInfo.environment; env["BOWSHOT_PROGRESS"] = "json"; task.environment = env   // the engine's progress as events for the bar
+        var env = ProcessInfo.processInfo.environment; env["BOWSHOT_PROGRESS"] = "json"; if needsKeys, let k = keysFile { env["BOWSHOT_KEYS"] = k }; task.environment = env   // the engine's progress as events for the bar
         let pipe = Pipe()
         task.standardOutput = pipe; task.standardError = pipe
         task.standardInput = FileHandle.nullDevice
@@ -561,9 +628,10 @@ final class BuilderModel: ObservableObject {
         output = URL(fileURLWithPath: folder).appendingPathComponent("Bowshot-build")
         log.setAttributedString(NSAttributedString()); pending = ""; lastWarning = nil; sawError = false; readyNext = false; readyPath = nil
         stage = (0, 0, "", ""); firstStages = 0; appPart = false; inner = (0, 0, ""); curFrac = 0; countText = ""
-        stages = []; notices = []; freed = ""
+        stages = []; notices = []; freed = ""; cacheBytes = 0; cachesFreed = 0
         stageTitle = "Starting…"; stageIndex = ""; stageDetail = ""; fraction = 0; elapsed = 0; failed = false; failure = ""
-        buildStart = Date(); lastBeat = buildStart; stepStart = buildStart
+        buildStart = Date(); lastBeat = buildStart; stepStart = buildStart; stageStart = buildStart
+        estimate = BuildEstimate(forecast: forecastText); stageEta = nil; totalLeft = ""
         do {
             try task.run(); process = task; building = true; stopping = false; step = .build
             awake = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Building the game")   // no idle sleep (the screen can still turn off), no App Nap
@@ -705,11 +773,6 @@ final class BuilderModel: ObservableObject {
     func reportOnGitHub() {
         copyReport()
         if let url = URL(string: "https://github.com/xBritik/Bowshot/issues/new") { NSWorkspace.shared.open(url) }
-    }
-
-    /// The pane where "Open Anyway" is, for the first time the game is opened
-    func openPrivacySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension") { NSWorkspace.shared.open(url) }
     }
 
     func showOutput() { if let url = output { NSWorkspace.shared.open(url) } }

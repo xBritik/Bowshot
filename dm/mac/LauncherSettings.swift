@@ -7,8 +7,8 @@ struct Setting: Decodable, Identifiable {
     let section: String?   // heading on the settings screen; absent in older bundles
     let needs: String?     // "<VAR>=<value>": a sub-setting, drawn only while that setting has that value
     let enabled: String?   // "<VAR>=<value>": drawn always, greyed out until that setting has that value (its label says why)
-    let group: String?     // "quality": a row the game's Quality slider sets (Bowshot); the Mac window draws these together under Advanced settings
-    let level: String?     // "basic": shown first (the Mac window's Basic settings); any other or none: Advanced settings. The iPhone keeps one list
+    let group: String?     // "quality": a row the game's Quality slider sets (Bowshot); the Mac window draws these together on its Quality details page
+    let level: String?     // "basic": shown first (on its section's page of the Mac window, above the section's other rows; a section with none is a page under the Advanced heading). The iPhone keeps one list
     let base: Base?        // render scale: the 3D views' size at 1.0, docked and handheld, for the size in pixels (the Mac window)
     struct Base: Decodable { let docked, handheld: [Int] }
     let options: [[String]]?   // choice: [value, label]
@@ -156,7 +156,12 @@ final class LauncherModel: ObservableObject {
     // A row with "needs" is a sub-setting of the row it names: drawn only while that setting has that value, so a
     // setting that cannot do anything is not offered (an upscaler's detail with the upscaler off, rumble strength
     // with rumble off). A row naming a setting this game does not have stays drawn, as it has nothing to hide behind
-    func visible(_ s: Setting) -> Bool { holds(s.needs) }
+    // Through the whole chain: a sub-setting of a hidden row is hidden too (Rumble strength, under Game rumble, with keyboard and mouse)
+    func visible(_ s: Setting) -> Bool {
+        guard holds(s.needs) else { return false }
+        guard let n = s.needs, let eq = n.firstIndex(of: "="), let parent = settings.first(where: { $0.env == n[..<eq] }) else { return true }
+        return visible(parent)
+    }
     // Whether a "<VAR>=<value>" condition holds now (true without one, or when it names a setting this game does not have)
     func holds(_ condition: String?) -> Bool {
         guard let n = condition, let eq = n.firstIndex(of: "=") else { return true }
@@ -167,7 +172,7 @@ final class LauncherModel: ObservableObject {
     }
     func isEnabled(_ s: Setting) -> Bool { holds(s.enabled) }
     func rows(in section: String) -> [Setting] { settings.filter { $0.sectionTitle == section && visible($0) } }
-    // The Mac window: Basic settings first, then Advanced settings, each in the list's sections and order
+    // The Mac window: a section's basic rows, then its others, in the list's order
     func sections(basic: Bool) -> [String] {
         settings.filter { $0.basic == basic }.reduce(into: []) { if !$0.contains($1.sectionTitle) { $0.append($1.sectionTitle) } }
     }
@@ -184,7 +189,7 @@ final class LauncherModel: ObservableObject {
             visible(s) && shownOnMac(s) && SearchMatch.matches(query, in: [s.label, s.note, s.sectionTitle] + (s.options ?? []).compactMap { $0.count > 1 ? $0[1] : nil })
         }
     }
-    // Bowshot: the settings the stops set. The basic ones (Frame rate) are drawn under the slider; the others, in list order, are its "Quality details" under Advanced settings
+    // Bowshot: the settings the stops set. The basic ones (Frame rate) are drawn under the slider; the others, in list order, are its "Quality details" page
     var presetKeys: Set<String> { Set(presets.flatMap { $0.values.keys }) }
     var qualityBasicRows: [Setting] { settings.filter { $0.basic && presetKeys.contains($0.env) && visible($0) && shownOnMac($0) } }
     var qualityDetailRows: [Setting] { settings.filter { $0.group == "quality" && visible($0) && shownOnMac($0) } }
@@ -227,7 +232,7 @@ final class LauncherModel: ObservableObject {
         if let a = Double(v), let b = Double(want) { return abs(a - b) < 0.0005 }
         return v == want
     }
-    /// The stop the settings are on, nil when they are on none (a custom mix, set under Advanced settings)
+    /// The stop the settings are on, nil when they are on none (a custom mix, set on the Quality details page)
     var presetIndex: Int? { presets.firstIndex { p in p.values.allSatisfy { matches(values[$0.key], $0.value) } } }
     /// The stop the slider shows: the one the settings are on, else the one most of its values match (the mix is then Custom)
     var nearestPreset: Int {
@@ -238,6 +243,20 @@ final class LauncherModel: ObservableObject {
     func choosePreset(_ i: Int) {
         guard presets.indices.contains(i) else { return }
         for (env, v) in presets[i].values where !fixed.contains(env) { values[env] = v }
+    }
+    /// Bowshot: the Quality slider sits on another stop than the tested one (this Mac's, else the one the game's defaults make), a stop the player chose: one change, whatever number of rows the stop sets.
+    /// A Custom mix counts by its rows, which the rows' arrows show against the stop it rests on
+    var qualityMoved: Bool {
+        guard let a = anchor, presets.indices.contains(a) else { return false }
+        return settings.contains { s in !fixed.contains(s.env) && (presets[a].values[s.env].map { !matches($0, tested(s)) } ?? false) }
+    }
+    var testedPresetName: String? {
+        if let r = recommendedPreset { return presets[r].name }
+        return presets.first { p in settings.allSatisfy { s in p.values[s.env].map { matches($0, s.def) } ?? true } }?.name
+    }
+    /// The slider back to the tested stop: every row a stop sets gets its tested value
+    func resetQuality() {
+        for s in settings where presetKeys.contains(s.env) && !fixed.contains(s.env) { values[s.env] = tested(s) }
     }
     // The tested default of a row on this Mac: the game's, or the value of the stop this Mac's memory starts on
     private func tested(_ s: Setting) -> String { recommendedPreset.flatMap { presets[$0].values[s.env] } ?? s.def }

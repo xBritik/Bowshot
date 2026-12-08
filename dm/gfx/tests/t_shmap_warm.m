@@ -156,7 +156,7 @@ int main(void) { @autoreleasepool {
     EXPECT_EQ("pso_user_record deduplicates against pso_manifest.tsv.gz", 1, [user_out isEqualToString:@"C\t4444444444444444_b\n"]);
     [NSFileManager.defaultManager removeItemAtPath:gz_path error:nil];
     wp = warm_paths(NULL);
-    EXPECT_EQ("warm_paths falls back to pso_manifest.tsv when .gz is absent", 1, wp.count == 2 && [wp[0] isEqualToString:[dir stringByAppendingPathComponent:@"pso_manifest.tsv"]] && [wp[1] isEqualToString:user_tsv]);
+    EXPECT_EQ("warm_paths falls back to pso_manifest.tsv when .gz is absent", 1, wp.count == 2 && [wp[0] isEqualToString:user_tsv] && [wp[1] isEqualToString:[dir stringByAppendingPathComponent:@"pso_manifest.tsv"]]);
 
     // Downloaded manifest beside DM_SAVE's parent: merged additively after bundled seed and deduplicated by pso_user_record
     NSString *dl_root = [dir stringByAppendingPathComponent:@"docs"];
@@ -191,21 +191,29 @@ int main(void) { @autoreleasepool {
     g_shmap[@"7777777777777777"] = @"compute";
     g_shmap[@"8888888888888888"] = @"compute";
     unsetenv("DM_PSO_WARM_MAX");
-    EXPECT_EQ("warm_max_lines defaults unbounded on macOS", 0, warm_max_lines(NULL));
+    EXPECT_EQ("warm_max_lines defaults to no limit", 0, warm_max_lines());
     setenv("DM_PSO_WARM_MAX", "3", 1);
-    EXPECT_EQ("warm_max_lines reads DM_PSO_WARM_MAX", 3, warm_max_lines(NULL));
-    EXPECT_EQ("warm_max_lines respects explicit DM_PSO_WARM_MAX with explicit manifest", 3, warm_max_lines("/tmp/explicit.tsv"));
+    EXPECT_EQ("warm_max_lines reads DM_PSO_WARM_MAX", 3, warm_max_lines());
     g_pre_tool = 1;
-    EXPECT_EQ("warm_max_lines stays unbounded for offline prebuild tool", 0, warm_max_lines(NULL));
+    EXPECT_EQ("warm_max_lines stays unbounded for offline prebuild tool", 0, warm_max_lines());
     g_pre_tool = 0;
     setenv("DM_PSO_WARM_MAX", "0", 1);
-    EXPECT_EQ("warm_max_lines=0 disables cap", 0, warm_max_lines(NULL));
+    EXPECT_EQ("warm_max_lines=0 disables cap", 0, warm_max_lines());
+    setenv("DM_PSO_WARM_MAX", "-10", 1);
+    EXPECT_EQ("warm_max_lines ignores negative values", 0, warm_max_lines());
     setenv("DM_PSO_WARM_MAX", "bogus", 1);
-    EXPECT_EQ("warm_max_lines ignores non-numeric values", 0, warm_max_lines(NULL));
+    EXPECT_EQ("warm_max_lines ignores non-numeric values", 0, warm_max_lines());
 
     put(dir, @"pso_manifest.tsv", @"# seed\nC\t3333333333333333_b\nC\t5555555555555555_b\nC\t7777777777777777_b\nC\t8888888888888888_b\n");
     put(dir, @"pso_user.tsv", @"C\t4444444444444444_b\nC\t6666666666666666_b\n");
     setenv("DM_PSO_USER", user_tsv.UTF8String, 1);
+    unsetenv("DM_PSO_WARM_MAX");
+    wp = warm_paths(NULL);
+    EXPECT_EQ("warm_paths puts pso_user.tsv first on live launch even when unbounded", 1, wp.count == 2 && [wp[0] isEqualToString:user_tsv] && [wp[1] isEqualToString:[dir stringByAppendingPathComponent:@"pso_manifest.tsv"]]);
+    g_pre_tool = 1;
+    wp = warm_paths(NULL);
+    EXPECT_EQ("warm_paths keeps seed first for offline prebuild tool", 1, wp.count == 2 && [wp[0] isEqualToString:[dir stringByAppendingPathComponent:@"pso_manifest.tsv"]] && [wp[1] isEqualToString:user_tsv]);
+    g_pre_tool = 0;
     setenv("DM_PSO_WARM_MAX", "3", 1);
     wp = warm_paths(NULL);
     EXPECT_EQ("warm_paths puts pso_user.tsv first when bounded", 1, wp.count == 2 && [wp[0] isEqualToString:user_tsv] && [wp[1] isEqualToString:[dir stringByAppendingPathComponent:@"pso_manifest.tsv"]]);
@@ -238,10 +246,13 @@ int main(void) { @autoreleasepool {
     EXPECT_EQ("warm_parse_cap exact fit clears g_warm_capped", 0, atomic_load(&g_warm_capped));
     unsetenv("DM_PSO_WARM_MAX");
 
-    // Memory headroom and OS pressure budget checks
+    // Memory headroom and OS pressure budget checks (independent of DM_PSO_WARM_MAX)
+    unsetenv("DM_PSO_WARM_MAX");
+    unsetenv("DM_NVN_MEM_PRESSURE");
     g_warm_avail_fn = test_avail_bytes;
     g_test_avail_bytes = 4ull << 30;
-    warm_budget_begin(1);
+    warm_budget_begin(!g_pre_tool);
+    EXPECT_EQ("warm_budget_begin active even with DM_PSO_WARM_MAX=0", 1, atomic_load(&g_warm_budget_active));
     EXPECT_EQ("warm_budget_begin reserves 75% headroom floor for 4 GiB", (long long)(3ull << 30), (long long)atomic_load(&g_warm_avail_floor));
     g_test_avail_bytes = (3ull << 30) + (64ull << 20);
     EXPECT_EQ("warm_budget_exceeded allows above floor", 0, warm_budget_exceeded());
@@ -256,14 +267,36 @@ int main(void) { @autoreleasepool {
     warm_budget_begin(1);
     EXPECT_EQ("warm_budget_begin keeps 75% floor when avail0 <= 1 GiB", (long long)(600ull << 20), (long long)atomic_load(&g_warm_avail_floor));
 
+    // macOS default pressure level (2 = critical only) ignores warn and trips on critical.
     g_test_avail_bytes = 4ull << 30;
+    warm_budget_begin(1);
+    EXPECT_EQ("macOS default pressure level is critical-only", 2, atomic_load(&g_warm_mp_level));
+    atomic_fetch_add(&g_mp_n[1], 1);
+    EXPECT_EQ("macOS default ignores OS memory pressure warn", 0, warm_budget_exceeded());
+    atomic_fetch_add(&g_mp_n[2], 1);
+    EXPECT_EQ("macOS default trips on OS memory pressure critical", 1, warm_budget_exceeded());
+    EXPECT_EQ("OS memory pressure critical records stop reason 1", 1, atomic_load(&g_warm_budget_stop));
+
+    // iOS pressure level (DM_NVN_MEM_PRESSURE=1) trips on warn too.
+    setenv("DM_NVN_MEM_PRESSURE", "1", 1);
     warm_budget_begin(1);
     EXPECT_EQ("warm_budget_exceeded clear before pressure event", 0, warm_budget_exceeded());
     atomic_fetch_add(&g_mp_n[1], 1);
-    EXPECT_EQ("warm_budget_exceeded trips on OS memory pressure warn", 1, warm_budget_exceeded());
-    EXPECT_EQ("OS memory pressure records stop reason 1", 1, atomic_load(&g_warm_budget_stop));
+    EXPECT_EQ("warm_budget_exceeded trips on OS memory pressure warn at level 1", 1, warm_budget_exceeded());
+    EXPECT_EQ("OS memory pressure warn records stop reason 1", 1, atomic_load(&g_warm_budget_stop));
+
+    // DM_NVN_MEM_PRESSURE=0 disables pressure stop while keeping headroom floor active.
+    setenv("DM_NVN_MEM_PRESSURE", "0", 1);
+    g_test_avail_bytes = 4ull << 30;
+    warm_budget_begin(1);
+    atomic_fetch_add(&g_mp_n[2], 1);
+    EXPECT_EQ("DM_NVN_MEM_PRESSURE=0 ignores pressure event while above floor", 0, warm_budget_exceeded());
+    g_test_avail_bytes = (3ull << 30) - (1ull << 20);
+    EXPECT_EQ("DM_NVN_MEM_PRESSURE=0 still trips on headroom floor", 1, warm_budget_exceeded());
+    EXPECT_EQ("headroom stop reason remains 2 with DM_NVN_MEM_PRESSURE=0", 2, atomic_load(&g_warm_budget_stop));
 
     // Real warm_prepare + warm_finish with memory pressure active: stops before building and skips arch_sweep.
+    setenv("DM_NVN_MEM_PRESSURE", "1", 1);
     warm_load_begin();
     g_warm_rps = g_warm_cps = g_warm_mps = 0; atomic_store(&g_sweep_warm, 0);
     cap_lines = cap_skipped = 0;
@@ -277,11 +310,76 @@ int main(void) { @autoreleasepool {
     EXPECT_EQ("warm_finish clears g_warm_running after budget stop", 0, atomic_load(&g_warm_running));
     EXPECT_EQ("warm_finish does not trigger arch_sweep after budget stop", 0, atomic_load(&g_sweep_warm));
 
-    warm_budget_begin(0);
+    // Offline prebuild tool disables the memory guard completely.
+    unsetenv("DM_NVN_MEM_PRESSURE");
+    g_pre_tool = 1;
+    warm_budget_begin(1);
     g_test_avail_bytes = 16ull << 20;
     atomic_fetch_add(&g_mp_n[2], 1);
-    EXPECT_EQ("unbounded prewarm ignores headroom and pressure stop", 0, warm_budget_exceeded());
+    EXPECT_EQ("offline prebuild tool disables memory guard", 0, warm_budget_exceeded());
+    g_pre_tool = 0;
     g_warm_avail_fn = NULL;
+
+    // macOS working-set headroom helper, live macOS prewarm budget floor, small-working-set archived community skip, and archived g_pbase trim.
+    EXPECT_EQ("warm_mac_avail_bytes returns 0 when limit is 0", 0, (long long)warm_mac_avail_bytes(0, 100 << 20, 200 << 20));
+    EXPECT_EQ("warm_mac_avail_bytes uses max(footprint, gpu_alloc)", (long long)(3ull << 30), (long long)warm_mac_avail_bytes(5ull << 30, 1ull << 30, 2ull << 30));
+    EXPECT_EQ("warm_mac_avail_bytes uses footprint when larger than gpu_alloc", (long long)(2ull << 30), (long long)warm_mac_avail_bytes(5ull << 30, 3ull << 30, 1ull << 30));
+    EXPECT_EQ("warm_mac_avail_bytes clamps to 1 when over limit so budget trips", 1, (long long)warm_mac_avail_bytes(5ull << 30, 6ull << 30, 1ull << 30));
+    EXPECT_EQ("live macOS warm_avail_bytes reports non-zero headroom", 1, warm_avail_bytes() > 0);
+    warm_budget_begin(1);
+    EXPECT_EQ("live macOS warm_budget_begin sets non-zero headroom floor", 1, atomic_load(&g_warm_avail_floor) > 0);
+    warm_load_begin();
+
+    EXPECT_EQ("warm_skip_community triggers on <6 GiB with user list and indexed archive", 1,
+              warm_skip_community(5ull << 30, 1, 100, 1, 0, 0, 0, 0, 0));
+    EXPECT_EQ("warm_skip_community triggers on <6 GiB with bundled prewarm archive and no user list", 1,
+              warm_skip_community(5ull << 30, 1, 100, 0, 2, 0, 0, 0, 0));
+    EXPECT_EQ("warm_skip_community stays off on >=6 GiB working set", 0,
+              warm_skip_community(6ull << 30, 1, 100, 1, 2, 0, 0, 0, 0));
+    EXPECT_EQ("warm_skip_community stays off without Metal 4 or indexed archive", 0,
+              warm_skip_community(5ull << 30, 0, 100, 1, 2, 0, 0, 0, 0) || warm_skip_community(5ull << 30, 1, 0, 1, 2, 0, 0, 0, 0));
+    EXPECT_EQ("warm_skip_community stays off on cold device without user list or bundled prewarm", 0,
+              warm_skip_community(5ull << 30, 1, 100, 0, 0, 0, 0, 0, 0));
+    EXPECT_EQ("warm_skip_community respects pre_tool, compacting, explicit DM_PSO_WARM_MAX, and explicit DM_PSO_MANIFEST", 0,
+              warm_skip_community(5ull << 30, 1, 100, 1, 2, 1, 0, 0, 0) ||
+              warm_skip_community(5ull << 30, 1, 100, 1, 2, 0, 1, 0, 0) ||
+              warm_skip_community(5ull << 30, 1, 100, 1, 2, 0, 0, 1, 0) ||
+              warm_skip_community(5ull << 30, 1, 100, 1, 2, 0, 0, 0, 1));
+    {
+        int skipped_comm = 0;
+        NSArray<NSString *> *both = @[user_tsv, [dir stringByAppendingPathComponent:@"pso_manifest.tsv"]];
+        NSArray<NSString *> *f1 = warm_filter_paths(both, user_tsv, 1, &skipped_comm);
+        EXPECT_EQ("warm_filter_paths keeps only pso_user.tsv when skipping community manifests", 1,
+                  skipped_comm == 1 && f1.count == 1 && [f1[0] isEqualToString:user_tsv]);
+        NSArray<NSString *> *seed_only = @[[dir stringByAppendingPathComponent:@"pso_manifest.tsv"]];
+        NSArray<NSString *> *f2 = warm_filter_paths(seed_only, user_tsv, 1, &skipped_comm);
+        EXPECT_EQ("warm_filter_paths drops community manifest when no pso_user.tsv exists yet", 1,
+                  skipped_comm == 1 && f2.count == 0);
+        NSArray<NSString *> *f3 = warm_filter_paths(both, user_tsv, 0, &skipped_comm);
+        EXPECT_EQ("warm_filter_paths leaves paths untouched when skip_community is 0", 1,
+                  skipped_comm == 0 && f3.count == 2);
+    }
+    {
+        pbase_key bk_arch = {0}, bk_comp = {0};
+        bk_arch.samples = 1; bk_comp.samples = 2;
+        NSObject *o_arch = [NSObject new], *o_comp = [NSObject new];
+        os_unfair_lock_lock(&g_pbase_lock);
+        hm_put_id(&g_pbase, &bk_arch, o_arch);
+        hm_put_id(&g_pbase, &bk_comp, o_comp);
+        nvn_hm_put(&g_pbase_arch, &bk_arch, (void *)1);
+        os_unfair_lock_unlock(&g_pbase_lock);
+        uint64_t trimmed = pbase_trim_archived();
+        os_unfair_lock_lock(&g_pbase_lock);
+        int arch_gone = hm_get_id(&g_pbase, &bk_arch) == nil;
+        int arch_trimmed = nvn_hm_get(&g_pbase_trimmed, &bk_arch) != NULL;
+        int comp_kept = hm_get_id(&g_pbase, &bk_comp) == o_comp;
+        uint32_t arch_left = g_pbase_arch.n;
+        hm_rel(nvn_hm_del(&g_pbase, &bk_comp));
+        nvn_hm_del(&g_pbase_trimmed, &bk_arch);
+        os_unfair_lock_unlock(&g_pbase_lock);
+        EXPECT_EQ("pbase_trim_archived drops archived base, records it as trimmed, and keeps freshly compiled base", 1,
+                  trimmed == 1 && arch_gone && arch_trimmed && comp_kept && arch_left == 0);
+    }
 
     // Prefetch defaults to off when shader libraries are copied into malloc (!lib_borrow()), overridable by DM_NVN_PREFETCH.
     unsetenv("DM_NVN_PREFETCH");
