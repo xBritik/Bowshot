@@ -477,6 +477,7 @@ The ammunition and rupee cheats are `heap+X` writes of 4 bytes (memory type 1: `
 
 ## Found on this game
 
+- [Frame generation showed a taller picture squashed into 16:9](../../../docs/reference/rendering.md#frame-generation-showed-a-taller-picture-squashed-into-169): resolved, `DM_FRAMEGEN=1` with `DM_SCREEN_ASPECT=1.6`, checked on the Mac in Hyrule Field.
 - [Serial notes overflowed and every texture ID view went stale](../../../docs/reference/nvn-objects.md#serial-notes-overflowed-and-every-texture-id-view-went-stale) and [a write in one pool sent every pool's views through the slow path](../../../docs/reference/nvn-objects.md#a-write-in-one-memory-pool-sent-the-views-of-every-pool-through-the-slow-path): resolved, from kid-with-sword-remake L10.5; Mac measurement open.
 - [A Mac app built from a RomFS image had no mods size table](../../../docs/reference/packing.md#a-mac-app-built-from-a-romfs-image-had-no-mods-size-table): resolved, found building 0.2.0 from the NUP (derived profile, `RomFS.img`).
 - [A mod's new files and packed files had no resource size table entry](../../../docs/reference/services.md#a-mods-new-files-and-packed-files-had-no-resource-size-table-entry): resolved, PlayableZelda crashed the game about 50 s into play (`main+0x668f50`, loading `Actor/Player_Adult`) until the merged table took its own table's 98 entries (70 new models and textures, 28 files inside its archives); played 138 s in Hyrule Field on an M3 Pro (2026-12-03).

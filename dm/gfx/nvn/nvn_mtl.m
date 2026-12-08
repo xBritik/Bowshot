@@ -26852,7 +26852,15 @@ static MTLViewport present_viewport(double pw, double ph, double dw, double dh) 
 static _Atomic uint64_t g_layer_shape, g_screen_shape;   // w | h << 32, 0 = none
 void mtl_present_layer(uint32_t w, uint32_t h) { atomic_store(&g_layer_shape, (uint64_t)w | (uint64_t)h << 32); }
 void mtl_present_screen(uint32_t w, uint32_t h) { atomic_store(&g_screen_shape, (uint64_t)w | (uint64_t)h << 32); }
+// A texture holding a crop cut out of the window texture (frame generation's copy, and the frame made between two of them) keeps the shape the original is shown in: its own size is
+// the crop's. Ocarina of Time on a 16:10 screen draws the taller picture into a 1920x1080 crop of its 2560x1600 window textures, and the copy alone read as 16:9, squashed
+static const char g_shape_key;
+static void present_shape_keep(id<MTLTexture> t, double w, double h) {   // w, h 0: the texture's shape follows the rules below again
+    if (t) objc_setAssociatedObject(t, &g_shape_key, w > 0 && h > 0 ? @((uint64_t)w | (uint64_t)h << 32) : nil, OBJC_ASSOCIATION_RETAIN);
+}
 static void present_shape(id<MTLTexture> src, const int crop[4], double *w, double *h) {
+    NSNumber *kept = objc_getAssociatedObject(src, &g_shape_key);
+    if (kept) { uint64_t k = kept.unsignedLongLongValue; *w = (double)(uint32_t)k; *h = (double)(k >> 32); return; }
     uint64_t v = atomic_load(&g_screen_shape);
     double sr = v ? (double)(uint32_t)v / (double)(v >> 32) : 0;
     if (v && crop && crop[2] > 0 && crop[3] > 0 && fabs(((double)crop[2] / crop[3]) / sr - 1) < 0.01) { *w = crop[2]; *h = crop[3]; return; }
@@ -28786,6 +28794,8 @@ static uint64_t snap_take(const tex_t *t, double period, const int crop[4], int 
         serial_put(g_snap[k].serial, dst); g_snap[k].tex = dst;
         MLOG("present snapshots: ring slot %d %lux%lu format %lu%s", k, (unsigned long)dst.width, (unsigned long)dst.height, (unsigned long)dst.pixelFormat, scaled ? " (the crop at the size it is shown at: frame generation)" : sub ? " (the crop alone: frame generation)" : "");
     }
+    double kw = 0, kh = 0; if (*whole) present_shape(src, crop, &kw, &kh);
+    present_shape_keep(dst, kw, kh);
     [g_snap_alloc[k] reset];
     id<MTL4CommandBuffer> cb = g_snap_cb[k];
     [cb beginCommandBufferWithAllocator:g_snap_alloc[k]];
@@ -28803,6 +28813,7 @@ static uint64_t snap_take(const tex_t *t, double period, const int crop[4], int 
         int paused = fg_menu_pause();   // the game's menus: no interpolation, each present shown on both ticks, as at 60 fps below
         if (!paused && fg_mv_on()) fg_luma(cb, k);
         if (period > 0.025 && !paused) fg_encode(cb, k, pk, period); else g_fg_warm = 0;
+        present_shape_keep(g_snap[k].gen, kw, kh);
     }
     cb_end(cb, nil);
     MTL4CommitOptions *o = nil;

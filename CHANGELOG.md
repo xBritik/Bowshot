@@ -2,6 +2,7 @@
 
 ## 0.2.2 (unreleased)
 
+- **16:10 with frame generation.** With **MacBook (16:10)** and frame generation both on, the picture was squashed into 16:9 with black bars. It now keeps its shape.
 - **Less CPU work per draw.** From kid-with-sword-remake L10.5: a write in one memory area no longer sends the textures of every other one through the slow lookup. Measured there on an iPhone; not measured on a Mac.
 - **MacBook (16:10) picture shape in Ocarina of Time.** From nxnative: the camera no longer jumps in zoom, more menu and HUD parts (dungeon minimap icons among them) fit the taller screen, and a race between threads in the camera fix is closed. Only with **Picture shape** other than 16:9.
 - **Every build is kept.** The builder adds each build, finished or not, to `Bowshot-build/history/` in your game folder, with its log and its report, so two builds can be compared.

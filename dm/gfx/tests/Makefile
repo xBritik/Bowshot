@@ -1175,6 +1175,7 @@ t_framegen: t_framegen.m $(MTL_T_DEP)
 .PHONY: check_t_framegen
 check_t_framegen: t_framegen
 	MTL_DEBUG_LAYER=1 ./t_framegen
+	MTL_DEBUG_LAYER=1 ./t_framegen shape
 	MTL_DEBUG_LAYER=1 ./t_framegen size
 .PHONY: check_t_draw_cache
 check_t_draw_cache: t_draw_cache
