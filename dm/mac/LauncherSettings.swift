@@ -156,7 +156,12 @@ final class LauncherModel: ObservableObject {
     // A row with "needs" is a sub-setting of the row it names: drawn only while that setting has that value, so a
     // setting that cannot do anything is not offered (an upscaler's detail with the upscaler off, rumble strength
     // with rumble off). A row naming a setting this game does not have stays drawn, as it has nothing to hide behind
-    func visible(_ s: Setting) -> Bool { holds(s.needs) }
+    // Through the whole chain: a sub-setting of a hidden row is hidden too (Rumble strength, under Game rumble, with keyboard and mouse)
+    func visible(_ s: Setting) -> Bool {
+        guard holds(s.needs) else { return false }
+        guard let n = s.needs, let eq = n.firstIndex(of: "="), let parent = settings.first(where: { $0.env == n[..<eq] }) else { return true }
+        return visible(parent)
+    }
     // Whether a "<VAR>=<value>" condition holds now (true without one, or when it names a setting this game does not have)
     func holds(_ condition: String?) -> Bool {
         guard let n = condition, let eq = n.firstIndex(of: "=") else { return true }

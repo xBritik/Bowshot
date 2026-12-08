@@ -575,7 +575,7 @@ static void on_modifier(NSEvent *e) {
     }
     if (key_apply((unsigned short)code, down)) push();
 }
-// Mouse buttons, while the mouse camera holds the pointer: the map's (by default the left button is ZL, the Z-targeting of Ocarina of Time, the right button B and the middle one ZR)
+// Mouse buttons, while the mouse camera holds the pointer: the map's (DM_KBD_DEFAULT in kbd_names.h: by default the left button is Y, the right one ZL, the Z-targeting of Ocarina of Time, and the middle one the right stick's click)
 static void mouse_button(int button, int down) {
     if (button < 0 || button > 2 || !g_mcam_held || !g_input_on) return;
     if (down) g_mbtn_down |= 1u << button; else g_mbtn_down &= ~(1u << button);
@@ -2478,7 +2478,8 @@ void front_run(void (*guest)(void)) {
         [nc addObserverForName:NSWindowDidBecomeKeyNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; input_resume(); dm_focus_set(1); }];
         [nc addObserverForName:NSWindowDidMiniaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; if (g_pause_bg) { pause_bg_update(); return; } input_release(); dm_focus_set(3); dm_audio_suspend(1); dm_gfx_suspend(1); }];
         [nc addObserverForName:NSWindowDidDeminiaturizeNotification object:win queue:nil usingBlock:^(NSNotification *n) { (void)n; if (g_pause_bg) { pause_bg_update(); return; } dm_gfx_suspend(0); dm_audio_suspend(0); dm_focus_set(2); }];
-        { const char *pb = getenv("DM_PAUSE_BG"); g_pause_bg = pb && atoi(pb) && !keep && !getenv("DM_DETCLOCK") && !getenv("DM_KEYS");
+        // Not tied to DM_FOCUS_KEEP: every app Bowshot builds sets it (bowshot_build.sh), and the player's switch is the more specific choice
+        { const char *pb = getenv("DM_PAUSE_BG"); g_pause_bg = pb && atoi(pb) && !getenv("DM_DETCLOCK") && !getenv("DM_KEYS");
           if (g_pause_bg) {
             [nc addObserverForName:NSApplicationDidResignActiveNotification object:NSApp queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { (void)n; pause_bg_update(); }];
             [nc addObserverForName:NSApplicationDidBecomeActiveNotification object:NSApp queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { (void)n; pause_bg_update(); }];

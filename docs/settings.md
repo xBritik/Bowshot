@@ -66,7 +66,7 @@ Breath of the Wild renders 1280x720 in handheld mode. Docked it renders its worl
 
 - **When to change it:** turn it on if the picture looks soft and the device has GPU time to spare: on a Mac, or on an iPhone in handheld mode at 30 fps. For long sessions at 60 fps on an iPhone leave it at Standard.
 - **Cost:** more GPU time each frame, which can increase heat on an iPhone. [Breath of the Wild's measurements](../dm/games/<title ID>/README.md#upscaling-current) cover Mac and iPhone; the matching iPhone Standard run and MetalFX's share of the thermal cost remain unmeasured. Nothing changes while the game's picture is as large as the screen. Unsupported devices and sizes use Standard scaling.
-- **On the Mac:** choose **MetalFX** under **Upscaling** in the [settings window](#the-mac-settings-window)'s **Game** page, or set `DM_PRESENT_UPSCALE=metalfx` in its `env.txt` (off by default). It helps in a large window or on a 4K screen.
+- **On the Mac:** choose **MetalFX** under **Upscaling** in the [settings window](#the-mac-settings-window) (on its **Quality details** page for a game with the Quality slider, else its **Game** page), or set `DM_PRESENT_UPSCALE=metalfx` in its `env.txt` (off by default). It helps in a large window or on a 4K screen.
 
 ### Game's upscaler
 
@@ -110,7 +110,7 @@ iPhone and iPad; the Mac's window does not list it (use [Picture shape](#picture
 
 ### Picture shape
 
-Games whose profile supports it (Breath of the Wild, another game). **iPhone Duo screen (1.43:1)** renders a taller picture of the Duo's own shape: the sides of 16:9 with more above and below, and the HUD at the screen's edges. **16:9** is the Switch's picture. The taller picture has about a quarter more pixels, so it runs a little slower and warmer.
+Games whose profile supports it (Breath of the Wild, another game). **iPhone Duo screen (1.43:1)** renders a taller picture of the Duo's own shape: the sides of 16:9 with more above and below, and the HUD at the screen's edges; the Mac offers **MacBook (16:10)** instead. **16:9** is the Switch's picture. The taller picture has about a quarter more pixels, so it runs a little slower and warmer.
 
 ### Rotation
 
@@ -158,7 +158,7 @@ Off by default: each controller is a player as soon as it connects, in the order
 
 ### Play with
 
-**Gamepad** by default (Mac): the game shows the Switch's button pictures, and the gamepad settings (Game rumble, Controller layout) are shown. **Keyboard and mouse** shows the keys of the map below in the game's button pictures, and the mouse is the right stick, the camera in most games (the pointer is hidden and held in the game window, and its movement turns the camera). The pointer comes back when the game window loses focus or when you press **Esc** (reserved for it), which gives back the keyboard too, to reach the menu bar, another window or a screenshot shortcut: click in the game window, or press Esc again, and they are taken again. The left button is ZL (Z-targeting) and the right button B while it is on, and neither touches the screen. The settings of the other way are hidden. In an `env.txt`: `DM_MOUSE_CAMERA=1`.
+**Gamepad** by default (Mac): the game shows the Switch's button pictures, and the gamepad settings (Game rumble, Controller layout) are shown. **Keyboard and mouse** shows the keys of the map below in the game's button pictures, and the mouse is the right stick, the camera in most games (the pointer is hidden and held in the game window, and its movement turns the camera). The pointer comes back when the game window loses focus or when you press **Esc** (reserved for it), which gives back the keyboard too, to reach the menu bar, another window or a screenshot shortcut: click in the game window, or press Esc again, and they are taken again. By default the left button is Y, the right one ZL (Z-targeting) and the middle one resets the camera (the right stick's click); none touches the screen. The settings of the other way are hidden. In an `env.txt`: `DM_MOUSE_CAMERA=1`.
 
 ### Mouse sensitivity
 
@@ -304,7 +304,7 @@ A Mac app ([A Mac app](development.md#a-mac-app)) shows its settings in a window
 
 Click **Play** (or press Return) to start the game. **Quit**, ⌘Q or closing the window ends the app without the game. The app remembers your choices for that game, and a game started without the window, from a front end or with the window turned off, uses them too ([Saved choices](frontends.md#saved-choices)). A setting fixed by an `env.txt` or by the program that started the app is shown greyed out.
 
-Turn off **Show this window at launch** to start the game at once with your choices. Hold Option while the app opens to see the window again. `DM_LAUNCHER=0` in the app's `env.txt` (`~/Library/Application Support/nxnative/<title ID>/env.txt`) or in its environment, or opening it with `open <app> --args --no-launcher`, also skips the window; your choices still apply. `DM_SAVED_CHOICES=0` starts with the tested defaults instead.
+The window opens at every start. (A Mac where **Show this window at launch** was turned off in an earlier build still starts without it; hold Option while the app opens to see it.) `DM_LAUNCHER=0` in the app's `env.txt` (`~/Library/Application Support/nxnative/<title ID>/env.txt`) or in its environment, or opening it with `open <app> --args --no-launcher`, skips the window; your choices still apply. `DM_SAVED_CHOICES=0` starts with the tested defaults instead.
 
 ### Quality
 
@@ -320,7 +320,7 @@ For a game with presets (Bowshot: Ocarina of Time), the window starts with a **Q
 
 The screens in the **For** column are a judgment from the render size against the screen's size (the lower the render, the smaller the screen should be for the picture to stay sharp once scaled up), not a measurement per screen: the tests ran on one MacBook Pro screen in its 2560x1600 mode, none on a monitor or a TV.
 
-Every stop has **Texture filtering** 16x, which costs no measurable GPU time and raises the picture detail from 0.80 to 0.95 against a reference, and **Upscaling** Off: MetalFX on the final image makes the picture sharper but puts grain on hair and fine edges (hair measured at 9.9 against 5.5 without it, one frame of two characters), so turn it on on the **Game** page if you prefer sharpness. It helps most on a 4K screen, where the picture is scaled up the most. A Mac with less than 12 GB starts on **8 GB Mac**, any other on **Balanced**, until you have pressed **Play** once: then your stop is kept. **Reset All** goes back to the stop your Mac started on. Each stop but the first is a configuration of [the tests and the ladder of settings](perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md); none was measured on a Mac with 8 GB itself, only on a Mac with 18 GB under an 8 GB memory cap and under a ballast.
+Every stop has **Texture filtering** 16x, which costs no measurable GPU time and raises the picture detail from 0.80 to 0.95 against a reference, and **Upscaling** Off: MetalFX on the final image makes the picture sharper but puts grain on hair and fine edges (hair measured at 9.9 against 5.5 without it, one frame of two characters), so turn it on on the **Quality details** page if you prefer sharpness. It helps most on a 4K screen, where the picture is scaled up the most. A Mac with less than 12 GB starts on **8 GB Mac**, any other on **Balanced**, until you have pressed **Play** once: then your stop is kept. **Reset All** goes back to the stop your Mac started on. Each stop but the first is a configuration of [the tests and the ladder of settings](perf-reports/2026-12-02-ocarina-of-time-tests-and-settings-ladder.md); none was measured on a Mac with 8 GB itself, only on a Mac with 18 GB under an 8 GB memory cap and under a ballast.
 
 **Why only two stops use Low-memory mode.** It halves the game's counted memory and keeps the Mac's memory pressure normal, but it makes the slowest frames in the plain slower (28 ms against 19 ms), it needs free disk space (the game stops when the disk has less than 8 GB beyond the files' own need), and the project's notes record unkillable freezes and GPU hangs with it on some 16 GB Macs. A Mac with room for the game gains nothing from it. On a 16 GB Mac with many apps open, turn it on by hand with **Sharp**: under a 5 GB ballast the 720p file-mode run kept 54 fps against 52 fps and a far worse 99th percentile for the default mode at Potato.
 
@@ -336,7 +336,7 @@ Off by default. On, the game stops while another app is in front, its window is 
 
 ### Cloud saves folder
 
-**Choose a folder…** picks the iCloud Drive folder the game's save is synced through, the one the iPhone app chose in its launcher's **Cloud saves**, or the game's own folder inside it, named after its title ID ([Cloud saves](#cloud-saves)); **Turn off** stops it. Off by default. macOS may ask once whether the app may open iCloud Drive; if the game log says `this app may not open iCloud Drive`, allow it in System Settings › Privacy & Security › Files and Folders. In an `env.txt`: `DM_SAVE_SYNC=<folder>`, or `DM_SAVE_SYNC=icloud` for iCloud Drive › nxnative Saves; the window then shows it fixed.
+**Choose…** (**Change…** once one is set) picks the iCloud Drive folder the game's save is synced through, the one the iPhone app chose in its launcher's **Cloud saves**, or the game's own folder inside it, named after its title ID ([Cloud saves](#cloud-saves)); **Turn Off** stops it. Off by default. macOS may ask once whether the app may open iCloud Drive; if the game log says `this app may not open iCloud Drive`, allow it in System Settings › Privacy & Security › Files and Folders. In an `env.txt`: `DM_SAVE_SYNC=<folder>`, or `DM_SAVE_SYNC=icloud` for iCloud Drive › nxnative Saves; the window then shows it fixed.
 
 
 ### The View menu
@@ -345,7 +345,7 @@ Bowshot, while you play: **Show Performance HUD** (⌥⌘P) shows or hides Apple
 
 ## Cloud saves
 
-The Mac app and the iPhone app of one game can share a save through iCloud Drive. Choose the same iCloud Drive folder on both: **Cloud saves** › **Choose a folder…** in the Mac settings window, and **Cloud saves** in the iPhone launcher (any folder, for instance one named **nxnative Saves**). Each game keeps one file there, `<title ID>/save.dmsync`, which holds the whole save.
+The Mac app and the iPhone app of one game can share a save through iCloud Drive. Choose the same iCloud Drive folder on both: **Cloud saves** › **Choose…** in the Mac settings window, and **Cloud saves** in the iPhone launcher (any folder, for instance one named **nxnative Saves**). Each game keeps one file there, `<title ID>/save.dmsync`, which holds the whole save.
 
 When the game starts, it brings the save from iCloud Drive in if only that one changed since the last sync; a few seconds after the game saves, it sends its save if only this one changed. The iPhone app also sends when it goes to the background, and the Mac app once the game has quit. If you played on both without the save getting across in between, **Play** asks which save to keep: each with its date and size, since the newer one is not always the one with more progress (a new game saved a minute later is newer). The one you don't pick is kept, as below. Without the settings screen (the Mac's `DM_LAUNCHER=0`), the newer save wins.
 
@@ -388,7 +388,7 @@ A line like `DM_PRESENT_SNAP=0` in `Documents/env.txt` (in the Files app, under 
 | Cloud saves folder (Mac) | `DM_SAVE_SYNC` | a folder; `icloud`: iCloud Drive › nxnative Saves; `0`: off |
 | Start save backups | `DM_SAVE_BACKUPS` | `0`: off (on by default: keeps up to 10 / 256 MB in `<save>-backups/<date> start`) |
 | Picture | `DM_PICTURE_FIT` | `fit` 16:9 with black bars, `fill` covers the screen (or Mac window), cropped |
-| Picture shape | `DM_SCREEN_ASPECT` | On builds with screen-shape stubs, `auto` the app window's own shape where it is taller than 16:9 (iPad 4:3, iPhone Duo 1.43:1), else 16:9 (iOS only); `1.6` MacBook (16:10, Mac only); `1.43` the iPhone Duo's shape, `0` 16:9 |
+| Picture shape | `DM_SCREEN_ASPECT` | On builds with screen-shape stubs, `auto` the app window's own shape where it is taller than 16:9 (iPad 4:3, iPhone Duo 1.43:1), else 16:9 (iOS only); `1.6` MacBook (16:10, Mac only); `1.43` the iPhone Duo's shape (offered on iOS only), `0` 16:9 |
 | Rotation (iPhone and iPad) | `DM_ROTATION` | `auto` as the device turns, `landscape`, `portrait` |
 | Frame-rate counter | `DM_SHOW_FPS` | `1`, `0` |
 | Touch feedback | `DM_TOUCH_HAPTICS` | `1`, `0` |
