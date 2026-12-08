@@ -20,6 +20,7 @@ void nvn_dirty_touch(void);                                        // Moves the 
 uint64_t nvn_dirty_now(void);                                      // Current generation: take the content's stamp before nvn_dirty_protect and before reading it
 uint64_t nvn_dirty_writes_gen(void);                               // Moves when a write is seen (a fault, a host write, a touch, a range made; the replay thread's own writes; once a frame while a page is write-pending), never at a look:
 uint64_t nvn_dirty_stamp_gen(void);                                // As nvn_dirty_writes_gen without the replay thread's own writes: moves when a page is stamped (for readers whose pages were all protected when they looked)
+uint64_t nvn_dirty_span_gen(const void *span);                    // As nvn_dirty_stamp_gen for one range (nvn_dirty_span's handle): its own stamps, and its slot's registrations and retirements
                                                                    // for a cache that holds no bytes of guest memory, only what was looked up from them before (nvn_mtl.m's argument blocks, kept within one pass)
 int nvn_dirty_since(const void *addr, size_t len, uint64_t stamp); // Covered pages were written after the stamp -> 1
 const void *nvn_dirty_span(const void *addr, size_t len);          // The tracked range holding the span (a handle to keep; NULL = untracked)

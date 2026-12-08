@@ -412,6 +412,22 @@ A game may tell NVN objects apart by their bytes, without an NVN call. A host re
 - **Check:** `make -C dm/gfx/tests GAME=<id> t_dirty_slots`: a pool destroyed, a write with no pool registered, and a new pool over the same memory: the older stamp is dirty through `nvn_dirty_since`, a kept handle and `nvn_dirty_since_except` (all three clean without the fix), and a stamp taken after the new registration is clean.
 - **Found on:** [another game](../../dm/games/<title ID>/README.md), from a new game into Skyloft, in a fork whose geometry cache keeps vertex and index bytes by these stamps; no game on the Mac yet.
 
+### Serial notes overflowed and every texture ID view went stale
+
+- **Symptom:** with `DM_NVN_CPUPROF=1`, `[cpuprof] texture bindings` lists most slow lookups under `serial epoch`, and `[cpuprof] texture ID epochs` counts epochs `from more than N notes between two takes`.
+- **Cause:** `own_note` keeps the serials whose object changed for `ser_sync` (`nvn_owner.m`), SER_NOTES of them between two takes. Past that the reader cannot tell which IDs changed and starts a new epoch, so every texture ID's view takes the slow path once. 64 notes were too few for Ocarina of Time: a pass of dead render targets, the ghost trim and `bind_stages`' new combinations between two takes overflowed them. L6.3 had kept the dead-target passes at 32 for this reason.
+- **Fix:** SER_NOTES is 1024 (8 KB); `ser_sync` counts new epochs by cause (`own_epoch` or overflow) for `[cpuprof]`.
+- **Check:** `t_serial_owner`, `t_sparse_pool_cache`, `t_image_alias`; on the phone, `[cpuprof] texture ID epochs` (L10.5-prof2: 0 from overflow, against slow lookups that were 85-90 % epoch in L10.5-prof).
+- **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md) (kid-with-sword-remake L10.5). Slow lookups by epoch fell from about 100,000-216,000 to about 1,600 per 5 s; the remaining slow lookups are textures looked at again after a page stamp elsewhere, about 90 % of them.
+
+### A write in one memory pool sent the views of every pool through the slow path
+
+- **Symptom:** with `DM_NVN_CPUPROF=1`, many slow texture lookups while only textures of other memory pools are written.
+- **Cause:** a texture ID's view taken from its storage kept the global write generation, which any stamp in any pool moves.
+- **Fix:** a view whose pages lie in one tracked range keeps that range's generation (`nvn_dirty_span_gen`: its own stamps, its slot's registrations and retirements, and every `nvn_dirty_touch`). Every range that shares a faulting host page is stamped (`on_fault`, `prep_write`, `nvn_dirty_gpu_written`), so a page two pools share moves both. A view across pools keeps the global generation.
+- **Check:** `make -C dm/gfx/tests GAME=<id> check_t_view_hot` (24 checks, a faulting write in another pool among them).
+- **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md) (kid-with-sword-remake L10.5, measured there on an iPhone, together with [the serial notes](#serial-notes-overflowed-and-every-texture-id-view-went-stale)). Mac measurement open.
+
 ### Dead texture serials kept in a ghost table
 
 - **Symptom:** the serial table grows by about 10 entries a frame (276,000 after 25,000 frames).

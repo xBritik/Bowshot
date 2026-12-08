@@ -54,6 +54,16 @@ int main(void) { @autoreleasepool {
     CHECK("the replay thread's own write elsewhere does not send it down the slow path (L10.4)", g_stat_tex_slow == s2b);
     finish();
 
+    // L10.5: a faulting write in another pool stamps a page there, not in the texture's pool: the view stays (it kept its own range's generation, nvn_dirty_span_gen)
+    {   volatile uint8_t *o2 = mmap(NULL, 2 * pg, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        CHECK("mapped a third tracked pool", o2 != MAP_FAILED);
+        nvn_dirty_add_range((const void *)o2, 2 * pg); look();   // a new pool moves no other range's generation
+        nvn_dirty_protect((const void *)o2, pg); uint64_t w0 = nvn_dirty_stamp_gen(); o2[0] = 3;
+        CHECK("the write in the other pool faulted (the global stamp generation moved)", nvn_dirty_stamp_gen() > w0);
+        uint64_t s5 = g_stat_tex_slow; look();
+        CHECK("a stamp in another pool does not send the view down the slow path (L10.5)", g_stat_tex_slow == s5);
+        nvn_dirty_remove_range((const void *)o2); munmap((void *)o2, 2 * pg); }
+
     // A write to the texture's own storage: looked at again and uploaded again
     mtl_sub_begin();
     dm_guest_write_prepare(mem, t.L.size); fill(&t, mem, 50);

@@ -34,7 +34,7 @@ enum { BLK_SHIFT = 10, BLK = 1 << BLK_SHIFT, NBLK = 256, MAX_RANGE = BLK * NBLK 
 // without a fault. A stamp older than born therefore counts as written (nvn_dirty_since_cached, nvn_dirty_since_except).
 // pins: the lock-free readers (the fault hook, the host pre-write hook, the dirty checks, describe) pin a slot before they read its fields past base and end, and add_range rewrites a
 // retired slot for the next pool only once none holds it (pin). base and end are read before the pin, to pass over slots that cannot hold the address, so they are atomic
-typedef struct { _Atomic uintptr_t base, end; uintptr_t mem; _Atomic uint8_t *state; _Atomic uint64_t *gen; _Atomic(_Atomic uint8_t *) sparse; size_t cap; _Atomic int live, pins; _Atomic uint64_t born; _Atomic uint32_t *pend; _Atomic uint8_t *streak, *hotf; _Atomic uint32_t *veto; } range_t;   // pend: per page, write-pending since frame pend - 1 (0: not); streak, hotf: hot pages (below)   // pend: per page, write-pending since frame pend - 1 (0: not)   // sparse: per page, protected for a placement sparse tile (nvn_dirty_protect_sparse)
+typedef struct { _Atomic uintptr_t base, end; uintptr_t mem; _Atomic uint8_t *state; _Atomic uint64_t *gen; _Atomic(_Atomic uint8_t *) sparse; size_t cap; _Atomic int live, pins; _Atomic uint64_t born, rgen; _Atomic uint32_t *pend; _Atomic uint8_t *streak, *hotf; _Atomic uint32_t *veto; } range_t;   // pend: per page, write-pending since frame pend - 1 (0: not); streak, hotf: hot pages (below)   // pend: per page, write-pending since frame pend - 1 (0: not)   // sparse: per page, protected for a placement sparse tile (nvn_dirty_protect_sparse)
 static inline uintptr_t rb(range_t *r) { return atomic_load_explicit(&r->base, memory_order_relaxed); }
 static inline uintptr_t re(range_t *r) { return atomic_load_explicit(&r->end, memory_order_relaxed); }
 static _Atomic(range_t *) g_blk[NBLK];
@@ -240,7 +240,7 @@ static void stamp_page(range_t *r, uintptr_t p) {
     atomic_store(&r->gen[p], atomic_fetch_add(&g_now, 1) + 1);
     // Publish completion after the generation: a checker may have cached "clean" using the incremented clock before the generation store. Both fault and host-write paths
     // must invalidate that cached clock, as the page stays writable until the next upload protects it again.
-    atomic_fetch_add(&g_now, 1); atomic_fetch_add(&g_wgen, 1);
+    atomic_fetch_add(&g_now, 1); atomic_fetch_add(&g_wgen, 1); atomic_fetch_add(&r->rgen, 1);   // rgen: this range's own stamps (nvn_dirty_span_gen, L10.5)
 }
 // Writes by the thread that replays submissions (nvn_dirty_own_thread), by fault or as host writes into a tracked range: they are in order with the commands it replays, where a write by any other thread
 // races it (nvn_mtl.m looks at a texture's pages once a submission unless this moved). Not the pages nvn_dirty_close finds changed: another thread or the GPU wrote those
@@ -406,7 +406,7 @@ void nvn_dirty_add_range(const void *mem, size_t size) {
         _Atomic uint8_t *sp = atomic_load(&r->sparse); if (sp) memset((void *)sp, 0, np);
     }
     atomic_store_explicit(&r->base, base, memory_order_relaxed); atomic_store_explicit(&r->end, end, memory_order_relaxed); r->mem = (uintptr_t)mem; r->state = state; r->gen = gen;
-    atomic_store_explicit(&r->born, atomic_fetch_add(&g_now, 1) + 1, memory_order_relaxed); atomic_fetch_add(&g_now, 1); atomic_fetch_add(&g_wgen, 1);   // published by the release store of live below; stamps taken from now on are past it
+    atomic_store_explicit(&r->born, atomic_fetch_add(&g_now, 1) + 1, memory_order_relaxed); atomic_fetch_add(&g_now, 1); atomic_fetch_add(&g_wgen, 1); atomic_fetch_add(&r->rgen, 1);   // published by the release store of live below; stamps taken from now on are past it
     if (slot == n) atomic_store(&g_nr, n + 1);
     atomic_store_explicit(&r->live, 1, memory_order_release);
     atomic_fetch_add(&g_range_epoch, 1);
@@ -418,7 +418,7 @@ void nvn_dirty_remove_range(const void *mem) {
     range_t *r = NULL; int n = atomic_load(&g_nr);
     for (int i = 0; i < n && !r; i++) if (live_at(i) && rg(i)->mem == (uintptr_t)mem) r = rg(i);   // Match by the pool's exact start: an adjacent pool sharing a page may have the same rounded base
     if (r) {
-        atomic_fetch_add(&g_range_epoch, 1);
+        atomic_fetch_add(&g_range_epoch, 1); atomic_fetch_add(&r->rgen, 1);   // a view kept by this slot's generation is looked at again (nvn_dirty_span_gen)
         prep_write((void *)rb(r), re(r) - rb(r));
         atomic_store(&r->live, 0);   // seq_cst: against pin (the reuse in add_range reads the pin count)
         atomic_fetch_sub(&g_live, 1);
@@ -655,12 +655,18 @@ void nvn_dirty_gpu_written(uintptr_t addr, size_t len) {
     pthread_mutex_unlock(&g_slot_mu);
     own_note();   // a copy replayed here is ordered with this submission's texture reads, unlike a concurrent CPU writer
 }
-void nvn_dirty_touch(void) { atomic_fetch_add(&g_now, 1); atomic_fetch_add(&g_wgen, 1); }
+static _Atomic uint64_t g_touches;   // nvn_dirty_touch calls: part of every range's generation (nvn_dirty_span_gen)
+void nvn_dirty_touch(void) { atomic_fetch_add(&g_now, 1); atomic_fetch_add(&g_wgen, 1); atomic_fetch_add(&g_touches, 1); }
 uint64_t nvn_dirty_writes_gen(void) { return atomic_load(&g_wgen) + atomic_load(&g_own_writes); }
 // Without the replay thread's own writes (kid-with-sword-remake L10.4): for a reader whose pages were all protected when it looked (nvn_mtl.m's texture ID views, view_hot 0), every
 // write to them stamps a page (a fault, prep_write's or nvn_dirty_gpu_written's release of a protected page), which moves g_wgen; the own-write count moved at every GPU copy and host
 // write of the replay thread wherever it landed, and sent every packaged texture's view through its page scan again (Ocarina of Time: 800-1,100 a frame, 90 % of the textures' time)
 uint64_t nvn_dirty_stamp_gen(void) { return atomic_load(&g_wgen); }
+// The same for one tracked range, by the handle nvn_dirty_span gave (kid-with-sword-remake L10.5): its own stamps, and one more each time its slot is registered or retired.
+// A reader whose pages all lie in that range and were all protected when it looked sees every write to them move it, and no write to another pool: Ocarina of Time's packaged
+// texture views went through the page scan again after any stamp anywhere (L10.5-prof2/3: about 90 % of 104,000-155,000 slow lookups per 5 s). The slot's memory is never freed
+// (range blocks live for the process), so an old handle reads a count that has moved. 0 for no handle
+uint64_t nvn_dirty_span_gen(const void *span) { return span ? atomic_load(&((range_t *)span)->rgen) + atomic_load(&g_touches) : 0; }   // a touch moves every range's
 // As nvn_dirty_since, with the caller's last range kept in *span (rechecked, scanned again only if it no longer holds the span; a slot reused by another pool over the same memory
 // holds it too, and a stamp older than that pool's registration then counts as written: born): a packaged texture keeps its handle (the scan over every range ran twice per texture lookup), and a sparse texture's page-table walk (hle_nvn.c vpt_walk) asks once per run of
 // physical pages, which mostly lie in one pool, where find_span scans every registered range (about 4,300 in a Mario Kart World race)

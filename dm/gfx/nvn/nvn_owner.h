@@ -142,11 +142,13 @@ int own_tex_end_locked(tex_t *t);   // a finalize: -1 when t is a copy and the o
 void own_prog_pin(uint64_t serial);
 
 // The change generation. g_ser_gen is read directly (an atomic load on the hot paths); only the owner's functions change it
-enum { SER_NOTES = 64,     // notes kept between two takes
+enum { SER_NOTES = 1024,   // notes kept between two takes. kid-with-sword-remake L10.5: 64 overflowed in Ocarina of Time (a pass of dead targets, the ghost trim and bind_stages' new
+                           // combinations between two takes), and each overflow started a new epoch: every texture ID's view took the slow path once (L10.5-prof: 85-90 % of the slow lookups)
        SER_LOG = 4096 };   // notes kept by generation: a cache further behind rebuilds whole
 extern _Atomic uint64_t g_ser_gen;
 void own_note(uint64_t serial);                                  // what serial stands for changed (the replay layer: a packaged texture's upload replaced); +1
 void own_epoch(void);                                            // a change no one serial names (an upload lost); +1
+uint64_t own_epochs(void);                                       // own_epoch calls so far (L10.5: [cpuprof])
 unsigned own_notes_take(uint64_t out[SER_NOTES], uint64_t *gen); // the serials noted since the last take (SER_NOTES of them at most: then as many as were noted), and the generation they reach
 int own_note_at(uint64_t gen, uint64_t *serial);                 // the serial noted at generation gen (0 for a change that touches no one serial's texture, a takeover): 1; 0 when that
                                                                  // change made no note (own_epoch) or the log has been overwritten since: the reader rebuilds whole
