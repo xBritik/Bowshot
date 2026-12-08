@@ -245,7 +245,7 @@ struct LauncherView: View {
             Divider()
             actionBar
         }
-        .frame(minWidth: 780, minHeight: 570)
+        .frame(minWidth: Launcher.minContent.width, minHeight: Launcher.minContent.height)
         .background(Color(nsColor: launcherPageColor))   // the page is darker than the grouped cards in both looks, so each group stands out; the header and the buttons share it
         .onReceive(NotificationCenter.default.publisher(for: .launcherFindSetting)) { _ in searchFocused = true }
         .onAppear {
@@ -762,7 +762,7 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
         w.title = name; w.titleVisibility = .hidden   // the header below names the game: the title bar says it once, for Mission Control and VoiceOver
         w.isReleasedWhenClosed = false; w.delegate = self
         w.titlebarAppearsTransparent = true; w.backgroundColor = launcherPageColor   // the title bar is the page's colour too
-        w.contentMinSize = NSSize(width: 780, height: 570)   // the action bar on one line while the cloud save is checked (Play Without It, about 762 pt), and every sidebar page and Reset All without scrolling; still fits a 1280 x 720 screen, the page scrolls
+        w.contentMinSize = Self.minContent   // for the pointer's live resize; windowWillResize and windowDidResize hold it on every other path
         w.contentMaxSize = NSSize(width: 1000, height: CGFloat.greatestFiniteMagnitude)   // a wider window would only stretch the rows across a large display
         window = w
         if !w.setFrameUsingName("Bowshot Launcher"), let screen = w.screen ?? NSScreen.main {   // the frame the player left, else the top centre of the screen
@@ -773,6 +773,7 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
             w.setFrame(frame, display: false)
             w.setFrameTopLeftPoint(NSPoint(x: visible.midX - w.frame.width / 2, y: visible.maxY))
         }
+        holdMinimum(w)   // a frame saved before the minimum was raised, or a screen smaller than it: the window is never smaller than minContent
         let host = NSHostingView(rootView: LauncherView(m: model, done: { [weak self] in self?.finish($0) }, askSupport: showSupport,
                                                 runPerf: perfAvailable() ? { [weak self] in self?.menuPerf() } : nil).bowshotControls())
         w.setFrameAutosaveName("Bowshot Launcher")
@@ -816,6 +817,28 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
         return .terminateNow   // not terminateCancel, which a logout or restart takes as a refusal and stops
     }
     func windowWillClose(_ n: Notification) { finish(false) }
+
+    /// The smallest content the window takes: the action bar on one line while the cloud save is checked (Play Without It, about 762 pt), and every sidebar page and Reset All
+    /// without scrolling (570 pt; the page scrolls). It still fits a 1280 x 720 screen. contentMinSize alone covers only the pointer's live resize: setFrame, a saved frame,
+    /// Zoom, a window manager or an accessibility client resize past it, so the delegate holds it too
+    static let minContent = NSSize(width: 780, height: 570)
+
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        let least = sender.frameRect(forContentRect: NSRect(origin: .zero, size: Self.minContent)).size
+        return NSSize(width: max(frameSize.width, least.width), height: max(frameSize.height, least.height))
+    }
+
+    func windowDidResize(_ n: Notification) { if let w = n.object as? NSWindow { holdMinimum(w) } }
+
+    /// Grows a window that ended smaller than minContent back to it, its top-left corner in place
+    private func holdMinimum(_ w: NSWindow) {
+        let content = w.contentRect(forFrameRect: w.frame)
+        guard content.width < Self.minContent.width || content.height < Self.minContent.height else { return }
+        let size = NSSize(width: max(content.width, Self.minContent.width), height: max(content.height, Self.minContent.height))
+        var frame = w.frameRect(forContentRect: NSRect(origin: content.origin, size: size))
+        frame.origin.y = w.frame.maxY - frame.height
+        w.setFrame(frame, display: true)
+    }
 
     func finish(_ play: Bool) {
         guard let w = window else { return }
