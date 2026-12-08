@@ -245,7 +245,7 @@ struct LauncherView: View {
             Divider()
             actionBar
         }
-        .frame(minWidth: 640, minHeight: 420)
+        .frame(minWidth: 780, minHeight: 570)
         .background(Color(nsColor: launcherPageColor))   // the page is darker than the grouped cards in both looks, so each group stands out; the header and the buttons share it
         .onReceive(NotificationCenter.default.publisher(for: .launcherFindSetting)) { _ in searchFocused = true }
         .onAppear {
@@ -762,7 +762,7 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
         w.title = name; w.titleVisibility = .hidden   // the header below names the game: the title bar says it once, for Mission Control and VoiceOver
         w.isReleasedWhenClosed = false; w.delegate = self
         w.titlebarAppearsTransparent = true; w.backgroundColor = launcherPageColor   // the title bar is the page's colour too
-        w.contentMinSize = NSSize(width: 640, height: 420)   // short enough for a 1280 x 720 screen: the header, the sidebar and the buttons stay, the page scrolls
+        w.contentMinSize = NSSize(width: 780, height: 570)   // the action bar on one line while the cloud save is checked (Play Without It, about 762 pt), and every sidebar page and Reset All without scrolling; still fits a 1280 x 720 screen, the page scrolls
         w.contentMaxSize = NSSize(width: 1000, height: CGFloat.greatestFiniteMagnitude)   // a wider window would only stretch the rows across a large display
         window = w
         if !w.setFrameUsingName("Bowshot Launcher"), let screen = w.screen ?? NSScreen.main {   // the frame the player left, else the top centre of the screen
