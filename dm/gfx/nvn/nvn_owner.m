@@ -26,7 +26,9 @@ void own_note(uint64_t serial) {
     uint64_t g = atomic_fetch_add(&g_ser_gen, 1) + 1; g_ser_log[g % SER_LOG] = (ser_lnote){g, serial};
     os_unfair_lock_unlock(&g_snote_lk);
 }
-void own_epoch(void) { atomic_fetch_add(&g_ser_gen, 1); }
+static _Atomic uint64_t g_own_epochs;
+void own_epoch(void) { atomic_fetch_add(&g_own_epochs, 1); atomic_fetch_add(&g_ser_gen, 1); }
+uint64_t own_epochs(void) { return atomic_load(&g_own_epochs); }
 unsigned own_notes_take(uint64_t out[SER_NOTES], uint64_t *gen) {
     os_unfair_lock_lock(&g_snote_lk); *gen = g_ser_gen; unsigned n = g_nsnote; memcpy(out, g_snote, n * sizeof *out); g_nsnote = 0; os_unfair_lock_unlock(&g_snote_lk);
     return n;

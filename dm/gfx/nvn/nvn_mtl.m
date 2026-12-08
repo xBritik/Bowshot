@@ -10000,7 +10000,7 @@ void mtl_prog_snapshot(prog_t *copy,const prog_t *source) {
 // kid-with-sword-remake L10.4: the fields a texture ID lookup reads (tex_fast, tex_fast_rid_meta, treg_fam_valid) and writes (used) come first, in one 128-byte cache line of the
 // Apple cores: they were at bytes 128-245 and 492 of the 496-byte entry, two lines per lookup, and the textures were 56-69 % of a full argument encode's time (Ocarina of Time,
 // iPhone 18 Pro, [cpuprof] argument setup). Fields by name only: nothing builds or reads an entry by position
-typedef struct { int ok; int view_pkg; void *view, *view_fam; uint64_t view_rid, view_fam_wh, view_ser, view_dirty, view_wgen; uint32_t view_pf, used; uint8_t view_hot, view_tt;
+typedef struct { int ok; int view_pkg; void *view, *view_fam; uint64_t view_rid, view_fam_wh, view_ser, view_dirty, view_wgen, view_rgen; uint32_t view_pf, used; uint8_t view_hot, view_tt;
                  tex_t t; view_t v; int has_v; uint64_t view_id, view_stamp; const void *view_span;   // view_pkg: CPU-written (packaged); only those depend on guest writes (view_dirty); view_pf / view_tt / view_fam / view_fam_wh: immutable pixelFormat / textureType / compressed NvImageHeap owner (retained via view) and effective geometry of view
                  void *palt[5], *palt_of[5]; uint64_t palt_rid[5];   // Four layered views (pool_lk) and the sampled buffer's float view. Pool snapshots can keep all of them at once.
                  void *alt, *alt_of; uint64_t alt_rid; uint8_t alt_type;   // alt: compatible view used when the shader's declared type differs from view (tex_fit), alt_of = the view it was built from
@@ -10016,13 +10016,13 @@ static int treg_serial_held(uint64_t serial) { return nvn_hm_get(&g_treg_serial,
 // down the slow path; a change without a note starts a new epoch, which sends them all (what every g_ser_gen bump did before). A battle map in Fire Emblem: Fortune's Weave changes a
 // few serials a frame (the per-stage program ring in bind_stages among them), and each change made the next pool walk (pool_gpu) resolve all ~5,000 IDs again, 2 ms a frame.
 // A sparse mapping that changes a texture's pages is a note too (treg_sparse_notes). Under g_rmu
-static uint64_t g_treg_ep = 1, g_ser_synced = 1;
+static uint64_t g_treg_ep = 1, g_ser_synced = 1, g_ep_why[2];   // g_ep_why: new epochs by cause (ser_sync; [cpuprof] texture bindings)
 static void treg_drop_views(treg_t *r);
 static void treg_drop_transient_all(int force);
 static void ser_sync(void) {
     uint64_t s[SER_NOTES];
     uint64_t sg; unsigned n = own_notes_take(s, &sg);
-    if (sg - g_ser_synced != n) { g_treg_ep++; treg_drop_transient_all(1); }
+    if (sg - g_ser_synced != n) { g_treg_ep++; treg_drop_transient_all(1); g_ep_why[n >= SER_NOTES]++; }   // L10.5: [0] a change with no note (own_epoch), [1] the notes overflowed
     else for (unsigned i = 0; i < n; i++) {
         int evicted = -1;
         for (int k = (int)(uintptr_t)nvn_hm_get(&g_treg_serial, &s[i]); k; k = g_treg[k - 1].next) {
@@ -10674,14 +10674,16 @@ static id<MTLTexture> treg_tex(const treg_t *r) { return r->gone ? tex_made(&r->
 // A packaged view looked at now (after treg_pkg_stamp): the clocks it saw. view_wgen / view_hot (kid-with-sword-remake L10.3): it stays clean while nvn_dirty_writes_gen stands, unless a
 // page of its texture is write-pending or hot (written with no fault: looked at each use, as T-141 wants). view_dirty == nvn_dirty_now() alone stood still only while no page anywhere
 // was write-pending; Ocarina of Time always holds some (its OS lock page), so every texture ID lookup took tex_by_id_ref and the page scan, twice per texture per draw
-static void treg_view_seen(treg_t *rp, uint64_t dg, uint64_t wg) {
-    rp->view_dirty = dg; rp->view_wgen = wg;
+// L10.5: with its pages in one range (view_span), the view keeps that range's generation (view_rgen, nvn_dirty_span_gen) instead: a stamp in another pool leaves it clean.
+// Taken before the look (the caller's rg), as wg is: a stamp in between makes the next lookup look again
+static void treg_view_seen(treg_t *rp, uint64_t dg, uint64_t wg, uint64_t rg) {
+    rp->view_dirty = dg; rp->view_wgen = wg; rp->view_rgen = rg;
     rp->view_hot = rp->view_pkg && (!rp->view_span || nvn_dirty_span_hot(rp->view_span, rp->t.mem, rp->t.L.size));
 }
 // The generation is nvn_dirty_stamp_gen (L10.4): with every page of the texture protected when it looked (view_hot 0), each write to them stamps a page; the replay thread's own writes
 // elsewhere (nvn_dirty_writes_gen) sent every packaged view through tex_by_id_ref again (Ocarina of Time: 800-1,100 such lookups a frame at 0.8-8 us, 90 % of the textures' time)
 static inline __attribute__((always_inline)) int treg_view_clean(const treg_t *r) {
-    return !r->view_pkg || (!r->view_hot && r->view_wgen == nvn_dirty_stamp_gen()) || r->view_dirty == nvn_dirty_now();
+    return !r->view_pkg || (!r->view_hot && (r->view_span ? r->view_rgen == nvn_dirty_span_gen(r->view_span) : r->view_wgen == nvn_dirty_stamp_gen())) || r->view_dirty == nvn_dirty_now();
 }
 static void treg_pkg_stamp(treg_t *rp, id<MTLTexture> base) {
     rp->view_span = NULL; if (!rp->view_pkg) return;
@@ -10715,16 +10717,25 @@ static int treg_swizzle(const treg_t *r, MTLPixelFormat base_pf, int in_place, u
 // Caller holds g_rmu through the handoff. The registration owns every non-null result in rp->view.
 #define tex_by_id(tid) ((__bridge id<MTLTexture>)tex_by_id_ref(tid))
 static uint64_t g_stat_tex_slow;   // texture ID lookups past tex_fast's test (t_view_hot)
+// L10.5, DM_NVN_CPUPROF: why a lookup came here, the first that holds: 0 no view, 1 its serial epoch moved (view_ser), 2 a page of its own write-pending or hot (view_hot),
+// 3 a page was stamped since it looked (nvn_dirty_stamp_gen), 4 not packaged or other ([cpuprof] texture bindings)
+static uint64_t g_tsl_why[5];
+static int cp_on(void);
 static void *tex_by_id_ref(int tid) {
     g_stat_tex_slow++;
+    if (__builtin_expect(cp_on(), 0) && tid >= 0 && tid < g_ntreg && g_treg[tid].ok) {
+        const treg_t *w = &g_treg[tid];
+        g_tsl_why[!w->view ? 0 : w->view_ser != g_treg_ep ? 1 : (w->view_pkg && w->view_hot) ? 2 : (w->view_pkg && (w->view_span ? w->view_rgen != nvn_dirty_span_gen(w->view_span) : w->view_wgen != nvn_dirty_stamp_gen())) ? 3 : 4]++;
+    }
     if (g_tpool_n && tid >= g_tpool_n) { if (!g_stat_tex_oob++) MLOG("texture ID %d outside the pool (capacity %d) treated as an empty slot: reads 0", tid, g_tpool_n); return NULL; }
     if (tid < 0 || tid >= g_ntreg || !g_treg[tid].ok) { RED_ONCE(10, "texture ID %d not registered", tid); return NULL; }
     treg_t *rp = &g_treg[tid];
     if (!g_pool_walk) rp->used = g_tu_now;   // a binding: a use (tu_pass)
+    const void *sp0 = rp->view_span; uint64_t rg0 = nvn_dirty_span_gen(sp0);   // L10.5: the view's range generation, taken first like the others
     uint64_t sg = treg_ep(), wg = nvn_dirty_stamp_gen(), dg = nvn_dirty_now();   // Take the generations first and then look up: if a change happens in between, the next time must take the slow path
-    if (rp->view && rp->view_ser == sg && (!rp->view_pkg || (!rp->view_hot && rp->view_wgen == wg) || rp->view_dirty == dg)) return rp->view;
+    if (rp->view && rp->view_ser == sg && (!rp->view_pkg || (!rp->view_hot && (sp0 ? rp->view_rgen == rg0 : rp->view_wgen == wg)) || rp->view_dirty == dg)) return rp->view;
     // A packaged texture whose pages nobody wrote since its upload stamp is what tex_mtl_ would find clean (the same test): keep the view without the serial table lookup
-    if (rp->view && rp->view_ser == sg && rp->view_span && !nvn_dirty_since_span(rp->view_span, rp->t.mem, rp->t.L.size, rp->view_stamp)) { rp->view_dirty = dg; rp->view_wgen = wg; rp->view_hot = 0; return rp->view; }   // clean since the stamp: no page hot (a hot page counts as written), so no second scan (L10.4)
+    if (rp->view && rp->view_ser == sg && rp->view_span && !nvn_dirty_since_span(rp->view_span, rp->t.mem, rp->t.L.size, rp->view_stamp)) { rp->view_dirty = dg; rp->view_wgen = wg; rp->view_rgen = rg0; rp->view_hot = 0; return rp->view; }   // clean since the stamp: no page hot (a hot page counts as written), so no second scan (L10.4)
     id<MTLTexture> v = (__bridge id<MTLTexture>)rp->view;
     // Guest writes (nvn_dirty_now) matter only to textures taken from their storage (tex_from_storage: packaged, CPU-written, sparse pools, CPU-visible SPARSE compressed):
     // a texture that becomes CPU-written later bumps g_ser_gen once (mtl_tex_cpu_written), which sends its ID through here again.
@@ -10736,7 +10747,7 @@ static void *tex_by_id_ref(int tid) {
         // base is nil when the ID has no texture now (a gone texture not made again, a texture that could not be made): a cached base texture has no parent either, so nil == nil
         // used to keep the cached texture and mark it valid again, and the fast paths (tex_fast_rid) gave the pool tables its resource ID after the host had released it and dropped
         // its residency: GPU page faults in the shaders that sample it (docs/reference/rendering.md, "A texture ID with no texture kept its cached view")
-        if (base && (base == v || v.parentTexture == base)) { rp->view_ser = sg; treg_pkg_stamp(rp, base); treg_view_seen(rp, dg, wg); return rp->view; }
+        if (base && (base == v || v.parentTexture == base)) { rp->view_ser = sg; treg_pkg_stamp(rp, base); treg_view_seen(rp, dg, wg, rp->view_span == sp0 ? rg0 : 0); return rp->view; }
         defer_obj_unref(v); CFRelease(rp->view); rp->view = NULL; rp->view_fam = NULL; rp->view_rid = rp->view_fam_wh = 0; rp->view_pf = 0; rp->view_tt = 0; v = nil;
     } else base = treg_tex(rp);
     treg_t r = *rp;
@@ -10820,7 +10831,7 @@ static void *tex_by_id_ref(int tid) {
     }
     rp->view = (void *)CFBridgingRetain(v); rp->view_rid = v.gpuResourceID._impl; rp->view_tt = (uint8_t)v.textureType; rp->view_pf = (uint32_t)v.pixelFormat;
     { uint64_t fwh = 0; NvImageHeap *fo = fam_owner(v, &fwh); rp->view_fam = (fo && fo->compressed) ? (__bridge void *)fo : NULL; rp->view_fam_wh = rp->view_fam ? fwh : 0; }
-    rp->view_ser = sg; treg_pkg_stamp(rp, base); treg_view_seen(rp, dg, wg);
+    rp->view_ser = sg; treg_pkg_stamp(rp, base); treg_view_seen(rp, dg, wg, rp->view_span == sp0 ? rg0 : 0);
     if (rp->stand) { treg_drop_stand(rp); g_stand_done++; }   // the tables take the ID again (own_note), or are updated by pool_seen_scan
     return rp->view;
 }
@@ -18651,7 +18662,13 @@ static void ea_report(void) {
     for (int i = 0; i < EA_N; i++) if (g_ea_n[i]) { int n = snprintf(line + at, sizeof line - at, " %s %.1f ms (%llu, %.2f us each);", g_ea_name[i], g_ea_ns[i] / 1e6, (unsigned long long)g_ea_n[i], g_ea_ns[i] / 1e3 / g_ea_n[i]); if (n > 0) at += (size_t)n < sizeof line - at ? (size_t)n : sizeof line - at - 1; }
     { char tl[700] = {0}; size_t ta = 0;
       for (int i = 0; i < TB_N; i++) if (g_tb_n[i]) { int n = snprintf(tl + ta, sizeof tl - ta, " %s %llu (%.1f ms, %.3f us each);", g_tb_name[i], (unsigned long long)g_tb_n[i], g_tb_ns[i] / 1e6, g_tb_ns[i] / 1e3 / g_tb_n[i]); if (n > 0) ta += (size_t)n < sizeof tl - ta ? (size_t)n : sizeof tl - ta - 1; }
-      if (ta) MLOG("[cpuprof] texture bindings:%s", tl);
+      if (ta) MLOG("[cpuprof] texture bindings:%s; slow lookups by cause: no view %llu, serial epoch %llu, own page hot %llu, a page stamped since %llu, other %llu", tl,
+                   (unsigned long long)g_tsl_why[0], (unsigned long long)g_tsl_why[1], (unsigned long long)g_tsl_why[2], (unsigned long long)g_tsl_why[3], (unsigned long long)g_tsl_why[4]);
+      memset(g_tsl_why, 0, sizeof g_tsl_why);
+      static uint64_t pe0, pe1, poe; uint64_t oe = own_epochs();
+      MLOG("[cpuprof] texture ID epochs: %llu new (%llu from a change with no note: own_epoch called %llu times; %llu from more than %d notes between two takes)", (unsigned long long)(g_ep_why[0] - pe0 + g_ep_why[1] - pe1),
+           (unsigned long long)(g_ep_why[0] - pe0), (unsigned long long)(oe - poe), (unsigned long long)(g_ep_why[1] - pe1), SER_NOTES);
+      pe0 = g_ep_why[0]; pe1 = g_ep_why[1]; poe = oe;
       memset(g_tb_n, 0, sizeof g_tb_n); memset(g_tb_ns, 0, sizeof g_tb_ns); }
     MLOG("[cpuprof] argument setup: %llu full encodes %.1f ms (%.2f us each), %llu patched %.1f ms (%.2f us each); full encodes by part:%s", (unsigned long long)g_ea_full, tot / 1e6, g_ea_full ? tot / 1e3 / g_ea_full : 0,
          (unsigned long long)g_ea_patch_n, g_ea_patch_ns / 1e6, g_ea_patch_n ? g_ea_patch_ns / 1e3 / g_ea_patch_n : 0, line);
