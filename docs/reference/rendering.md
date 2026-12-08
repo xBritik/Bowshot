@@ -3283,3 +3283,11 @@ another game (Media.Vision's MVGL engine, SDK 6.4.0) and another game (LÖVE 11.
 - **Fix:** advance only this cache's epoch after proving every writable reflected storage binding disjoint. Preserve global invalidation for other consumers; unknown kinds, bad slots, sparse aliases, overflow, overlapping input and stale epochs/submissions remain conservative. Indexed draws protect the whole remaining input buffer because a GPU-written firstIndex can address beyond output capacity.
 - **Check:** `check_t_ixc_ranges` exercises 22 allocation/range assertions under Metal validation, including RAW overlap, record boundaries, stale generations, unknown writes and indexed inputs beyond conversion capacity.
 - **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#indirect-cache-range-extraction).
+
+### Frame generation showed a taller picture squashed into 16:9
+
+- **Symptom:** with `DM_FRAMEGEN=1` and `DM_SCREEN_ASPECT=1.6` (MacBook 16:10), black bars above and below and a picture about 10 % too flat. Right without frame generation.
+- **Cause:** the present's shape comes from the window texture and its crop. Ocarina of Time draws the taller picture into a 1920x1080 crop of its 2560x1600 window textures, so the shape comes from the texture. Frame generation copies the crop alone into a snapshot, whose own size is the crop's: it read as 16:9.
+- **Fix:** a snapshot that holds a crop alone, and the frame generated from it, keep the shape of the original (`present_shape_keep`, `nvn_mtl.m`).
+- **Check:** `t_framegen shape` (in `check_t_framegen`).
+- **Found on:** [Ocarina of Time](../../dm/games/0400486024DEC000/README.md#found-on-this-game).
