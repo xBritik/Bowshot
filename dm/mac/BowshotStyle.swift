@@ -14,6 +14,7 @@ enum BS {
     static let controlHover = dynamic(0x3D3D40, 0xF4F4F6)
     static let controlBorder = dynamic(0x47474A, 0xD0D0D5)  // the 1 px edge of a plate
     static let track = dynamic(0x3A3A3C, 0xDCDCE1)          // control-fill: a switch that is off, a slider's track, the segments' and the search field's ground
+    static let trackHover = dynamic(0x444447, 0xD4D4DA)
     static let tick = dynamic(0x5C5C60, 0xB0B0B6)           // control-border: a slider's stops
     static let onAccent = Color(nsColor: .alternateSelectedControlTextColor)
     static let thumbShadow = Color.black.opacity(0.3)
@@ -119,7 +120,7 @@ struct BSPopup: View {
     }
 }
 
-/// The pop-up's plate: a plain button's, a little shorter and with less room on the right, where the chevron is
+/// The pop-up's plate: filled with the controls' ground and without an edge, with less room on the right, where the chevron is
 private struct BSMenuButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { BSMenuButtonBody(configuration: configuration) }
 }
@@ -135,8 +136,7 @@ private struct BSMenuButtonBody: View {
             .foregroundStyle(Color.primary)
             .padding(.leading, 9).padding(.trailing, 7)
             .frame(minHeight: 22)
-            .background(shape.fill(hover ? BS.controlHover : BS.control))
-            .overlay(shape.strokeBorder(BS.controlBorder, lineWidth: 1))
+            .background(shape.fill(hover ? BS.trackHover : BS.track))   // no edge: a filled plate on the controls' ground, as the search field
             .opacity(configuration.isPressed ? 0.72 : enabled ? 1 : 0.45)
             .contentShape(shape)
             .onHover { hover = $0 && enabled }
