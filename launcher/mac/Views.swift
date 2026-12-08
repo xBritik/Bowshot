@@ -29,7 +29,7 @@ struct ContentView: View {
         .background(Color(nsColor: Look.page))
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: m.step)
         .sheet(isPresented: Binding(get: { m.updater != nil }, set: { if !$0 { m.updater?.cancel(); m.updater = nil } })) {
-            if let u = m.updater { UpdateSheet(u: u, busy: m.busy, quit: m.quitForUpdate) { m.updater = nil } }
+            if let u = m.updater { UpdateSheet(u: u, busy: m.busy, quit: m.quitForUpdate) { m.updater = nil }.bowshotControls() }
         }
     }
 }
@@ -49,7 +49,7 @@ struct UpdateBanner: View {
                     Text("Bowshot \(release.version) is available").fontWeight(.semibold)
                     HStack(spacing: 4) {
                         if let current = UpdateCheck.runningVersion { Text("You have \(current).").foregroundStyle(.secondary); Text("·").foregroundStyle(.tertiary).accessibilityHidden(true) }
-                        Link("View the Release", destination: release.url).pointerStyle(.link)
+                        Link("View the Release", destination: release.url).buttonStyle(.link).pointerStyle(.link)
                             .help("Open the release page of Bowshot \(release.version) in your browser")
                     }
                     .font(.subheadline)
@@ -315,7 +315,7 @@ struct SetupScreen: View {
             } trailing: {
                 Button("Continue") { m.step = .game }
                     .help("Go on to choosing your game (Return)")
-                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!m.setupReady)
+                    .buttonStyle(.bsProminent).keyboardShortcut(.defaultAction).disabled(!m.setupReady)
             }
         }
         .onChange(of: m.setupBusy) { _, busy in if busy != nil { showLog = true } }
@@ -398,7 +398,7 @@ struct GameScreen: View {
             } trailing: {
                 Button("Build My Local Game") { m.startBuild() }
                     .help("Start building the game on this Mac (Return)")
-                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    .buttonStyle(.bsProminent).keyboardShortcut(.defaultAction)
                     .disabled(m.folderProblem != nil || !m.setupReady || m.keysMissing)
             }
         }
@@ -644,7 +644,7 @@ struct BuildScreen: View {
                 } trailing: {
                     Button("Report on GitHub…") { m.reportOnGitHub() }
                         .help("Open a new issue on GitHub and copy the report: paste it into the issue")
-                    Button("Try Again") { m.startBuild() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    Button("Try Again") { m.startBuild() }.buttonStyle(.bsProminent).keyboardShortcut(.defaultAction)
                 }
             } else {
                 Footer {
@@ -732,7 +732,7 @@ struct DoneScreen: View {
             } trailing: {
                 Button("Show in Finder") { m.showApp() }
                 Button("Open Game") { m.openGame() }
-                    .help("Open the game from this build (Return)").buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    .help("Open the game from this build (Return)").buttonStyle(.bsProminent).keyboardShortcut(.defaultAction)
             }
         }
         .onAppear { m.checkInstall(); m.measureCaches() }

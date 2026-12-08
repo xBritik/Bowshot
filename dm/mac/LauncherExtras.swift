@@ -39,9 +39,8 @@ struct SettingsSearchField: View {
                     .buttonStyle(.plain).foregroundStyle(.secondary).help("Clear the search").accessibilityLabel("Clear the search")
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.07)))
-        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+        .padding(.horizontal, 8).frame(height: 28)
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(BS.track))   // the design system's search field: the controls' ground, no edge
     }
 }
 
@@ -206,6 +205,7 @@ struct SaveBackupsSection: View {
                     backups = SaveBackups.list()
                     if let outcome { message = outcome }
                 }
+                .bowshotControls()
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in backups = SaveBackups.list() }
         }
@@ -244,7 +244,7 @@ struct SaveBackupsSheet: View {
                 Button("Show in Finder") { if let f = SaveBackups.folder { NSWorkspace.shared.activateFileViewerSelecting([chosen?.url ?? f]) } }
                 Spacer()
                 Button("Cancel") { done(nil) }.keyboardShortcut(.cancelAction)
-                Button("Restore…") { confirm = true }.keyboardShortcut(.defaultAction).disabled(chosen == nil || chosen?.empty == true)
+                Button("Restore…") { confirm = true }.buttonStyle(.bsProminent).keyboardShortcut(.defaultAction).disabled(chosen == nil || chosen?.empty == true)
             }
         }
         .padding(20)

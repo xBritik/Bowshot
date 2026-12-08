@@ -235,16 +235,16 @@ struct UpdateSheet: View {
         switch u.phase {
         case .offer:
             Button("Cancel", action: close).keyboardShortcut(.cancelAction)
-            Button("Update") { u.start() }.keyboardShortcut(.defaultAction)
+            Button("Update") { u.start() }.buttonStyle(.bsProminent).keyboardShortcut(.defaultAction)
         case .downloading, .checking:
             Button("Cancel") { u.cancel(); close() }.keyboardShortcut(.cancelAction)
         case .ready(let app):
             Button("Later", action: close).keyboardShortcut(.cancelAction)
-            Button("Open Bowshot \(u.release.version)") { u.openNew(app, done: quit) }.keyboardShortcut(.defaultAction)
+            Button("Open Bowshot \(u.release.version)") { u.openNew(app, done: quit) }.buttonStyle(.bsProminent).keyboardShortcut(.defaultAction)
                 .disabled(busy).help(busy ? "Wait for the running step to finish" : "")
         case .failed:
             Button("Close", action: close).keyboardShortcut(.cancelAction)
-            Button("Open the Release Page") { NSWorkspace.shared.open(u.release.url); close() }.keyboardShortcut(.defaultAction)
+            Button("Open the Release Page") { NSWorkspace.shared.open(u.release.url); close() }.buttonStyle(.bsProminent).keyboardShortcut(.defaultAction)
         }
     }
 }

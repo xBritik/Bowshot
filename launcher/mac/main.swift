@@ -60,7 +60,7 @@ final class BuilderDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         window.titlebarAppearsTransparent = true; window.backgroundColor = Look.page   // the title bar is the page's colour, as in the game's settings window
         window.delegate = self
         window.minSize = NSSize(width: 680, height: 540)
-        window.contentView = NSHostingView(rootView: ContentView(m: model))
+        window.contentView = NSHostingView(rootView: ContentView(m: model).bowshotControls())   // Bowshot's controls (dm/mac/BowshotStyle.swift)
         if let look = ProcessInfo.processInfo.environment["BOWSHOT_APPEARANCE"] { NSApp.appearance = NSAppearance(named: look == "light" ? .aqua : .darkAqua) }   // interface test only: check both looks without touching the Mac's setting
         window.center()
         window.setFrameAutosaveName("BowshotBuilder")   // the window comes back where it was left

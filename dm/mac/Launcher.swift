@@ -252,7 +252,7 @@ struct LauncherView: View {
             UpdateCheck.automaticCheck(current: UpdateCheck.runningVersion) { outcome in if case .newer(let release) = outcome { update = release } }
             if askSupport { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { supportShown = true } }   // after the window has shown, so it is a sheet on the window and not a surprise at the first frame
         }
-        .sheet(isPresented: $supportShown) { SupportSheet { supportShown = false } }
+        .sheet(isPresented: $supportShown) { SupportSheet { supportShown = false }.bowshotControls() }
         .onChange(of: m.changed) { _, changed in   // a change after Reset All ends its Undo, in the sidebar's button and in Edit > Undo alike: undoing it then would also throw away that change
             guard changed, resetUndo != nil else { return }
             resetUndo = nil
@@ -381,7 +381,7 @@ struct LauncherView: View {
                 Text("Built with Bowshot \(v)").foregroundStyle(.secondary)
                 Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
             }
-            Link("Help Bowshot exist", destination: supportPageURL).lineLimit(1).pointerCursor()   // the same Ko-fi page as the README's, in the support message's words
+            Link("Help Bowshot exist", destination: supportPageURL).buttonStyle(.link).lineLimit(1).pointerCursor()   // the same Ko-fi page as the README's, in the support message's words
                 .help("Open the Ko-fi page of Bowshot's author in your browser")
             Spacer(minLength: 12)
             if checking {
@@ -392,12 +392,12 @@ struct LauncherView: View {
                 Link(destination: release.url) {
                     Label("Bowshot \(release.version) is available", systemImage: "arrow.down.circle.fill").lineLimit(1)
                 }
-                .pointerCursor()
+                .buttonStyle(.link).pointerCursor()
                 .help("Open the release page of Bowshot \(release.version) in your browser")
                 .padding(.trailing, 4)
             }
             Button("Quit") { done(false) }.keyboardShortcut(.cancelAction).controlSize(.large).font(.body)
-            Button("Play") { start() }.keyboardShortcut(.defaultAction).controlSize(.large).disabled(checking).font(.body)
+            Button("Play") { start() }.buttonStyle(.bsProminent).keyboardShortcut(.defaultAction).controlSize(.large).disabled(checking).font(.body)
         }
         .font(.callout)   // the credit, the links and the notice; the buttons keep the body size
         .padding(.horizontal, 20).padding(.vertical, 14)
@@ -514,11 +514,10 @@ struct QualitySection: View {
         let title = custom ? "Custom" : m.presets[shown].name
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                Slider(value: Binding(get: { dragging ?? Double(shown) }, set: { dragging = $0; m.choosePreset(Int($0.rounded())) }), in: 0...Double(count - 1), step: 1) { editing in
+                BSSlider(value: Binding(get: { dragging ?? Double(shown) }, set: { dragging = $0; m.choosePreset(Int($0.rounded())) }), bounds: 0...Double(count - 1), step: 1) { editing in
                     if !editing, let v = dragging { m.choosePreset(Int(v.rounded())) }   // the stop overwrites the Custom values, even when the thumb did not move
                     if !editing { dragging = nil }
                 }
-                .labelsHidden()
                 .accessibilityLabel("Quality")
                 .accessibilityValue(title)
                 .accessibilityHint("From the lightest on the left to the best picture on the right")
@@ -528,7 +527,7 @@ struct QualitySection: View {
                     GeometryReader { g in
                         ForEach(Array(m.presets.enumerated()), id: \.element.id) { i, p in
                             let half = (Double(p.name.count) * 6 + 8) / 2
-                            let x = 10 + Double(i) / Double(max(count - 1, 1)) * (g.size.width - 20)
+                            let x = BSSlider.thumb / 2 + Double(i) / Double(max(count - 1, 1)) * (g.size.width - BSSlider.thumb)   // under each stop of the slider
                             let current = i == shown && !custom
                             Button { m.choosePreset(i) } label: {
                                 Text(p.name).font(.caption2).fixedSize().padding(.horizontal, 4).contentShape(Rectangle())
@@ -590,12 +589,10 @@ struct MicrophoneDeviceRow: View {
                 let value = String(cString: uid)
                 LabeledContent("Microphone input", value: devices.first { $0.uid == value }?.name ?? "System Default")
             } else {
-                Picker("Microphone input", selection: $savedDevice) {
-                    Text("System Default").tag("default")
-                    if savedDevice != "default", !devices.contains(where: { $0.uid == savedDevice }) {
-                        Text("Selected device unavailable").tag(savedDevice)
-                    }
-                    ForEach(devices) { Text($0.name).tag($0.uid) }
+                let missing = savedDevice != "default" && !devices.contains { $0.uid == savedDevice }
+                LabeledContent("Microphone input") {
+                    BSPopup(title: "Microphone input", options: [(tag: "default", text: "System Default")] + (missing ? [(tag: savedDevice, text: "Selected device unavailable")] : [])
+                                + devices.map { (tag: $0.uid, text: $0.name) }, selection: $savedDevice)
                 }
             }
         }
@@ -777,7 +774,7 @@ private final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate 
             w.setFrameTopLeftPoint(NSPoint(x: visible.midX - w.frame.width / 2, y: visible.maxY))
         }
         let host = NSHostingView(rootView: LauncherView(m: model, done: { [weak self] in self?.finish($0) }, askSupport: showSupport,
-                                                runPerf: perfAvailable() ? { [weak self] in self?.menuPerf() } : nil))
+                                                runPerf: perfAvailable() ? { [weak self] in self?.menuPerf() } : nil).bowshotControls())
         w.setFrameAutosaveName("Bowshot Launcher")
         host.sizingOptions = []   // the window keeps the size the player gives it: each page scrolls inside it
         w.contentView = host
