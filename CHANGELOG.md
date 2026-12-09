@@ -1,7 +1,14 @@
 # Changelog
 
-## 0.2.2 (unreleased)
+## 0.3.0 (8 Dec 2026)
 
+A new look for the settings window and the builder, controller options, a pause in background, cheats for every player, and engine fixes from nxnative. The shaders are translated again, so rebuilding your game takes much longer than a usual rebuild.
+
+- **Settings window: a sidebar.** One page per subject (Game, Controls, Microphone, Saves, and under **Advanced** the rest), one card per section, a badge counting the settings of a page that differ from their tested values, and **Reset All** with **Undo**. The window reopens on the page you left.
+- **White flashes in foliage on M2, flat trees on M1 and M2, hangs on M4.** Shader fixes from nxnative ([#21](https://github.com/xBritik/Bowshot/issues/21)). Not tested on an M1, M2 or M4. The M1 and M2 GPU hang in Death Mountain Crater has a workaround whose cause is still unknown.
+- **Lens of Truth.** From nxnative: a fix for the drawing of the surfaces it reveals. Not checked in play.
+- **Safer saves.** From nxnative: a save is committed in one atomic step, and a lock keeps two writers from writing it at once.
+- **Smaller Macs.** From nxnative: the shader prewarm at startup and the GPU caches are limited by the Mac's memory.
 - **16:10 with frame generation.** With **MacBook (16:10)** and frame generation both on, the picture was squashed into 16:9 with black bars. It now keeps its shape.
 - **Less CPU work per draw.** From kid-with-sword-remake L10.5: a write in one memory area no longer sends the textures of every other one through the slow lookup. Measured there on an iPhone; not measured on a Mac.
 - **MacBook (16:10) picture shape in Ocarina of Time.** From nxnative: the camera no longer jumps in zoom, more menu and HUD parts (dungeon minimap icons among them) fit the taller screen, and a race between threads in the camera fix is closed. Only with **Picture shape** other than 16:9.
