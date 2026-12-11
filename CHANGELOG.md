@@ -9,6 +9,12 @@ A new look for the settings window and the builder, controller options, a pause 
 - **Lens of Truth.** From nxnative: a fix for the drawing of the surfaces it reveals. Not checked in play.
 - **Safer saves.** From nxnative: a save is committed in one atomic step, and a lock keeps two writers from writing it at once.
 - **Smaller Macs.** From nxnative: the shader prewarm at startup and the GPU caches are limited by the Mac's memory.
+- **Flicker in Kokiri Forest's haze on M1 and M2.** From nxnative ([#3945](https://github.com/seedds/nxnative/issues/3945)): Apple's compiler emitted no fence for the shared-memory fence of the haze's light kernel there, so single pixels flickered 64 pixels apart. The fence now orders device memory too. Found and checked upstream on an M2 Pro; not checked here, and the full M1 and M2 retest is open.
+- **A stale picture from a texture the CPU rewrites.** From nxnative: a small texture the GPU had drawn into, whose memory the game then reused and filled from the CPU, kept showing the old picture.
+- **A stutter on a screen slower than the game's rate.** From nxnative: on a screen that refreshes at 48 Hz under a 60 Hz request, normal frames were taken for late ones, which gave a 41.7 ms stutter every 100 frames. Only on such a screen; not checked here.
+- **Clears of 3D, array and cube textures in one pass.** From nxnative: one render pass for all the slices instead of a pass and a barrier per slice.
+- **Threads start with the creator's floating-point mode.** From nxnative: the Switch copies the creating thread's FPCR and FPSR to a new thread, macOS starts it at zero. Not seen in Ocarina of Time; taken for exactness.
+- **The builder finds an Apple silicon Mac inside a sandbox, and under Rosetta.** From nxnative: it no longer reads a refused `sysctl` as an Intel Mac.
 - **16:10 with frame generation.** With **MacBook (16:10)** and frame generation both on, the picture was squashed into 16:9 with black bars. It now keeps its shape.
 - **Less CPU work per draw.** From kid-with-sword-remake L10.5: a write in one memory area no longer sends the textures of every other one through the slow lookup. Measured there on an iPhone; not measured on a Mac.
 - **MacBook (16:10) picture shape in Ocarina of Time.** From nxnative: the camera no longer jumps in zoom, more menu and HUD parts (dungeon minimap icons among them) fit the taller screen, and a race between threads in the camera fix is closed. Only with **Picture shape** other than 16:9.
