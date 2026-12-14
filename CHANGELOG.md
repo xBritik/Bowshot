@@ -4,6 +4,7 @@
 
 A new look for the settings window and the builder, controller options, a pause in background, cheats for every player, and engine fixes from nxnative. The shaders are translated again, so rebuilding your game takes much longer than a usual rebuild.
 
+- **60 fps kept in fullscreen on a ProMotion screen.** From nxnative: after about 100 s in fullscreen on a 120 Hz screen, macOS could drop the game to 53-59 fps. Plain 60 and 30 fps now pace their frames without the display link there; frame generation keeps it. Reported and measured upstream on macOS 27.2.1; not measured here.
 - **Settings window: a sidebar.** One page per subject (Game, Controls, Microphone, Saves, and under **Advanced** the rest), one card per section, a badge counting the settings of a page that differ from their tested values, and **Reset All** with **Undo**. The window reopens on the page you left.
 - **White flashes in foliage on M2, flat trees on M1 and M2, hangs on M4.** Shader fixes from nxnative ([#21](https://github.com/xBritik/Bowshot/issues/21)). Not tested on an M1, M2 or M4. The M1 and M2 GPU hang in Death Mountain Crater has a workaround whose cause is still unknown.
 - **Lens of Truth.** From nxnative: a fix for the drawing of the surfaces it reveals. Not checked in play.
