@@ -49,7 +49,7 @@ def main():
     if dist.exists(): sys.exit(f'{dist} exists: remove it first (the packager needs a fresh folder)')
     run('python3', 'tools/package_builder.py')
     subprocess.run(['shasum', '-a', '256', '-c', 'SHA256SUMS.txt'], cwd=dist, check=True)
-    files = [dist / f'Bowshot-{version}-macOS-arm64.zip', dist / f'Bowshot-{version}-source.zip', dist / 'SHA256SUMS.txt']
+    files = [dist / f'Bowshot-{version}-macOS-arm64.zip', dist / 'SHA256SUMS.txt']
     text = notes(version)
     (dist / 'RELEASE-NOTES.md').write_text(text)
     if args.dry_run: print(f'dry run: {len(files)} files and notes ready in {dist}'); return
