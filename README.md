@@ -148,7 +148,7 @@ uv run --no-project --python 3.14 -m unittest discover -s tests -v
 uv run --no-project --python 3.14 tools/package_builder.py
 ```
 
-`dist/<version>/` holds the builder app and ZIP, a source ZIP, `SHA256SUMS.txt` and `CONTENT-CHECK.json`. Publish only the builder ZIP as a release asset. `--beta N` makes a local test build. Run `python3 tools/check_content.py --staged` before staging changes: game files, saves, keys and anything generated from them never belong in the repository.
+`dist/<version>/` holds the builder app and ZIP, `SHA256SUMS.txt` and `CONTENT-CHECK.json`. Publish only the builder ZIP and `SHA256SUMS.txt` as release assets; GitHub adds the source archives itself. `--beta N` makes a local test build. Run `python3 tools/check_content.py --staged` before staging changes: game files, saves, keys and anything generated from them never belong in the repository.
 
 To see the settings window without a game, run `scripts/preview_launcher.py`; for a build without the builder window, run `bash scripts/bowshot_build.sh --build <game folder>`. The internals are in [docs/development.md](docs/development.md).
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 (unreleased)
+
+- **Releases no longer attach a separate source ZIP.** GitHub already offers the tag's source on every release. The packager writes `SHA256SUMS.txt` for the builder ZIP only.
+
 ## 0.3.0 (14 Dec 2026)
 
 New settings and builder windows, more controller options, a pause in the background, cheats for every player and engine fixes from nxnative.

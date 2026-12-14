@@ -6,7 +6,6 @@ import json
 import plistlib
 import shutil
 import subprocess
-import zipfile
 from pathlib import Path
 from check_content import ROOT, check, publication_files
 
@@ -47,7 +46,7 @@ def main():
     docs.mkdir(parents=True)
     print('Copying checked source and compiler tools; no game inputs are accepted.', flush=True)
     for p in paths:
-        if not in_builder(p.relative_to(ROOT)): continue   # the source ZIP below keeps them; the builder app carries only what a build runs
+        if not in_builder(p.relative_to(ROOT)): continue   # the repository keeps them; the builder app carries only what a build runs
         target = engine / p.relative_to(ROOT)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(p, target)
@@ -90,15 +89,8 @@ def main():
         raise SystemExit('Bundled engine failed content check: ' + json.dumps(errors))
     archive = dist / f'Bowshot-{version}-macOS-arm64.zip'
     run('ditto', '-c', '-k', '--norsrc', '--noextattr', '--noacl', '--keepParent', app, archive)  # no __MACOSX/ metadata entries
-    source_zip = dist / f'Bowshot-{version}-source.zip'
-    with zipfile.ZipFile(source_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-        for p in paths:
-            z.write(p, 'Bowshot/' + p.relative_to(ROOT).as_posix())
-    hashes = []
-    for p in (archive, source_zip):
-        digest = hashlib.file_digest(p.open('rb'), 'sha256').hexdigest()
-        hashes.append(f'{digest}  {p.name}')
-    (dist / 'SHA256SUMS.txt').write_text('\n'.join(hashes) + '\n')
+    digest = hashlib.file_digest(archive.open('rb'), 'sha256').hexdigest()
+    (dist / 'SHA256SUMS.txt').write_text(f'{digest}  {archive.name}\n')   # no source ZIP: GitHub attaches the tag's source to every release
     (dist / 'CONTENT-CHECK.json').write_text(json.dumps({'source': report, 'bundled_engine': bundled_report, 'upstream_revision': (ROOT / 'UPSTREAM-REVISION').read_text().strip(), 'game_assets_included': False}, indent=2) + '\n')
     print('Prepared game-free release files in ' + str(dist))
 
