@@ -6390,6 +6390,43 @@ void mtl_tex_gpu_written(const tex_t *t) {
     }
     pthread_mutex_unlock(&g_gws_mu);
 }
+static void gws_clear(uintptr_t lo, uintptr_t hi) {   // explicit CPU write over [lo, hi): remove or trim overlapping GPU-written spans; g_gws_mu held
+    if (hi <= lo) {
+        return;
+    }
+    size_t i = gws_find(lo), j = i;
+    while (j < g_ngws && g_gws[j].lo < hi) {
+        j++;
+    }
+    if (i == j) {
+        return;
+    }
+    int nl = g_gws[i].lo < lo, nr = g_gws[j - 1].hi > hi;
+    gws_span left = nl ? g_gws[i] : (gws_span){0}, right = nr ? g_gws[j - 1] : (gws_span){0};
+    left.hi = lo;
+    right.lo = hi;
+    size_t n = (size_t)nl + (size_t)nr;
+    if (n > j - i) {
+        gws_room(n - (j - i));
+    }
+    memmove(g_gws + i + n, g_gws + j, (g_ngws - j) * sizeof *g_gws);
+    g_ngws = g_ngws - (j - i) + n;
+    if (nl) {
+        g_gws[i++] = left;
+    }
+    if (nr) {
+        g_gws[i] = right;
+    }
+}
+void mtl_tex_storage_cpu_written(const tex_t *t) {
+    if (!t || !t->mem || !t->L.size || !t->pool || (t->pool->flags & (NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS | NVN_MEMORY_POOL_FLAGS_VIRTUAL))) {
+        return;
+    }
+    uintptr_t lo = (uintptr_t)t->mem, hi = lo + t->L.size;
+    pthread_mutex_lock(&g_gws_mu);
+    gws_clear(lo, hi);
+    pthread_mutex_unlock(&g_gws_mu);
+}
 // A span whose overlap with [lo, hi) holds no whole page of it, and which does not cover it, is a sliver of something beside it, and does not decide: textures are 512-byte aligned,
 // so a GPU-drawn one may end in the page a CPU-filled one begins in; a span outlives the texture it was recorded for, so the game may hand part of that storage to a new texture; and
 // a GPU write over part of a span leaves the parts outside, which can be smaller than a page (gws_set). gws_cpu_since cannot answer for a sliver (no whole page to ask the dirty
@@ -25393,7 +25430,7 @@ static unsigned mtl_pf_chmask(MTLPixelFormat pf) {
     return 0xf;
 }
 // GPU: clear a texture region with the given value (previously mislisted as a no-op, called 5 times at initialization; the initial value of a Metal private texture is undefined, and the game relies on the cleared initial value).
-// Whole level and whole face, all four channels written -> open one clear-only render pass per layer / depth slice (the hardware converts the clear value by the texture format, including integer and depth);
+// Whole level and whole face, all four channels written -> open one clear-only render pass (layered via renderTargetArrayLength when nz > 1; the hardware converts the clear value by the texture format, including integer and depth);
 // View with changed format: clear on that view. Partial colour regions / channel masks use a triangle and preserve everything else.
 static void clear_tex_tri(id<MTLTexture> t, unsigned lv, unsigned l0, const p_clear_tex *c);
 // Partial-region all-zero colour texture clear via zero_buf copy (as clear_rect_zero for OP_CLEAR_COLOR):
@@ -25478,11 +25515,17 @@ static void clear_tex(const p_clear_tex *c) {
         return;
     }
     rp_end(); if (g_blit) { enc_b_end(g_blit); g_blit = nil; }
-    for (int z = 0; z < nz; z++) {
+    MTLTextureType tt = t.textureType;
+    NSUInteger total_slices = is3d ? mip_extent(t.depth, lv) : t.arrayLength * (tt == MTLTextureTypeCube || tt == MTLTextureTypeCubeArray ? 6 : 1);
+    int layered = nz > 1 && c->r.zoffset >= 0
+        && (is3d || tt == MTLTextureType2DArray || tt == MTLTextureTypeCube || tt == MTLTextureTypeCubeArray || tt == MTLTextureType2DMultisampleArray)
+        && (is3d ? 0 : (NSUInteger)l0) + (NSUInteger)c->r.zoffset + (NSUInteger)nz <= total_slices;
+    for (int z = 0, step = layered ? nz : 1; z < nz; z += step) {
         MTL4RenderPassDescriptor *rp = [MTL4RenderPassDescriptor new];
         MTLRenderPassAttachmentDescriptor *a = depth ? rp.depthAttachment : stencil ? rp.stencilAttachment : rp.colorAttachments[0];
         a.texture = t; a.level = lv; a.loadAction = MTLLoadActionClear; a.storeAction = MTLStoreActionStore;
-        if (is3d) a.depthPlane = c->r.zoffset + z; else a.slice = l0 + c->r.zoffset + z;
+        if (is3d) a.depthPlane = (NSUInteger)(c->r.zoffset + z); else a.slice = (NSUInteger)l0 + (NSUInteger)(c->r.zoffset + z);
+        if (layered) rp.renderTargetArrayLength = (NSUInteger)nz;
         if (depth) { rp.depthAttachment.clearDepth = pf == MTLPixelFormatDepth16Unorm ? nvn_depth16_clear_value(c->c.f[0]) : c->c.f[0];
             if (stencil) { rp.stencilAttachment.texture = t; rp.stencilAttachment.level = lv; rp.stencilAttachment.slice = a.slice; rp.stencilAttachment.loadAction = MTLLoadActionClear;
                            rp.stencilAttachment.storeAction = MTLStoreActionStore; rp.stencilAttachment.clearStencil = c->c.u[1]; } }
@@ -27772,7 +27815,11 @@ __attribute__((weak)) uint64_t dm_focus_in_since(void) { return 0; }
 // Focus is not involved: the window may be covered while the game keeps focus (DM_FOCUS_KEEP) and in front while another app is active
 __attribute__((weak)) int front_window_covered(void) { return 0; }   // front_mac.m; graphics unit tests and iOS have none
 static _Atomic int g_covered;   // link_sync's sample of front_window_covered; also read by link_on, NvMetalDisplayLinkDelegate and mtl_present_wait without g_pq_mu
-static int link_watchdog_active(void) { return dm_focus_now() == 1 && !atomic_load(&g_covered) && !front_window_covered(); }
+// Bypass CAMetalDisplayLink for plain 60/30 fps in fullscreen on a multiple-of-120 Hz variable-refresh screen (ProMotion, seedds/nxnative issue 3816): on macOS 27.2.1,
+// presenting on every 2nd tick of a 120 Hz link shifts its targetPresentationTimestamp cadence after ~96-110 s (53-59 fps). Set by link_sync; also read by link_on,
+// NvMetalDisplayLinkDelegate and link_watchdog_active without g_pq_mu
+static _Atomic int g_vrr_no_link;
+static int link_watchdog_active(void) { return dm_focus_now() == 1 && !atomic_load(&g_covered) && !front_window_covered() && !atomic_load(&g_vrr_no_link); }
 // DM_PRESENT_DRAIN=1 / 0: whether frames standing in the present queue are drained (nvn_link_drain.h). On by default on the Mac; off on iOS, where it has not been measured
 static int g_link_drain_on = -1;   // -1 = not read yet (file-level so that t_present_rescue can set it)
 static int link_drain_on(void) {
@@ -27807,15 +27854,16 @@ static double link_gpu_lead(uint64_t frame, double t_in, double cb, double wk_cb
     if (t_in > end) end = t_in;
     return end + pres_gpu - wk_cb;
 }
-// Once per frame the display-link callback takes (its thread): cb the callback's time, age how long the frame waited in the queue (both seconds), dropped whether older
-// frames were merged away on this tick, lead, gpu_lead and room the frame's CPU present and GPU completion after the callback that woke its acquire and that callback's room
-// (nvn_link_latch_spare; room 0 when the latch does not run for it, gpu_lead < 0 when GPU timing is unavailable). Asks the next acquire for the ticks the queued frames have
-// to spare (g_link_drain_req). Not with present snapshots, which run the game a frame ahead on purpose. On the 120 Hz link the late latch stays off (room 0), so only
-// genuinely standing ticks (age >= 1/120 s + LINK_DRAIN_MARGIN) are drained, preserving the normal ~6.8 ms queue slack while clearing standing frames after startup or hitches
-static void link_drain_note(double cb, double age, int dropped, double lead, double gpu_lead, double room) {
+// Once per frame the display-link callback takes (its thread): cb the callback's time, age how long the frame waited in the queue, tick the display link's actual tick period
+// (all seconds, nvn_link_tick_period), dropped whether older frames were merged away on this tick, lead, gpu_lead and room the frame's CPU present and GPU completion after the
+// callback that woke its acquire and that callback's room (nvn_link_latch_spare; room 0 when the latch does not run for it, gpu_lead < 0 when GPU timing is unavailable). Asks
+// the next acquire for the ticks the queued frames have to spare (g_link_drain_req). Not with present snapshots, which run the game a frame ahead on purpose. On the 120 Hz link
+// the late latch stays off (room 0), so only genuinely standing ticks (age >= 1/120 s + LINK_DRAIN_MARGIN) are drained, preserving the normal ~6.8 ms queue slack while clearing
+// standing frames after startup or hitches
+static void link_drain_note(double cb, double age, double tick, int dropped, double lead, double gpu_lead, double room) {
     if (!link_drain_on()) return;
-    int rate = mtl_link_rate(), ok = !dropped && !mtl_snap_on();
-    int k = nvn_link_drain_next(&g_link_drain, cb, age, 1.0 / rate, atomic_load(&g_link_blocked_ns) / 1e9, ok, lead, gpu_lead, room);
+    int ok = !dropped && !mtl_snap_on();
+    int k = nvn_link_drain_next(&g_link_drain, cb, age, tick, atomic_load(&g_link_blocked_ns) / 1e9, ok, lead, gpu_lead, room);
     if (k) atomic_store(&g_link_drain_req, k);
     if (k & LINK_DRAIN_LATCH) g_link_latch_misses = 0;   // its early frames show the presents come in time again: the end of the drain latches whatever the give-up said
 }
@@ -27826,7 +27874,7 @@ static struct timespec link_deadline(uint64_t ns);
     double cb = CACurrentMediaTime();
     pthread_mutex_lock(&g_pq_mu);
     // A callback that cannot take a present must not reset the watchdog or count a pacing tick. The next enqueue that hands off the layer may be waiting for a texture.
-    if (!g_dm_present_link || g_rescue_mode || atomic_load(&g_covered)) { pthread_mutex_unlock(&g_pq_mu); return; }
+    if (!g_dm_present_link || g_rescue_mode || atomic_load(&g_covered) || atomic_load(&g_vrr_no_link)) { pthread_mutex_unlock(&g_pq_mu); return; }
     g_link_probe_at = 0;   // the tried link called back: off probation
     if (g_stall_t0) { uint64_t since = dm_focus_in_since(), t = now_ns();
         MLOG("display link recovered: stalled %.0f ms (%.0f ms of it active), fallback dropped %llu frames (stall #%llu)", (t - g_stall_t0) / 1e6, (t - (g_stall_t0 > since ? g_stall_t0 : since)) / 1e6, (unsigned long long)g_stall_drop, (unsigned long long)g_stall_n); g_stall_t0 = 0; }
@@ -27842,7 +27890,7 @@ static struct timespec link_deadline(uint64_t ns);
     { static double t_prev; double t = update.targetPresentationTimestamp, dt = t - t_prev; t_prev = t;   // frame generation: the interval of counted ticks
       if (dt > 0.004 && dt < 0.1) g_fg_tick = g_fg_tick > 0 ? g_fg_tick * 0.9 + dt * 0.1 : dt; }
     const int rate = mtl_link_rate();
-    const double tick_period = vp > 0 ? vp : 1.0 / rate;
+    const double tick_period = nvn_link_tick_period(rate, vp, front_screen_max_fps(), front_screen_variable_refresh());
     static double cb_prev, gap_max; static int nticks;   // for link history: callbacks counted as ticks since the previous present, and the longest interval between them
     const double cb_gap = cb_prev > 0 ? cb - cb_prev : 0;
     if (cb_gap > gap_max) gap_max = cb_gap;
@@ -27878,7 +27926,7 @@ static struct timespec link_deadline(uint64_t ns);
         g_fg_late++;
     }
     // Checked again: the queue lock was released to publish the tick, and rescue or a mode change can take the queue away from this callback in that interval.
-    if (!g_dm_present_link || g_rescue_mode || atomic_load(&g_covered)) { pthread_mutex_unlock(&g_pq_mu); return; }
+    if (!g_dm_present_link || g_rescue_mode || atomic_load(&g_covered) || atomic_load(&g_vrr_no_link)) { pthread_mutex_unlock(&g_pq_mu); return; }
     // Keep a multi-tick frame on screen until its hold ends, even if the next frame is already queued.
     const int hold = g_link_hold_until > 0 && tick_time < g_link_hold_until - 0.002;
     // The late latch (nvn_link_latch.h): wait briefly for the woken acquire's present (g_pq_mu is released while waiting, so present_enqueue can queue it; a present that
@@ -27967,7 +28015,7 @@ static struct timespec link_deadline(uint64_t ns);
     {
         const int k = !latch || hold_ticks >= 2 ? -1 : it.t_in >= wk_cb[0] ? 0 : it.t_in >= wk_cb[1] ? 1 : -1;
         const double gl = k < 0 ? -1 : link_gpu_lead(it.frame, it.t_in, cb, wk_cb[k], pres_gpu, it.ev_val != 0);
-        link_drain_note(cb, cb - it.t_in, ticket > first, k < 0 || wk_cb[k] < 0 ? -1 : it.t_in - wk_cb[k], gl, k < 0 ? 0 : wk_room[k]);
+        link_drain_note(cb, cb - it.t_in, tick_period, ticket > first, k < 0 || wk_cb[k] < 0 ? -1 : it.t_in - wk_cb[k], gl, k < 0 ? 0 : wk_room[k]);
     }
     int submitted; uint64_t s0 = now_ns();
     ext_wait(it.ev_val); snap_commit_wait(it.snap_v); sub_commit_wait(it.sub_v);
@@ -27995,7 +28043,7 @@ static struct timespec link_deadline(uint64_t ns);
 
 static CAMetalDisplayLink *g_link; static CFRunLoopRef g_link_rl; static int g_link_started;
 static int g_link_owns_layer, g_classic_busy;   // Under g_pq_mu: nextDrawable throws while the layer has the display link object attached, so the present thread that takes its own drawable and the display link object are mutually exclusive
-static int link_on(void) { return g_dm_present_link && !atomic_load(&g_rescue_mode) && !atomic_load(&g_covered) && g_link != nil; }
+static int link_on(void) { return g_dm_present_link && !atomic_load(&g_rescue_mode) && !atomic_load(&g_covered) && !atomic_load(&g_vrr_no_link) && g_link != nil; }
 // Screens whose refresh rate is not a multiple of the link's (144 or 165 Hz against 60 or 30): asked for 60 Hz, the system fires the link on every third refresh of a 165 Hz screen,
 // 55 Hz, and a game paced by the link runs at 55 fps (27.5 at 30). There the link runs at the screen's rate and only the refreshes nearest a steady clock of the wanted rate count as
 // ticks (g_link_vperiod, NvMetalDisplayLinkDelegate): 60 a second on average, each frame shown on the refreshes nearest its 1/60 s slot. DM_LINK_VTICK=0 keeps the system's choice.
@@ -28052,13 +28100,11 @@ static int link_30hz(void) {
     if (env >= 0) return env;
     return front_fullscreen() ? front_screen_variable_refresh() : !link_drain_on() || mtl_snap_on();
 }
-// The 120 Hz link (mode 2: 2 ticks per 60 fps frame, 4 ticks per 30 fps frame) in place of the 60 Hz or 30 Hz one in fullscreen on a variable-refresh screen whose rate is
-// a multiple of 120 (a ProMotion screen), unless DM_PRESENT_LINK chose the mode. There, with the 60 Hz link at frame latency 2, the system showed every present one 120 Hz
-// refresh after the link's target time (@pres_at_ms − @link_target_ms = 8.33 ms) and the link then skipped every other tick (@link_gap_ms 16.7, 33.3, 16.7, …): 40 callbacks
-// a second, so a game paced by the link ran at 40 fps with its GPU at 10 ms of the 16.7 (Ocarina of Time on an M5 Pro, macOS 27.2; at latency 1 the frame step went to 4 vsyncs,
-// 15 fps). The 120 Hz link showed frames sooner than fixed 60 Hz at both 60 fps and 30 fps (and faster than the 30 Hz link at 30 fps), so the Mac front end keeps the variable
-// mode when switching would drop the screen below 120 Hz (front_screen_match, mtl_link_vrr_120_hz), avoiding mid-gameplay mode switches too. A window keeps the 60 Hz link,
-// where every present lands on its target (docs/reference/frame-rate.md)
+// Fullscreen on a variable-refresh screen whose rate is a multiple of 120 Hz (a ProMotion screen), unless DM_PRESENT_LINK chose the mode:
+// - The 60 Hz display link misses its targets there (every present 8.33 ms late, every other tick skipped: 40 fps on an M5 Pro at frame latency 2).
+// - The 120 Hz link avoids that, but on macOS 27.2.1 its cadence shifts after ~96-110 s of presents on every 2nd tick (seedds/nxnative issue 3816).
+// - So link_sync bypasses the link (present thread + nvn_pace + DM_PRESENT_SCREEN + presentAfterMinimumDuration) for plain 60 and 30 fps, and the Mac front end keeps the
+//   variable mode when switching would drop the screen below 120 Hz (front_screen_match). Frame generation and 120 fps keep the 120 Hz link; a window keeps the 60 Hz one
 int mtl_link_vrr_120_hz(int hz) { return !g_present_link_env && hz >= 120 && hz % 120 == 0; }   // whether link_vrr_120 takes a variable-refresh screen at this rate (front_mac.m asks on its main thread)
 static int link_vrr_120(void) { return front_fullscreen() && front_screen_variable_refresh() && mtl_link_vrr_120_hz(front_screen_max_fps()); }
 static _Atomic int g_test_link_hold;   // DM_TEST_LINK_STALL: a link made during the stall (tried again after a rescue) starts paused, silent from its start as one that never calls back
@@ -28081,7 +28127,7 @@ static void *link_main(void *arg) {   // Display link thread: started when switc
     g_link_rl = CFRunLoopGetCurrent(); g_link = link;
     if (g_link_probe_pending) {
         g_link_probe_pending = 0;
-        if (!g_rescue_mode && !atomic_load(&g_covered) && g_dm_present_link) {
+        if (!g_rescue_mode && !atomic_load(&g_covered) && !atomic_load(&g_vrr_no_link) && g_dm_present_link) {
             g_stall_t0 = 0; g_link_probe_at = now_ns();
             __atomic_store_n(&g_link_tick_ns, g_link_probe_at, __ATOMIC_RELAXED);
         }
@@ -28117,9 +28163,21 @@ static void link_sync(void) {   // Called every frame by the game's present thre
     if (!g_present_link_env && want && tgt == 30 && !vrr120 && link_30hz() && !fg_on()) want = 3;   // 30 Hz power-saving mode when the link rate is automatic (except where the 120 Hz VRR link paces 30 fps)
     if (!g_present_link_env && want && tgt == 40) want = 2;   // 40 fps needs the 120 Hz link (3 ticks = 25 ms) when the link rate is automatic
     if (want) front_screen_match(want == 3 ? 30 : want == 2 ? 120 : 60);   // the game's rate: a variable-refresh screen goes to a fixed-rate mode at a multiple where it has one
-    static int vrr_was; int vrr = want == 1 && vrr120;   // variable-refresh fullscreen that kept its mode: the 120 Hz link paces 60 and 30 fps (link_vrr_120)
-    if (vrr != vrr_was) { vrr_was = vrr; MLOG("display link: %s (frame %llu)", vrr ? "120 Hz in fullscreen on a variable-refresh screen (DM_PRESENT_LINK=1 keeps 60 Hz)" : "60 Hz again (window, fixed-rate screen or another frame rate)", (unsigned long long)atomic_load(&g_cur_frame)); }
-    if (vrr) want = 2;
+    // Variable-refresh fullscreen that kept its mode (link_vrr_120): frame generation keeps the 120 Hz link, plain 60 and 30 fps run without the link (g_vrr_no_link)
+    int vrr_keep_link = want == 1 && vrr120 && fg_on();
+    int vrr_no_link = want == 1 && vrr120 && !vrr_keep_link;
+    if (vrr_no_link != atomic_load(&g_vrr_no_link)) {
+        pthread_mutex_lock(&g_pq_mu);
+        atomic_store(&g_vrr_no_link, vrr_no_link);
+        if (vrr_no_link) { g_link_probe_pending = 0; g_link_probe_at = 0; }
+        else { g_stall_t0 = 0; __atomic_store_n(&g_link_tick_ns, now_ns(), __ATOMIC_RELAXED); }
+        pthread_mutex_unlock(&g_pq_mu);
+        if (vrr_no_link || want) MLOG("display link: %s (frame %llu)", vrr_no_link ? "bypassed in fullscreen on a variable-refresh screen (presents follow the host's clock; DM_PRESENT_LINK=2 forces the 120 Hz link, DM_SCREEN_MATCH=1 switches to fixed 60 Hz)" : "back to the display link (window, fixed-rate screen or another pacing mode)", (unsigned long long)atomic_load(&g_cur_frame));
+    }
+    if (vrr_no_link) want = 0;
+    static int vrr_was;
+    if (vrr_keep_link != vrr_was) { vrr_was = vrr_keep_link; MLOG("display link: %s (frame %llu)", vrr_keep_link ? "120 Hz in fullscreen on a variable-refresh screen (frame generation; DM_PRESENT_LINK=1 keeps 60 Hz)" : "60 Hz again (window, fixed-rate screen or another frame rate)", (unsigned long long)atomic_load(&g_cur_frame)); }
+    if (vrr_keep_link) want = 2;
     // The screen's rate changed (switched by front_screen_match, or another screen): the range again, virtual ticks or none. Taken only once the link object exists, so a change
     // while its thread starts (after link_main read the rate) is not lost
     static int hz_was; int hz = front_screen_max_fps(); CAMetalDisplayLink *lk = g_link;
@@ -29145,7 +29203,8 @@ int mtl_link_wait_ticks(int ticks, uint64_t timeout_ns) {
     atomic_store(&g_link_blocked_ns, w1 - w0);
     if (drain > 0) {   // the standing frames go to the screen on these ticks; a link that goes silent meanwhile ends the drain after two tick periods each
         const uint64_t until = g_link_tick_n + (uint64_t)drain;
-        ts = link_deadline((uint64_t)drain * 2000000000ull / (uint64_t)mtl_link_rate());
+        const double tick_s = nvn_link_tick_period(mtl_link_rate(), g_link_vperiod, front_screen_max_fps(), front_screen_variable_refresh());
+        ts = link_deadline((uint64_t)((double)drain * 2.0 * (tick_s > 0 ? tick_s : 1.0 / 60.0) * 1e9));
         if (into_latch) { g_link_waiter = until; g_link_waiter_end = 1; }   // by its end tick the queue has run empty, and that callback latches this frame's present
         while (g_link_tick_n < until) if (pthread_cond_timedwait(&g_link_cv, &g_link_mu, &ts) == ETIMEDOUT) break;
         g_link_waiter = 0; g_link_waiter_end = 0;

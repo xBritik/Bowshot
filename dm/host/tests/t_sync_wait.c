@@ -1,6 +1,7 @@
 // Real synchronization SVCs and relative waits with the replay clock pinned.
 // Hold G across notification and clear to make the lost-notification window deterministic.
 #include "../hle_thread.c"
+int dm_sdk_modules(module_t **out, int max) { (void)out; (void)max; return 0; }   // loader.c's, referenced by hle_os.c; no SDK module in this test
 #include <assert.h>
 #include <unistd.h>
 

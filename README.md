@@ -17,6 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/xBritik/Bowshot/releases/latest">Download</a> &middot;
+  <a href="#why-bowshot">Why Bowshot</a> &middot;
   <a href="#features">Features</a> &middot;
   <a href="#install">Install</a> &middot;
   <a href="#play">Play</a> &middot;
@@ -29,7 +30,7 @@
 
 Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple's Metal, with MetalFX upscaling, controller support and a settings window, and you build it once with a few clicks. **No game files are included**: you can only play the copy you build yourself.
 
-**[Download the latest Bowshot](https://github.com/xBritik/Bowshot/releases/latest)** (currently 0.2.1) · [Changelog](CHANGELOG.md)
+**[Download the latest Bowshot](https://github.com/xBritik/Bowshot/releases/latest)** (currently 0.3.0) · [Changelog](CHANGELOG.md)
 
 <br>
 
@@ -40,14 +41,29 @@ Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple'
 </p>
 <p align="center"><em>The builder (left) turns your game file into an app. The game's settings window (right) opens before each play.</em></p>
 
+## Why Bowshot
+
+[nxnative](https://github.com/seedds/nxnative), the engine under Bowshot, has several good [community front ends](https://github.com/seedds/nxnative#community-front-ends), most of them libraries for many games. **Bowshot is made for one game, Ocarina of Time, on the Mac**, and everything in it is chosen for that game.
+
+- **Nothing to organise.** No library, no game profile to pick: choose the folder with your game and click build.
+- **Settings already worked out.** One Quality slider instead of a page of engine options, built from [published measurements](docs/perf-reports/) of Ocarina of Time on an M3 Pro.
+- **One small app.** An 18 MB download. The builder installs its own tools, with no Homebrew and no commands to type. A `.nup` file needs no `prod.keys`.
+- **Extras made for this game.** Button pictures that match your controller or your keys, remappable keyboard with mouse camera, and amiibo without a dump file or a daily limit.
+- **An engine that stays put.** Each Bowshot release carries one fixed version of nxnative, so your game changes only when you update Bowshot and build again.
+
+Your game is still compiled on your Mac, so you need Xcode 27.2, about 60 GB of free space and time for a long first build.
+
+**Choose something else** if you want other games, a game library, iPhone or iPad, or nxnative's newest fixes as soon as they land. See the [front ends list](https://github.com/seedds/nxnative#community-front-ends); [kid-with-sword-remake](https://github.com/cheemu21/kid-with-sword-remake) brings Ocarina of Time to the iPhone.
+
 ## Features
 
 - **Easy install.** Four screens (Your Mac, Game, Build, Done) check your tools, build the game and open it. The first build takes about 1 h 15 on an M3 Pro; a rebuild takes about 17 minutes.
 - **A picture that fits your Mac.** One **Quality** slider, from **Lightest** to **Best Picture**, sets the frame rate, memory mode, render scale, filtering and upscaling together. It has a stop for a Mac with 8 GB, and a Mac with less than 12 GB starts there.
 - **Sharper at lower cost.** MetalFX upscaling sharpens edges and text, dynamic resolution works at 100 % render scale, and ⌘= and ⌘- change the render scale while you play.
-- **Your controller.** Nintendo Switch, Xbox or PlayStation face buttons, with matching icons in the game.
+- **Your controller.** Nintendo Switch, Xbox or PlayStation face buttons, with matching icons in the game. You can invert aiming and adjust the stick range.
 - **Amiibo.** Pick a figure in the Amiibo menu and scan as usual; the daily limit on drops is lifted.
-- **Cheats and mods.** A ready set of Ocarina of Time cheats (rupees, bombs, arrows, no damage) in the Cheats menu, off until you turn them on, and a mod manager that imports a `romfs` folder or `.zip`.
+- **Cheats and mods.** Ocarina of Time cheats (rupees, bombs, arrows, hearts, no damage and more) in the Cheats menu, off until you turn them on. A mod manager imports a `romfs` folder or `.zip`.
+- **Pause in background.** Turn it on and the game waits while you use another app.
 - **Stays current.** The builder checks for a new release once a day and installs it for you; nothing about you is sent.
 - **Light on disk.** The builder is about 60 MB, and each build frees what it no longer needs.
 

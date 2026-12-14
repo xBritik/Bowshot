@@ -1,22 +1,48 @@
 # Changelog
 
-## 0.2.2 (unreleased)
+## 0.3.0 (14 Dec 2026)
 
-- **16:10 with frame generation.** With **MacBook (16:10)** and frame generation both on, the picture was squashed into 16:9 with black bars. It now keeps its shape.
-- **Less CPU work per draw.** From kid-with-sword-remake L10.5: a write in one memory area no longer sends the textures of every other one through the slow lookup. Measured there on an iPhone; not measured on a Mac.
-- **MacBook (16:10) picture shape in Ocarina of Time.** From nxnative: the camera no longer jumps in zoom, more menu and HUD parts (dungeon minimap icons among them) fit the taller screen, and a race between threads in the camera fix is closed. Only with **Picture shape** other than 16:9.
-- **Every build is kept.** The builder adds each build, finished or not, to `Bowshot-build/history/` in your game folder, with its log and its report, so two builds can be compared.
-- **Time estimates from your own Mac.** The time shown before a build now comes from your last build of the same kind, and the build screen shows how long the whole build has left.
-- **A truthful time left for the pipeline archive.** It counts pipelines instead of batches of very different sizes, which announced hours for a step of under half an hour.
-- **Build times.** Without a history of its own, the builder now says what a build takes on an Apple M3 Pro as last measured: about 1 h 15 the first time and about 17 minutes for a rebuild.
-- **Builder: delete the build caches.** The last screen says what the caches take (about 29 GB for Ocarina of Time) and **Delete Caches…** removes them after a warning; the game does not read them, and the next build compiles everything again. Off by default; from a terminal, `BOWSHOT_FREE_CACHES=1`.
-- **Builder: a new look.** The builder takes the look of the game's settings window: a darker page, cards without borders, a coloured tile for each screen and each line, the build's progress in one tinted card with its steps below, and the finished game's icon on the last screen. The four steps and their actions are the same.
-- **Builder: shorter last screen.** Fewer words, and the **Open Privacy & Security** button is gone: the line says where **Open Anyway** is.
-- **Pause in background (off by default).** A new **Pause in background** switch in the settings window (`DM_PAUSE_BG=1` in `env.txt`) stops the game while another app is in front, its window is minimized or no part of it is on screen, and resumes it where it was: no frames are drawn, the sound is paused, the game's clock stands still and input is released, as the iOS app does in the background. It starts only after the game has presented 120 frames, and never in a deterministic run (`DM_DETCLOCK`, `DM_KEYS`). The game's memory is not freed, so a Mac short of memory may take a moment to bring it back.
-- **Invert aiming (Mac, Gamepad).** **Invert aiming horizontal** and **vertical** (`DM_INVERT_AIM_X`, `DM_INVERT_AIM_Y`, off) turn the right stick's axes the other way while ZR is held, apart from the game's camera inversion. Joy-Cons read one by one and Switch 2 controllers are not covered.
-- **Stick range (Mac, Gamepad).** **Stick range** (`DM_STICK_RANGE`, 100 % by default) makes a push that reaches that share of a stick's travel count as a full one, for a controller whose full push reads short; the direction is kept and the push is capped on the round gate. Joy-Cons read one by one and Switch 2 controllers are not covered.
-- **Cheats for every player.** The build now puts the Ocarina of Time cheats in the game's cheats folder (rupees, Deku Nuts, Deku Sticks, Deku Seeds, Bombchus, bombs, arrows, No Damage, Refill Hearts; Sticks and Seeds were not tried in play), all off until you turn them on in the Cheats menu. A cheats file you already have is left as it is. A game you already built does not change by itself: build it again with this version to get them. Before this, the list was only text in the game's note.
-- **NSP and XCI files build from the builder window.** They are encrypted, and the builder never gave the engine a `prod.keys`, so such a build stopped at once. The Game screen now asks for yours (one in the game folder or in `~/.switch` is found by itself). A `.nup` file still needs none.
+New settings and builder windows, more controller options, a pause in the background, cheats for every player and engine fixes from nxnative.
+
+Build your game again to get these changes. The shaders are translated again, so this rebuild takes much longer than usual.
+
+### In the game
+
+- **Settings window with a sidebar.** One page per subject (Game, Controls, Microphone, Saves, and the rest under **Advanced**). A badge counts the settings on a page that differ from their tested values, **Reset All** has an **Undo**, and the window reopens on the page you left.
+- **Cheats for every player.** The build adds the Ocarina of Time cheats to the Cheats menu: rupees, bombs, arrows, Bombchus, Deku Nuts, Sticks and Seeds, No Damage and Refill Hearts. All are off until you turn them on, and a cheats file you already have is left alone. No Damage has not been tried against an enemy.
+- **Pause in background.** A new switch, off by default, stops the game while another app is in front, or while its window is minimized or hidden. The game resumes where it was. It starts after the first 120 frames and keeps the game's memory.
+- **Invert aiming.** Two switches, horizontal and vertical, turn the right stick the other way while ZR is held, apart from the game's camera setting. Mac gamepads only; not Joy-Cons read one by one or Switch 2 controllers.
+- **Stick range.** For a controller whose full push reads short, you choose how far counts as full. Same controllers as above.
+
+### Fixes
+
+- **ProMotion fullscreen.** macOS could drop the game to 53-59 fps after about 100 s. At 30 and 60 fps the game now paces its frames another way; frame generation is unchanged. nxnative measured the drop on macOS 27.2.1. With the fix, a 4 minute run here held 60 fps.
+- **16:10 with frame generation.** The picture was squashed into 16:9 with black bars. It now keeps its shape.
+- **16:10 in Ocarina of Time.** The camera no longer jumps in zoom, more menu and HUD parts (dungeon minimap icons among them) fit the taller screen, and a race in the camera fix is closed.
+- **M1, M2 and M4 graphics** ([#21](https://github.com/xBritik/Bowshot/issues/21)). Fixes for white flashes in foliage on M2, flat trees on M1 and M2, and hangs on M4. Not tested on those chips. The M1 and M2 GPU hang in Death Mountain Crater has a workaround; its cause is still unknown.
+- **Flicker in Kokiri Forest's haze on M1 and M2** ([nxnative #3945](https://github.com/seedds/nxnative/issues/3945)). Single pixels flickered 64 pixels apart. nxnative checked the fix on an M2 Pro; not checked here, and a full M1 and M2 retest is still to do.
+- **Lens of Truth.** A fix for how the surfaces it reveals are drawn. Not checked in play.
+- **Safer saves.** Each save is written in one step, and two processes can no longer write it at once.
+- **Smaller Macs.** The shader preparation at startup and the GPU caches now fit the Mac's memory.
+- **Old pictures left on textures.** A small texture could keep showing its previous content.
+- **Screens below 60 Hz.** On a 48 Hz screen, the game stuttered every 100 frames. Not checked here.
+
+### Under the hood
+
+- Less CPU work per draw, from kid-with-sword-remake L10.5 (measured on an iPhone, not on a Mac).
+- 3D, array and cube textures are cleared in one pass.
+- New threads start with their creator's floating-point mode, as on the Switch.
+
+### Builder
+
+- **New look**, matching the game's settings window. The four steps are unchanged.
+- **NSP and XCI files now build from the window.** These builds stopped at once because the builder never passed `prod.keys` on. The Game screen now asks for yours, or finds one in the game folder or in `~/.switch`. A `.nup` file needs none.
+- **Every build is kept** in `Bowshot-build/history/`, with its log and report.
+- **Time estimates from your own Mac**, based on your last build of the same kind, with the time left for the whole build. Without a history: about 1 h 15 for a first build and 17 minutes for a rebuild on an M3 Pro.
+- **Better time left for the pipeline archive.** It could announce hours for a step of under half an hour.
+- **Delete the build caches** from the last screen (about 29 GB for Ocarina of Time), after a warning. The next build then compiles everything again.
+- **Shorter last screen.** The **Open Privacy & Security** button is gone; the text says where **Open Anyway** is.
+- The builder now recognises an Apple silicon Mac inside a sandbox and under Rosetta.
 
 ## 0.2.1 (5 Dec 2026)
 

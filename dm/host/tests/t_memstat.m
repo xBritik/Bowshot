@@ -138,7 +138,7 @@ int main(void) { @autoreleasepool {
         }
         expect_true("regions includes clean 4 MiB anon", saw_anon);
         expect_true("regions includes clean 4 MiB file", saw_file);
-        expect_true("regions classifies dyld shared cache as system", sys_mib >= 10240);
+        expect_true("regions classifies dyld shared cache as system", sys_mib >= 4096);   // the shared cache spans ~5.4 GB of submaps on macOS 26.6, over 10 GB on the newer macOS upstream tests on; 4 GB still tells a misclassified cache apart
         unlink(rpath);
         if (file4 != MAP_FAILED) munmap(file4, clean_sz);
         if (bf) fclose(bf);

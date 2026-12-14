@@ -3,6 +3,7 @@
 // marked slot and sat in its run twice: objmap_del removed only the first copy, and objmap_get then still found the old value).
 // Deletion moves back exactly the later entries whose home slot is not after the hole, also across the table's end.
 #include "../hle_os.c"
+int dm_sdk_modules(module_t **out, int max) { (void)out; (void)max; return 0; }   // loader.c's, referenced by hle_os.c; no SDK module in this test
 #include <assert.h>
 #include <stdio.h>
 
