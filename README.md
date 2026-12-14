@@ -17,6 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/xBritik/Bowshot/releases/latest">Download</a> &middot;
+  <a href="#why-bowshot">Why Bowshot</a> &middot;
   <a href="#features">Features</a> &middot;
   <a href="#install">Install</a> &middot;
   <a href="#play">Play</a> &middot;
@@ -39,6 +40,20 @@ Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple'
   <img src="docs/images/launcher.png" alt="The game's settings window: Quality slider, language, display mode, controls" height="420" align="middle">
 </p>
 <p align="center"><em>The builder (left) turns your game file into an app. The game's settings window (right) opens before each play.</em></p>
+
+## Why Bowshot
+
+[nxnative](https://github.com/seedds/nxnative), the engine under Bowshot, has several good [community front ends](https://github.com/seedds/nxnative#community-front-ends), most of them libraries for many games. **Bowshot is made for one game, Ocarina of Time, on the Mac**, and everything in it is chosen for that game.
+
+- **Nothing to organise.** No library, no game profile to pick: choose the folder with your game and click build.
+- **Settings already worked out.** One Quality slider instead of a page of engine options, built from [published measurements](docs/perf-reports/) of Ocarina of Time on an M3 Pro.
+- **One small app.** An 18 MB download. The builder installs its own tools, with no Homebrew and no commands to type. A `.nup` file needs no `prod.keys`.
+- **Extras made for this game.** Button pictures that match your controller or your keys, remappable keyboard with mouse camera, and amiibo without a dump file or a daily limit.
+- **An engine that stays put.** Each Bowshot release carries one fixed version of nxnative, so your game changes only when you update Bowshot and build again.
+
+Your game is still compiled on your Mac, so you need Xcode 27.2, about 60 GB of free space and time for a long first build.
+
+**Choose something else** if you want other games, a game library, iPhone or iPad, or nxnative's newest fixes as soon as they land. See the [front ends list](https://github.com/seedds/nxnative#community-front-ends); [kid-with-sword-remake](https://github.com/cheemu21/kid-with-sword-remake) brings Ocarina of Time to the iPhone.
 
 ## Features
 
