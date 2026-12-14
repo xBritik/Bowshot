@@ -45,9 +45,10 @@ Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple'
 - **Easy install.** Four screens (Your Mac, Game, Build, Done) check your tools, build the game and open it. The first build takes about 1 h 15 on an M3 Pro; a rebuild takes about 17 minutes.
 - **A picture that fits your Mac.** One **Quality** slider, from **Lightest** to **Best Picture**, sets the frame rate, memory mode, render scale, filtering and upscaling together. It has a stop for a Mac with 8 GB, and a Mac with less than 12 GB starts there.
 - **Sharper at lower cost.** MetalFX upscaling sharpens edges and text, dynamic resolution works at 100 % render scale, and ⌘= and ⌘- change the render scale while you play.
-- **Your controller.** Nintendo Switch, Xbox or PlayStation face buttons, with matching icons in the game.
+- **Your controller.** Nintendo Switch, Xbox or PlayStation face buttons, with matching icons in the game. You can invert aiming and adjust the stick range.
 - **Amiibo.** Pick a figure in the Amiibo menu and scan as usual; the daily limit on drops is lifted.
-- **Cheats and mods.** A ready set of Ocarina of Time cheats (rupees, bombs, arrows, no damage) in the Cheats menu, off until you turn them on, and a mod manager that imports a `romfs` folder or `.zip`.
+- **Cheats and mods.** Ocarina of Time cheats (rupees, bombs, arrows, hearts, no damage and more) in the Cheats menu, off until you turn them on. A mod manager imports a `romfs` folder or `.zip`.
+- **Pause in background.** Turn it on and the game waits while you use another app.
 - **Stays current.** The builder checks for a new release once a day and installs it for you; nothing about you is sent.
 - **Light on disk.** The builder is about 60 MB, and each build frees what it no longer needs.
 
