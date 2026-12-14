@@ -142,7 +142,7 @@ int main(void) { @autoreleasepool {
         if (fp) sscanf(fp, " file %lf", &fgb);
         if (sp) sscanf(sp, " system %lf", &sgb);
         checks++;
-        if (sgb < 10.0) { failed++; fprintf(stderr, "census dyld shared cache classified as system: got %.2f GB\n", sgb); }
+        if (sgb < 4.0) { failed++; fprintf(stderr, "census dyld shared cache classified as system: got %.2f GB\n", sgb); }   // the shared cache spans ~5.4 GB of submaps on macOS 26.6, over 10 GB on the newer macOS upstream tests on; 4 GB still tells a misclassified cache apart
         checks++;
         if (fgb < 0.0 || fgb >= 2.0) { failed++; fprintf(stderr, "census file not inflated by dyld shared cache: got %.2f GB\n", fgb); }
     }
