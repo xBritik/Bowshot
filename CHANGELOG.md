@@ -2,6 +2,7 @@
 
 ## 0.3.1 (unreleased)
 
+- **Xcode 27.3 no longer stops the build.** A Metal compiler newer than the tested one (Xcode 27.2) now builds, with a note in the log, as nxnative does. It was not tested with these shaders: if the picture looks wrong, build with Xcode 27.2.
 - **Releases no longer attach a separate source ZIP.** GitHub already offers the tag's source on every release. The packager writes `SHA256SUMS.txt` for the builder ZIP only.
 
 ## 0.3.0 (14 Dec 2026)

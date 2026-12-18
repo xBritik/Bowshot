@@ -51,7 +51,7 @@ Bowshot turns your own copy of Ocarina of Time into a Mac app. It runs on Apple'
 - **Extras made for this game.** Button pictures that match your controller or your keys, remappable keyboard with mouse camera, and amiibo without a dump file or a daily limit.
 - **An engine that stays put.** Each Bowshot release carries one fixed version of nxnative, so your game changes only when you update Bowshot and build again.
 
-Your game is still compiled on your Mac, so you need Xcode 27.2, about 60 GB of free space and time for a long first build.
+Your game is still compiled on your Mac, so you need Xcode 27.2 or later, about 60 GB of free space and time for a long first build.
 
 **Choose something else** if you want other games, a game library, iPhone or iPad, or nxnative's newest fixes as soon as they land. See the [front ends list](https://github.com/seedds/nxnative#community-front-ends); [kid-with-sword-remake](https://github.com/cheemu21/kid-with-sword-remake) brings Ocarina of Time to the iPhone.
 
@@ -80,7 +80,7 @@ Your game is still compiled on your Mac, so you need Xcode 27.2, about 60 GB of 
 2. **Install.** Open the zip and drag **Bowshot** into **Applications**.
 3. **Open it.** Apple has not signed the app, so your Mac blocks it once. Open **Bowshot**, close the pop-up, go to **System Settings → Privacy & Security** and click **Open Anyway**.
 4. **Follow the screens.**
-   - **Your Mac.** Bowshot checks Xcode 27.2, the Metal Toolchain and the build tools. Click the button next to each missing item.
+   - **Your Mac.** Bowshot checks Xcode 27.2 or later, the Metal Toolchain and the build tools. Click the button next to each missing item.
    - **Game.** Put your game file in a folder of its own, outside Desktop, Documents and iCloud Drive, choose it, then click **Build My Local Game**.
    - **Build.** Wait. The Mac stays awake, and **Stop Build…** (⌘.) keeps the finished steps. If a build fails, **Copy Report** and **Report on GitHub…** prepare an issue for you.
    - **Done.** Click **Open Game**.
